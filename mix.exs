@@ -53,7 +53,7 @@ defmodule Padocs.MixProject do
       {:typst, "0.4.6"},
       # {:tantivy_ex, path: "../tantivy_ex"},
       {:y_ex, "~> 0.13.0"},
-      {:bcrypt_elixir, "~> 3.0"},
+      {:bcrypt_elixir, "~> 4.0"},
       # Sign-in with GitHub and GitLab (OAuth 2, OpenID Connect).
       {:assent, "~> 0.4.0"},
       {:ecto_hrana, github: "l-vincent-l/ecto_hrana"},
