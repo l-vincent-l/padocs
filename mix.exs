@@ -52,7 +52,7 @@ defmodule Padocs.MixProject do
       # PDF export: Typst, as a precompiled NIF (see Padocs.Document.pdf/1)
       {:typst, "0.4.6"},
       # {:tantivy_ex, path: "../tantivy_ex"},
-      {:y_ex, "~> 0.13.0"},
+      {:y_ex, "~> 0.14.0"},
       {:bcrypt_elixir, "~> 3.0"},
       # Sign-in with GitHub and GitLab (OAuth 2, OpenID Connect).
       {:assent, "~> 0.4.0"},
@@ -91,7 +91,7 @@ defmodule Padocs.MixProject do
       {:jason, "~> 1.2"},
       {:dns_cluster, "~> 0.3.1"},
       {:bandit, "~> 1.5"},
-      {:syn, "== 3.4.2"}
+      {:syn, "== 3.5.0"}
     ]
   end
 
