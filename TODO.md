@@ -79,8 +79,8 @@ change often: check them when trying.
   the saved snapshot on a conflict: no edit lost when a partition heals.
   To do: rebase it on main (trash, order, roles reloaded by the DocServer);
   try the conditional `UPDATE` on libSQL / Bunny Database (`ecto_hrana`).
-  The search index is already per node, its changes broadcast to every node
-  (`SearchIndex.changed/1`). The `durable-server` branch holds the lock-based
+  The search index is in the database, shared by the nodes
+  ([ADR 0020](docs/adr/0020-search-with-fts5.md)). The `durable-server` branch holds the lock-based
   alternative, set aside.
 - **Updates of the other node.** Each document has a Yjs log
   (`Document.History`): two DocServers of a document, on two nodes, cannot
@@ -100,23 +100,13 @@ change often: check them when trying.
 From the load tests (`loadtest/`, results in `docs/performance.md`), on 1 CPU and
 512 MB as the Fly machine.
 
-- **Search: the snippets.** With one index of all the documents, 40 users
-  searching at once hold, 60 saturate the CPU, with 200 documents of 1,600
-  words. Of the 34 ms of a search, the 20 snippets take about 20: Tantivy's
-  generator goes through the whole body of each (0.5 µs a word). Cut them
-  from a bounded part of the body, around the first words found, or only
-  for the results shown.
-- **Search: filter by the tree.** A search keeps the documents the user can
-  read by their ids, about 7 µs each: 65 ms at 10,000. Past some thousands
-  of readable documents, index the ids of each document's ancestors and
-  their owners, and filter by the user's memberships and their own id; a
-  move then indexes the moved documents again.
-- **Search: the index at start.** `SearchIndex` builds the index of all the
-  documents at each start, in native memory (9 MB for 200 documents of
-  1,600 words, 57 MB for 20,000 of 200 words): until it is done, searches
-  find fewer documents. A document deleted with its parent stays in it until
-  the next start, never found. Measure the build on many documents; past
-  that, keep the index on disk.
+- **Search on Bunny Database.** The FTS5 index ([ADR 0020](docs/adr/0020-search-with-fts5.md))
+  works on the libSQL server of `loadtest/` (3.47); check FTS5 and
+  `contentless_delete` on Bunny Database itself, and measure the indexing
+  there: four round trips a batch, the transaction held across them.
+- **Search: misspelled words.** FTS5 has no fuzzy search: "reunoin" finds
+  nothing. A `trigram` table of the words of the index (a spellfix of our
+  own) would suggest the nearest ones.
 - **Broadcast the edits of a document grouped.** The document's
   `Yex.DocServer.Worker` applies each edit and broadcasts it to everyone else
   at once (`broadcast_from`): with everyone writing, the messages grow as the

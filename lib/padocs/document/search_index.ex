@@ -1,24 +1,23 @@
 defmodule Padocs.Document.SearchIndex do
   @moduledoc """
-  Holds the search index of all the documents (see `Padocs.Document.Search`)
-  and keeps it up to date:
+  Keeps the search index up to date (see `Padocs.Document.Search`), in the
+  database:
 
-  - when started, it indexes all the documents, in the background (unless
-    `build: false`, as in the tests, which start without database): until it
-    is done, searches find fewer documents;
-  - `changed/1` tells it (on every node) that a document's title, body or tags changed, or
-    that it was deleted, without waiting: e.g. its excerpt saved, about every
-    10 s while it is being edited (see `Padocs.Document.History`);
-  - every `:interval_ms` (5 s by default), it reads the documents that
-    changed from the database and indexes them again, with one commit, the
-    costly part, for all of them;
+  - when started, it indexes the documents changed since they were indexed
+    and removes those deleted for good, in the background (unless
+    `build: false`, as in the tests, which start without database): what the
+    last run had not indexed yet, and the documents deleted with their
+    parent;
+  - `changed/1` tells it that a document's title or body changed, or that it
+    was deleted, without waiting: e.g. its excerpt saved, about every 10 s
+    while it is being edited (see `Padocs.Document.History`);
+  - every `:interval_ms` (5 s by default), it indexes again the documents
+    that changed, in one transaction;
   - `sync/0` does it at once.
 
-  It is the only writer of the index; searches read it from their own
-  process (`index/0`), concurrently. A failed update is logged and tried
-  again at the next one. The index is in native memory, rebuilt at each
-  start: a document deleted with its parent stays in it until then, but is
-  never found, as nobody can read it.
+  The index is shared by the nodes sharing the database: the node where a
+  document changed indexes it. A failed update is logged and tried again at
+  the next one.
   """
   use GenServer
 
@@ -26,21 +25,15 @@ defmodule Padocs.Document.SearchIndex do
 
   alias Padocs.Document.Search
 
-  @key {__MODULE__, :index}
-  @topic "search_index"
-
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
 
-  @doc "The index, for searches; `nil` before it is started."
-  def index, do: :persistent_term.get(@key, nil)
-
   @doc """
   Tells that the document of `id` changed, to index it again at the next
-  update. Broadcast: each node of a cluster has its own index.
+  update.
   """
-  def changed(id), do: Phoenix.PubSub.broadcast(Padocs.PubSub, @topic, {@topic, id})
+  def changed(id), do: GenServer.cast(__MODULE__, {:changed, id})
 
   @doc """
   Indexes the documents changed so far: `:ok`, or `:error` if it failed
@@ -50,13 +43,7 @@ defmodule Padocs.Document.SearchIndex do
 
   @impl true
   def init(opts) do
-    {:ok, index, writer} = Search.new_index()
-    :ok = Phoenix.PubSub.subscribe(Padocs.PubSub, @topic)
-    # Put once per start: changing a persistent term costs a global GC
-    :persistent_term.put(@key, index)
-
     state = %{
-      writer: writer,
       pending: MapSet.new(),
       interval_ms: Keyword.get(opts, :interval_ms, 5_000),
       timer: nil
@@ -69,22 +56,26 @@ defmodule Padocs.Document.SearchIndex do
 
   @impl true
   def handle_continue(:build, state) do
-    {us, result} = :timer.tc(fn -> Search.index_all(state.writer) end)
+    {us, result} = :timer.tc(&Search.index_changed/0)
 
     case result do
-      :ok -> Logger.info("Search index built in #{div(us, 1000)} ms")
-      error -> Logger.error("Search index not built: #{inspect(error)}")
+      {:ok, count} ->
+        Logger.info("Search index: #{count} documents indexed in #{div(us, 1000)} ms")
+
+      error ->
+        Logger.error("Search index not updated: #{inspect(error)}")
     end
 
     {:noreply, state}
   end
 
   @impl true
-  def handle_info({@topic, id}, state) do
+  def handle_cast({:changed, id}, state) do
     timer = state.timer || Process.send_after(self(), :update, state.interval_ms)
     {:noreply, %{state | pending: MapSet.put(state.pending, id), timer: timer}}
   end
 
+  @impl true
   def handle_info(:update, state) do
     {_result, state} = update(%{state | timer: nil})
     {:noreply, state}
@@ -105,7 +96,7 @@ defmodule Padocs.Document.SearchIndex do
 
       result =
         try do
-          Search.index_documents(state.writer, ids)
+          Search.index_documents(ids)
         rescue
           error -> {:error, error}
         end
