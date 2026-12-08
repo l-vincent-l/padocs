@@ -201,6 +201,24 @@ From the load tests (`loadtest/`, results in `docs/performance.md`), on 1 CPU an
   them by loading the font files ourselves.
 - **Accessible PDF.** The `typst` package only offers PDF/A standards, not
   PDF/UA-1, which Typst 0.15 supports.
+- **Publish a document to S3.** From the document's menu, beside the
+  exports: write it to an S3 bucket (AWS, Tigris, MinIO, Scaleway, Bunny
+  Storage…) as a static page, to serve from a site or a CDN without
+  Padocs. A self-contained HTML (the styles inlined, a page per document),
+  its images copied beside it from `Padocs.Files`, at a key derived from
+  the document (`<prefix>/<slug>.html`); maybe the Markdown or the PDF as
+  an option, the same as the exports. Built on `S3Storage` (Req, signed
+  requests), the content read from the running DocServer rather than the
+  saved snapshot (see "Up-to-date server exports"). The menu then shows
+  where it was published and when, with "Publish again" and "Unpublish"
+  (deleting the keys written). To decide first: whose bucket, one set for
+  the instance by variables (`PUBLISH_S3_*`, as `STORAGE_*`) or one per
+  user or document, which means storing their credentials, encrypted
+  (`Plug.Crypto`, a key from the environment); who may publish (its owners,
+  or its editors too); whether a published document follows its edits
+  (published again some seconds after each save, as a site generator) or
+  stays as published until "Publish again"; and whether the sub-documents
+  go with it, as pages linked from it.
 - **Export all of a user's documents.** From the preferences: a zip of the
   documents they own, as folders following the tree, each document in
   Markdown with its images. Each file starts with a YAML front matter
