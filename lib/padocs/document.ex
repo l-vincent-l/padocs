@@ -209,18 +209,44 @@ defmodule Padocs.Document do
     |> Enum.map(fn {document, rank} -> %{document | role: role(rank)} end)
   end
 
-  @doc "Among `ids`, the documents `user` can read."
+  @doc """
+  Among `ids`, the documents `user` can read. Each one's ancestors are
+  walked up, rather than all the accesses of `user` listed as
+  `readable_by/1` does: for a few ids among many readable documents.
+  """
   def list_documents(user, ids) do
-    readable_by(user)
-    |> where([document: d], d.id in ^ids)
-    |> select([document: d], struct(d, @fields))
+    from(d in Document,
+      where: d.id in ^ids and is_nil(d.deleted_at),
+      where:
+        fragment(
+          """
+          EXISTS (
+            WITH RECURSIVE up(id, parent_id, owner_id) AS (
+              SELECT ?, ?, ?
+              UNION ALL
+              SELECT p.id, p.parent_id, p.owner_id FROM documents AS p JOIN up ON p.id = up.parent_id
+            )
+            SELECT 1 FROM up
+            WHERE up.owner_id = ?
+              OR EXISTS (SELECT 1 FROM memberships AS m WHERE m.document_id = up.id AND m.user_id = ?)
+          )
+          """,
+          d.id,
+          d.parent_id,
+          d.owner_id,
+          ^user.id,
+          ^user.id
+        ),
+      select: struct(d, @fields)
+    )
     |> Repo.all()
   end
 
   @doc "The ids of the documents `user` can read."
-  def list_readable_ids(user) do
-    readable_by(user) |> select([document: d], d.id) |> Repo.all()
-  end
+  def list_readable_ids(user), do: user |> readable_ids_query() |> Repo.all()
+
+  @doc "The query of the ids of the documents `user` can read, to filter others by."
+  def readable_ids_query(user), do: readable_by(user) |> select([document: d], d.id)
 
   @doc "The ids of all the documents, those in the trash included, for the search index."
   def list_document_ids, do: Repo.all(from d in Document, select: d.id)
