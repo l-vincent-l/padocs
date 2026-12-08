@@ -104,6 +104,16 @@ From the load tests (`loadtest/`, results in `docs/performance.md`), on 1 CPU an
   works on the libSQL server of `loadtest/` (3.47); check FTS5 and
   `contentless_delete` on Bunny Database itself, and measure the indexing
   there: four round trips a batch, the transaction held across them.
+- **The sidebar's lists and the accesses.** `Document.list_documents/1` and
+  the others list all the accesses of the user with a recursive query: 130 ms
+  at 20,000 readable documents. The search no longer does
+  ([ADR 0020](docs/adr/0020-search-with-fts5.md)); the lists would need
+  paging first.
+- **The pool drops requests under load.** At 80 VUs searching, the pool of
+  3 SQLite connections drops the requests queued for more than about
+  100 ms (`queue_target`, 50 ms by default), and the joins crash. With
+  `queue_target: 500` they wait instead: no error, slower. To set, after
+  checking the other tests with it.
 - **Search: misspelled words.** FTS5 has no fuzzy search: "reunoin" finds
   nothing. A `trigram` table of the words of the index (a spellfix of our
   own) would suggest the nearest ones.

@@ -19,7 +19,7 @@ every 0.5 to 1.5 s, one update per word (the editor sends one per keystroke).
 | One document, 10 writers, the others reading | 2026-11-10 | 600 VUs, propagation p95 28 ms | 800 | joining p95 1.7 s |
 | Documents of 5 writers, SQLite | 2026-11-10 | 1,500 VUs (300 documents), propagation p95 10 ms | 1,750 | out of memory (512 MB), the container killed |
 | Documents of 5 writers, libSQL (Hrana) | 2026-11-10 | 1,000 VUs (200 documents), propagation p95 2 ms, the most tried | | |
-| Search, 200 documents of 1,600 words | 2026-11-13 | 40 VUs, first search p95 0.8 s, next ones 0.5 s | 60 | first search p95 3.3 s, next ones 2.7 s, CPU 100% |
+| Search, 200 documents of 1,600 words | 2026-12-08 | 60 VUs, next searches p95 0.28 s (`--vus`, see below) | 80 | next searches p95 2.2 s, joins failing |
 
 What limits each one now:
 
@@ -32,8 +32,8 @@ What limits each one now:
   updates of all the documents are written by `Padocs.Document.UpdateWriter`
   in one `INSERT` a second. libSQL ran in a container next to the
   application, without the network latency of Bunny Database.
-- **Search**: the CPU, of which the snippets take most (about 20 of the 34 ms
-  of a search).
+- **Search**: the CPU; a search takes 15 ms alone, with FTS5 (29 ms with
+  Tantivy before).
 
 The details are in the history below.
 
@@ -161,6 +161,60 @@ Beyond some 5,000 documents readable by one user, the filter would cost
 more than the rest of the search: filter by the tree instead (the ids of
 each document's ancestors and their owners, indexed, against the user's
 memberships).
+
+### Search with FTS5
+
+2026-12-08, same machine. The index is an FTS5 table in the database
+([ADR 0020](adr/0020-search-with-fts5.md)), the French stems computed in
+Elixir, the snippets cut in Elixir from the words found by a regular
+expression. Both versions measured the same day, `--vus N --duration 1m`
+(every VU starting at once, hence slower first searches than with stages),
+200 documents of 1,600 words, 20 accounts:
+
+| VUs | Tantivy: next searches p95 | FTS5: next searches p95 |
+|---|---|---|
+| 20 | 140 ms | 98 ms |
+| 40 | 193 ms | 80 ms |
+| 60 | 1.12 s, CPU 100% (fails) | 277 ms |
+| 80 | | 2.17 s, joins failing (fails) |
+
+A search alone, in the container (`loadtest/search_time.exs`, 320 searches
+one at a time):
+
+| | Tantivy | FTS5 |
+|---|---|---|
+| Search, mean / p95 | 29.4 ms / 47.9 ms | 15.5 ms / 22.1 ms |
+| Index all 200 documents | 0.3 s, in memory | 0.8 s, in the database |
+| Container at rest | 103 MB | 99 MB |
+
+At 80 VUs, the joins failed with `DBConnection.ConnectionError`: the pool
+of 3 connections dropped the requests waiting more than about 100 ms
+(`queue_target`, 50 ms by default), and the page's `mount` crashed. With
+`queue_target: 500`, 80 VUs ran without error, but the searches went on at
+20 a second, as at 100 VUs: the CPU's limit, against about 15 with Tantivy.
+At 60 VUs (17 searches a second) the CPU is just under it; past it the
+queue grows, hence the jump.
+
+20,000 documents of about 170 words (`seed.exs` with 2 accounts and 3
+paragraphs), all readable by the second account, the same database for both
+(a copy on disk):
+
+| | Tantivy | FTS5 |
+|---|---|---|
+| Search, mean / p95 | 349 ms / 409 ms | 204 ms / 230 ms, then 42 ms / 58 ms (below) |
+| At start | index built in 7.4 s, searches incomplete meanwhile | index checked in 0.1 s |
+| Index all again | 7.8 s, in memory | 18.4 s, in the database |
+| Container at rest | 94 MB | 61 MB |
+| Database | 95 MB | 95 MB, of which the index and the bodies' text |
+
+Of a search with FTS5 there, first: 130 ms for the ids of the readable
+documents (the recursive query of the accesses, needed by Tantivy too),
+then 60 ms to load the 20 found, with the same query. Since, the search
+takes the 200 best matches and keeps those whose ancestors the user owns or
+is a member of, and loads them the same way: 42 ms on average, 58 ms at p95
+(16.5 ms with the 200 documents of 1,600 words). The match and its BM25 over
+the 20,000 documents matching (the seed's vocabulary has 24 words) take
+about 30.
 
 ### The sidebar with 20,000 documents
 
