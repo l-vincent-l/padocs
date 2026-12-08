@@ -102,10 +102,14 @@ if config_env() == :prod do
     # longer on its lock, and each keeps a page cache of its own. That cache is
     # SQLite's default of 2 MB here, not ecto_sqlite3's 64 MB, which a growing
     # database would fill on every connection.
+    # Transactions take the lock when they begin, waiting for it: one that
+    # had read before writing would fail at once ("Database busy") if
+    # another wrote in between, as the search index does every few seconds.
     config :padocs, Padocs.SqliteRepo,
       database: database_path,
       pool_size: String.to_integer(System.get_env("POOL_SIZE") || "3"),
-      cache_size: -2000
+      cache_size: -2000,
+      default_transaction_mode: :immediate
   else
     # The libSQL server serializes the writes itself; the pool only bounds the
     # requests in flight.
