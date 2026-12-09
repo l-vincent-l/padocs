@@ -84,8 +84,8 @@ be loaded on a remote libSQL server ([0005](0005-sqlite-adapter-and-libsql.md)).
 Measured with `loadtest/` on 1 CPU and 512 MB, Tantivy from `main` the same
 days (see [performance](../performance.md#search-with-fts5)):
 
-- 200 documents of 1,600 words: 200 users searching hold (p95 0.18 s), the
-  most tried, instead of 20.
+- 200 documents of 1,600 words: 240 users searching hold (p95 0.47 s),
+  instead of 20; at 280, the container runs out of its 512 MB.
 - 20,000 documents of about 170 words, all readable by the user: a search
   takes 25 ms instead of 356; at start, 0.13 s to check the index instead
   of 7.3 s to build it, searches incomplete meanwhile; the container at

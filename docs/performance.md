@@ -19,7 +19,7 @@ every 0.5 to 1.5 s, one update per word (the editor sends one per keystroke).
 | One document, 10 writers, the others reading | 2026-11-10 | 600 VUs, propagation p95 28 ms | 800 | joining p95 1.7 s |
 | Documents of 5 writers, SQLite | 2026-11-10 | 1,500 VUs (300 documents), propagation p95 10 ms | 1,750 | out of memory (512 MB), the container killed |
 | Documents of 5 writers, libSQL (Hrana) | 2026-11-10 | 1,000 VUs (200 documents), propagation p95 2 ms, the most tried | | |
-| Search, 200 documents of 1,600 words | 2026-12-09 | 200 VUs, next searches p95 0.18 s, the most tried | | |
+| Search, 200 documents of 1,600 words | 2026-12-09 | 240 VUs, next searches p95 0.47 s | 280 | out of memory (512 MB), the container killed |
 
 What limits each one now:
 
@@ -176,8 +176,15 @@ words, 20 accounts:
 
 | Database | Tantivy | FTS5 |
 |---|---|---|
-| SQLite | 20 VUs (at 40: p95 0.94 s) | 200 VUs, p95 0.18 s, the most tried (p95 under 50 ms up to 180) |
+| SQLite | 20 VUs (at 40: p95 0.94 s) | 240 VUs, p95 0.47 s (p95 under 50 ms up to 180); at 280, out of memory |
 | libSQL | 20 VUs (at 40: p95 0.67 s) | 160 VUs, p95 0.28 s (at 180: 0.51 s), with the query among the readable ids below |
+
+Past 200 VUs (`--start 40 --step 40 --up-to 600`): 200 VUs held with a p95
+of 0.11 s, 240 with 0.47 s, the CPU at 100%; at 280 the container reached
+its 512 MB and was killed, every page then failing. About 1.7 MB per VU,
+each with its document's page and the search open. Starting at 200 VUs at
+once fails instead: 537 HTTP 500 as they all join together, the pool
+dropping the requests (see the TODO).
 
 On libSQL, FTS5 searches in the libSQL server's container, which
 `loadtest/app.sh` does not limit to 1 CPU: it shows that the search leaves
