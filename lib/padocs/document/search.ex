@@ -9,9 +9,10 @@ defmodule Padocs.Document.Search do
   do. The text of each body is kept beside the index, to cut the snippets of
   the results from it.
 
-  A search is one query, among the documents the user can read
-  (`Padocs.Document.readable_ids_query/1`, a subquery: 45 ms in all with
-  20,000 of them, see ADR 0020).
+  A search is one query: FTS5 gives the matches best first, and SQLite
+  keeps the first 20 the user can read, walking up the ancestors of each
+  (`Padocs.Document.readable/2`), rather than listing all those they can
+  read (see ADR 0020).
 
   Titles and bodies are analyzed as French, here rather than by an FTS5
   tokenizer, which would be a C extension to load, impossible on a libSQL
@@ -48,41 +49,31 @@ defmodule Padocs.Document.Search do
   """
   def search(query, user, tag_id \\ nil) do
     with {:ok, terms, match} <- parse(query) do
-      hits = hits(match, user, tag_id)
-      texts = Map.new(hits)
-
-      hits
-      |> Enum.map(fn {id, _text} -> id end)
-      |> load_documents(user)
-      |> Enum.map(&%{&1 | snippet: Snippet.segments(texts[&1.id], terms)})
+      for {document, text} <- hits(match, user, tag_id),
+          do: %{document | snippet: Snippet.segments(text, terms)}
     else
       :none -> []
     end
   end
 
-  # `{document_id, text}` of the best matches among the documents `user`
-  # can read.
+  # `{document, text}` of the best matches among the documents `user` can
+  # read. Ranked by FTS5, the matches come best first: SQLite stops at the
+  # 20th readable, the others neither sorted nor checked.
   defp hits(match, user, tag_id) do
     from(s in SearchDocument,
       join: i in "search_index",
       on: i.rowid == s.id,
+      join: d in Document.Document,
+      as: :document,
+      on: d.id == s.document_id,
       where: fragment("? MATCH ?", i.search_index, ^match),
-      where: s.document_id in subquery(Document.readable_ids_query(user)),
       order_by: i.rank,
       limit: @limit,
-      select: {s.document_id, s.text}
+      select: {struct(d, ^Document.listed_fields()), s.text}
     )
+    |> Document.readable(user)
     |> tagged(tag_id)
     |> Repo.all()
-  end
-
-  # In their order: a document may have been deleted, or made unreadable,
-  # since the search.
-  defp load_documents([], _user), do: []
-
-  defp load_documents(ids, user) do
-    documents = user |> Document.list_documents(ids) |> Map.new(&{&1.id, &1})
-    ids |> Enum.map(&documents[&1]) |> Enum.reject(&is_nil/1)
   end
 
   defp tagged(query, nil), do: query

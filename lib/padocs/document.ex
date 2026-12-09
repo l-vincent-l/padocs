@@ -210,14 +210,17 @@ defmodule Padocs.Document do
   end
 
   @doc """
-  Among `ids`, the documents `user` can read. Each one's ancestors are
-  walked up, rather than all the accesses of `user` listed as
-  `readable_by/1` does: for a few ids among many readable documents.
+  Keeps, of `query`, the documents bound as `:document` that `user` can
+  read: not in the trash, and owned by them or shared with them, or one of
+  their ancestors. Each one's ancestors are walked up, rather than all the
+  accesses of `user` listed as `readable_by/1` does: for queries stopping
+  at a few documents, e.g. the best matches of a search.
   """
-  def list_documents(user, ids) do
-    from(d in Document,
-      where: d.id in ^ids and is_nil(d.deleted_at),
-      where:
+  def readable(query, user) do
+    where(
+      query,
+      [document: d],
+      is_nil(d.deleted_at) and
         fragment(
           """
           EXISTS (
@@ -236,17 +239,12 @@ defmodule Padocs.Document do
           d.owner_id,
           ^user.id,
           ^user.id
-        ),
-      select: struct(d, @fields)
+        )
     )
-    |> Repo.all()
   end
 
-  @doc "The ids of the documents `user` can read."
-  def list_readable_ids(user), do: user |> readable_ids_query() |> Repo.all()
-
-  @doc "The query of the ids of the documents `user` can read, to filter others by."
-  def readable_ids_query(user), do: readable_by(user) |> select([document: d], d.id)
+  @doc "The fields of a document read to list it: not its content."
+  def listed_fields, do: @fields
 
   @doc "The ids of all the documents, those in the trash included, for the search index."
   def list_document_ids, do: Repo.all(from d in Document, select: d.id)

@@ -41,11 +41,11 @@ be loaded on a remote libSQL server ([0005](0005-sqlite-adapter-and-libsql.md)).
   checked against Snowball's own corpus), then accents folded: the same
   stems as Tantivy's. FTS5 only splits the stems on spaces.
 - A search is one SQL query: the MATCH, ranked by BM25 (a word of the
-  title weighing five of the body), among the documents the user can read
-  (`Document.readable_ids_query/1`) and, with a tag, those carrying it. The
-  20 found are loaded by walking up their ancestors
-  (`Document.list_documents/2`), rather than by listing all the user's
-  accesses again.
+  title weighing five of the body), with a tag only among the documents
+  carrying it, and the first 20 the user can read. FTS5 gives the matches
+  best first, and SQLite checks each one by walking up its ancestors
+  (`Document.readable/2`) until it has 20: the cost follows the matches
+  read, not the documents the user can read.
 - The snippets are cut in Elixir (`Snippet`): a regular expression finds
   the words starting like a stem of the query, accents aside, and only those
   are stemmed.
@@ -67,13 +67,15 @@ be loaded on a remote libSQL server ([0005](0005-sqlite-adapter-and-libsql.md)).
   each device, and keeps it there, a problem on a shared computer.
 - **The `fts5-snowball` tokenizer**: a C extension, not loadable on a
   remote libSQL server.
-- **Check the accesses on the best matches only**: take the 200 best, keep
-  the first 20 whose ancestors the user owns or is a member of, and fall
-  back to the readable ids when fewer than 20 of 200 are readable. With
-  20,000 readable documents, a search took 42 ms, against 45.7 for one
-  query among the readable ids kept in SQLite: not worth two paths and a
-  condition to reason about. The first version, which listed the readable
-  ids into Elixir, took 204.
+- **Among the ids of the documents the user can read**, a subquery of the
+  recursive query of the accesses: its cost grows with them, 90 of the
+  140 ms of a search with 20,000 readable documents (25 ms walking up the
+  ancestors of the matches). It is faster only for a user who can read few
+  of the matches: 80 to 108 ms against 126 to 139 when they read none of
+  20,000. The same query computing the ids alone, without the roles, saved
+  nothing once written by Ecto.
+- **The 200 best matches checked, then a fall back to the readable ids**:
+  what SQLite does by itself above, with two paths in the code.
 - **No stemming, a prefix on every word**: "statut*" finds "statuts", but
   "art*" finds "article", and "cheval" not "chevaux".
 
@@ -82,13 +84,16 @@ be loaded on a remote libSQL server ([0005](0005-sqlite-adapter-and-libsql.md)).
 Measured with `loadtest/` on 1 CPU and 512 MB, Tantivy from `main` the same
 days (see [performance](../performance.md#search-with-fts5)):
 
-- 200 documents of 1,600 words: a search takes 15.5 ms instead of 29.4; 60
-  users searching hold, instead of 20.
+- 200 documents of 1,600 words: 200 users searching hold (p95 0.18 s), the
+  most tried, instead of 20.
 - 20,000 documents of about 170 words, all readable by the user: a search
-  takes 45.7 ms instead of 356; at start, 0.13 s to check the index instead
+  takes 25 ms instead of 356; at start, 0.13 s to check the index instead
   of 7.3 s to build it, searches incomplete meanwhile; the container at
-  rest takes 61 MB instead of 94. The page of a document breaks there
-  first, its sidebar listing them all.
+  rest takes 61 MB instead of 94. Under load, the page of a document gives
+  way first, at 10 users: it still reads the user's accesses through the
+  recursive query.
+- A user who can read few of many matching documents pays more: all the
+  matches are checked, 130 ms for 20,000 none of which they read.
 - On libSQL, the search runs in the database server, no longer in the
   application.
 - Nothing to rebuild at start, no index in memory, no broadcast between

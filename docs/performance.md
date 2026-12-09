@@ -19,7 +19,7 @@ every 0.5 to 1.5 s, one update per word (the editor sends one per keystroke).
 | One document, 10 writers, the others reading | 2026-11-10 | 600 VUs, propagation p95 28 ms | 800 | joining p95 1.7 s |
 | Documents of 5 writers, SQLite | 2026-11-10 | 1,500 VUs (300 documents), propagation p95 10 ms | 1,750 | out of memory (512 MB), the container killed |
 | Documents of 5 writers, libSQL (Hrana) | 2026-11-10 | 1,000 VUs (200 documents), propagation p95 2 ms, the most tried | | |
-| Search, 200 documents of 1,600 words | 2026-12-09 | 60 VUs, next searches p95 0.40 s | 80 | next searches p95 1.26 s |
+| Search, 200 documents of 1,600 words | 2026-12-09 | 200 VUs, next searches p95 0.18 s, the most tried | | |
 
 What limits each one now:
 
@@ -167,17 +167,17 @@ memberships).
 2026-12-08 and 09, same machine. The index is an FTS5 table in the database
 ([ADR 0020](adr/0020-search-with-fts5.md)), the French stems computed in
 Elixir, the snippets cut in Elixir from the words found by a regular
-expression. A search is one query among the ids of the documents the user
-can read; the 20 found are loaded by walking up their ancestors. Tantivy
-measured the same days, from `main`.
+expression. A search is one query: the matches come best first, and SQLite
+keeps the first 20 the user can read, walking up the ancestors of each.
+Tantivy measured the same days, from `main`.
 
 `--find-limit --start 20 --step 20 --hold 30s`, 200 documents of 1,600
 words, 20 accounts:
 
 | Database | Tantivy | FTS5 |
 |---|---|---|
-| SQLite | 20 VUs (at 40: p95 1.14 s) | 60 VUs, p95 0.40 s (at 80: 1.26 s) |
-| libSQL | 20 VUs (at 40: p95 0.67 s) | 160 VUs, p95 0.28 s (at 180: 0.51 s) |
+| SQLite | 20 VUs (at 40: p95 0.94 s) | 200 VUs, p95 0.18 s, the most tried (p95 under 50 ms up to 180) |
+| libSQL | 20 VUs (at 40: p95 0.67 s) | 160 VUs, p95 0.28 s (at 180: 0.51 s), with the query among the readable ids below |
 
 On libSQL, FTS5 searches in the libSQL server's container, which
 `loadtest/app.sh` does not limit to 1 CPU: it shows that the search leaves
@@ -188,26 +188,30 @@ one at a time), and the index:
 
 | | Tantivy | FTS5 |
 |---|---|---|
-| 200 documents of 1,600 words: search, mean / p95 | 29.4 ms / 47.9 ms | 15.5 ms / 22.1 ms |
+| 200 documents of 1,600 words: search, mean / p95 | 29.4 ms / 47.9 ms | 15.5 ms / 22.1 ms, among the readable ids |
 | 200 documents: index all | 0.3 s, in memory | 0.8 s, in the database |
-| 20,000 documents of 170 words: search, mean / p95 | 356 ms / 409 ms | 45.7 ms / 63.4 ms |
+| 20,000 documents of 170 words: search, mean / p95 | 356 ms / 409 ms | 25.1 ms / 27.6 ms |
 | 20,000 documents: at start | index built in 7.3 s, searches incomplete meanwhile | index checked in 0.13 s |
-| 20,000 documents: index all again | 8.2 s, in memory | 17.9 s, in the database |
+| 20,000 documents: index all again | 8.2 s, in memory | 12 to 18 s, in the database |
 | 20,000 documents: container at rest | 94 MB | 61 MB |
 
 The 20,000 documents (`seed.exs` with 2 accounts and 3 paragraphs), all
 readable by the second account, are the same database for both, a copy on
-disk. There, a first version spent 130 ms listing the ids of the readable
-documents into Elixir, and 60 ms loading the 20 found with the same
-recursive query: kept in SQLite as a subquery, the ids cost little, and the
-ancestors of 20 documents 0.6 ms. Of the 45 ms left, about 30 go to the
-match and its BM25 over the 20,000 documents matching (the seed's
-vocabulary has 24 words).
+disk. The match and its BM25 over the 20,000 documents matching (the seed's
+vocabulary has 24 words) take about 30 ms; checking the accesses adds
+almost nothing when the first matches are readable.
 
-Under load, the 20,000 documents break before any search, with either
-engine: at 5 VUs, the document's page times out (`Mint.TransportError`), its
-sidebar listing every document through the recursive query of the
-accesses (see the TODO).
+Before, the search filtered the matches by the ids of the documents the
+user can read, a subquery of the recursive query of the accesses: 140 ms a
+search there, 90 of them for the ids. A measure of 45.7 ms taken then did
+not come out again. That query is faster only for a user who reads few of
+the matches: with 20,000 matches and none readable, 80 to 108 ms against
+126 to 139 walking up the ancestors of each.
+
+Under load, with 20,000 documents, 5 VUs hold (p95 49 ms) and 10 fail: the
+page of a document, p95 2.5 s, which still reads the user's accesses
+through the recursive query (the document, the recent ones, the ancestors;
+see the TODO), the searches themselves at 44 ms (p50).
 
 Earlier, with `--vus N --duration 1m` (every VU starting at once), FTS5 held
 60 VUs and failed at 80: the joins crashed with `DBConnection.ConnectionError`,
@@ -230,5 +234,5 @@ a copy of the same database for both versions; `search.exs` from 5 VUs
 | "My documents", "Shared with me", when picked | from the map above | 14 ms and 92 ms for 51 |
 | 5 VUs | 31 page loads out of 33 time out | no error, page p50 119 ms |
 
-The searches still fail at 5 VUs there: Tantivy takes 356 ms a search with
-20,000 readable documents (see the search with FTS5, not merged yet).
+The searches still failed at 5 VUs there: Tantivy takes 356 ms a search with
+20,000 readable documents (see the search with FTS5 above).

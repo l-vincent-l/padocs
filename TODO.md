@@ -17,6 +17,12 @@
   ([ADR 0021](docs/adr/0021-sidebar-lists-what-it-shows.md)), but the move
   panel and the search modal's scopes still do, and the recent documents and
   "Shared with me" still go through the CTE (49 and 92 ms with 20,000).
+  The page of a document is then what gives way first under load: with
+  20,000 readable documents, 10 users searching fail on it (p95 2.5 s),
+  `get_document/2`, the recent documents and the ancestors each going
+  through the CTE. The search walks up the ancestors of the documents it
+  keeps instead (`Document.readable/2`, ADR 0020): the same for a document
+  or a few would cost under a millisecond, the role computed along the way.
 
 ## History
 
@@ -104,12 +110,6 @@ From the load tests (`loadtest/`, results in `docs/performance.md`), on 1 CPU an
   works on the libSQL server of `loadtest/` (3.47); check FTS5 and
   `contentless_delete` on Bunny Database itself, and measure the indexing
   there: four round trips a batch, the transaction held across them.
-- **The sidebar's lists and the accesses.** At 20,000 documents, the page
-  of a document times out under load before any search (5 VUs): its sidebar
-  lists every document through the recursive query of the accesses, read
-  into Elixir. The search keeps it in SQLite as a subquery, at little cost
-  ([ADR 0020](docs/adr/0020-search-with-fts5.md)); the lists would need
-  paging.
 - **The pool drops requests under load.** At 80 VUs searching, the pool of
   3 SQLite connections drops the requests queued for more than about
   100 ms (`queue_target`, 50 ms by default), and the joins crash. With
