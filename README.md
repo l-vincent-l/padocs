@@ -52,7 +52,7 @@ everything else in one [Phoenix](https://www.phoenixframework.org) application:
   PDF (made with [Typst](https://typst.app)), Word, OpenDocument, Markdown and
   Typst.
 - **Images**: pasted or dropped in the editor, stored locally, on S3 or on
-  Bunny Storage.
+  Bunny Storage, without their metadata (a photo's GPS position, its camera).
 - **Sign-in**: password, a link sent by email, GitHub or GitLab.
 - **In French and English**, with a light and a dark theme.
 

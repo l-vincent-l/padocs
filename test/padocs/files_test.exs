@@ -5,8 +5,8 @@ defmodule Padocs.FilesTest do
   alias Padocs.Files.StoredFile
   alias Padocs.SqliteRepo, as: Repo
 
-  # The first bytes of a PNG are all that is checked.
-  @png <<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, "rest of the image">>
+  # A PNG without metadata, stored as uploaded.
+  @png Fixtures.image("plain.png")
 
   defp register_user, do: Fixtures.confirmed_user()
 
@@ -52,14 +52,33 @@ defmodule Padocs.FilesTest do
         assert {:error, :unsupported_type} = Files.upload(owner, document.id, data)
       end
 
-      assert {:ok, %{content_type: "image/jpeg"}} =
-               Files.upload(owner, document.id, <<0xFF, 0xD8, 0xFF, 0xE0, "jpeg">>)
+      for {name, type} <- [
+            {"photo.jpg", "image/jpeg"},
+            {"plain.gif", "image/gif"},
+            {"photo.webp", "image/webp"}
+          ] do
+        assert {:ok, %{content_type: ^type}} =
+                 Files.upload(owner, document.id, Fixtures.image(name))
+      end
+    end
 
-      assert {:ok, %{content_type: "image/gif"}} =
-               Files.upload(owner, document.id, "GIF89a" <> "gif")
+    test "an image whose structure cannot be read", %{owner: owner, document: document} do
+      for data <- [
+            <<0xFF, 0xD8, 0xFF, 0xE0, "jpeg">>,
+            <<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, "rest of the image">>,
+            "RIFF" <> <<0::32>> <> "WEBPVP8 "
+          ] do
+        assert {:error, :unsupported_type} = Files.upload(owner, document.id, data)
+      end
+    end
 
-      assert {:ok, %{content_type: "image/webp"}} =
-               Files.upload(owner, document.id, "RIFF" <> <<0::32>> <> "WEBPVP8 ")
+    test "is stored without its metadata", %{owner: owner, document: document} do
+      photo = Fixtures.image("photo.png")
+      assert {:ok, file} = Files.upload(owner, document.id, photo)
+      assert {:ok, stored} = Files.read(file)
+      assert file.size == byte_size(stored)
+      assert byte_size(stored) < byte_size(photo)
+      refute stored =~ "SecretCam"
     end
 
     test "not beyond the largest size", %{owner: owner, document: document} do

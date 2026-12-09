@@ -1131,7 +1131,7 @@ defmodule PadocsWeb.DocumentLiveTest do
     test "creates nothing for a key not planned, and drops its images",
          %{user: user, view: view} do
       plan_archive(view, ["Coffre/A.md"])
-      {:ok, image} = Padocs.Files.upload(user, nil, <<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, "x">>)
+      {:ok, image} = Padocs.Files.upload(user, nil, Fixtures.image("plain.png"))
 
       render_hook(view, "import_archive_document", %{
         "key" => 7,
@@ -1157,7 +1157,7 @@ defmodule PadocsWeb.DocumentLiveTest do
     end
 
     test "a file not imported drops its images", %{user: user, view: view} do
-      {:ok, image} = Padocs.Files.upload(user, nil, <<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, "x">>)
+      {:ok, image} = Padocs.Files.upload(user, nil, Fixtures.image("plain.png"))
 
       render_hook(view, "import_document", %{
         "name" => "x.docx",

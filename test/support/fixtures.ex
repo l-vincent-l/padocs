@@ -26,6 +26,13 @@ defmodule Padocs.Fixtures do
     |> Padocs.SqliteRepo.update!()
   end
 
+  @doc """
+  The bytes of an image of `test/fixtures/images`: `plain.*` hold no
+  metadata, `photo.*` a GPS position, a camera, an author (and for the JPEG
+  an orientation, 6).
+  """
+  def image(name), do: File.read!(Path.join([__DIR__, "../fixtures/images", name]))
+
   @doc "A document of `owner`."
   def create_document!(owner, attrs \\ %{}) do
     {:ok, document} = Padocs.Document.create_document(owner, attrs)
