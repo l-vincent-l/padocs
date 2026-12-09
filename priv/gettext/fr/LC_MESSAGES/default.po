@@ -1221,5 +1221,8 @@ msgstr "Markdown, HTML, texte, Word ou zip"
 #, elixir-autogen, elixir-format
 msgid "Search (Ctrl+K)"
 msgstr "Rechercher (Ctrl+K)"
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
 msgid "Show more"
 msgstr "Voir plus"
