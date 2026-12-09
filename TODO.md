@@ -177,9 +177,6 @@ From the load tests (`loadtest/`, results in `docs/performance.md`), on 1 CPU an
   resolved (no DNS rebinding), redirects checked again, a size limit and a
   timeout, the type checked by its bytes as for an upload. Maybe for images
   pasted by URL in the editor too. See `docs/adr/0018-copy-external-images.md`.
-- **Images removed from a document** stay stored until the document is
-  deleted for good: its history may still show them. Delete those no
-  version refers to, when the history is compacted.
 - **Against real services.** `S3Storage` works end to end on a local
   SeaweedFS (paste, reload, public link, .docx import, purge deleting the
   object): try it on Tigris (`region: "auto"`), and `BunnyStorage` on a

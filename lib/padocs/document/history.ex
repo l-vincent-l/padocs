@@ -266,6 +266,52 @@ defmodule Padocs.Document.History do
     end
   end
 
+  @doc """
+  Replays the history of the document of `id`, calling `fun` with the full
+  Yjs state after each of its updates, in their order, and `acc`: the
+  state of every point of its history, and more (see `versions/2`). Without
+  updates, `fun` gets the snapshot, if any. The deleted content is not in
+  the states (Yjs's garbage collection). The updates are read 200 at a
+  time.
+  """
+  def reduce_states(id, acc, fun) do
+    doc = Yex.Doc.new()
+
+    case replay(id, doc, 0, acc, fun) do
+      {:empty, acc} ->
+        snapshot = Repo.one(from d in Document, where: d.id == ^id, select: d.snapshot)
+        if snapshot, do: fun.(snapshot, acc), else: acc
+
+      {:done, acc} ->
+        acc
+    end
+  end
+
+  @replay_batch 200
+
+  defp replay(id, doc, after_id, acc, fun) do
+    batch =
+      Repo.all(
+        from u in Update,
+          where: u.document_id == ^id and u.id > ^after_id,
+          order_by: u.id,
+          limit: @replay_batch,
+          select: {u.id, u.data}
+      )
+
+    acc =
+      Enum.reduce(batch, acc, fn {_id, data}, acc ->
+        Yex.apply_update(doc, data)
+        fun.(Yex.encode_state_as_update!(doc), acc)
+      end)
+
+    cond do
+      batch == [] and after_id == 0 -> {:empty, acc}
+      length(batch) < @replay_batch -> {:done, acc}
+      true -> replay(id, doc, batch |> List.last() |> elem(0), acc, fun)
+    end
+  end
+
   # The range of time an update ending at `ended_at` falls in, at `now`.
   defp range(ended_at, now) do
     age = DateTime.diff(now, ended_at)

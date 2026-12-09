@@ -14,8 +14,9 @@ defmodule Padocs.Files do
   A file is read by whoever can read its document, or by anyone while the
   document has a public link (its id is only found in the document); a file
   without document, by its owner only. It is deleted with its document, for
-  good (see `Padocs.Document.delete_document/1`): the history may still show
-  it while the document exists.
+  good (see `Padocs.Document.delete_document/1`), or once no version of the
+  document uses it any more and no other document mentions it
+  (`delete_unused/1`), the document left a day.
 
   A file without document is of use during its import only: one left so (an
   import stopped in the browser, the tab closed) is deleted after an hour by
@@ -27,7 +28,7 @@ defmodule Padocs.Files do
   require Logger
 
   alias Padocs.Document
-  alias Padocs.Document.Policy
+  alias Padocs.Document.{History, Policy, Update}
   alias Padocs.Files.Metadata
   alias Padocs.Files.StoredFile
   alias Padocs.SqliteRepo, as: Repo
@@ -237,6 +238,104 @@ defmodule Padocs.Files do
     end
 
     :ok
+  end
+
+  ## Files no version uses
+
+  @file_url ~r"/files/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+
+  @doc """
+  The ids of the files `state`, a Yjs state, mentions: an image's URL, or a
+  link to it.
+  """
+  def mentioned_ids(state) when is_binary(state) do
+    @file_url
+    |> Regex.scan(state, capture: :all_but_first)
+    |> MapSet.new(fn [id] -> id end)
+  end
+
+  @doc """
+  Deletes the files of the document of `id` that no point of its history
+  shows, rows and bytes: an image removed, which no version restored would
+  bring back. Kept, though, when another document mentions it, even only in
+  its history (an image copied from one document to another, whose file
+  stays the first's). The number deleted.
+
+  The document is expected to be left alone: an image removed then put back
+  (undone) while this runs could be deleted. `delete_unused_files/2` waits
+  for a document to be left a day.
+  """
+  def delete_unused(id) do
+    own = Repo.all(from f in StoredFile, where: f.document_id == ^id, select: f.id)
+
+    with [_ | _] <- own,
+         used = History.reduce_states(id, MapSet.new(), &MapSet.union(mentioned_ids(&1), &2)),
+         [_ | _] = unused <- Enum.reject(own, &MapSet.member?(used, &1)),
+         [_ | _] = unused <- Enum.reject(unused, &mentioned_elsewhere?(&1, id)) do
+      {count, deleted} =
+        Repo.delete_all(
+          from(f in StoredFile,
+            where: f.id in ^unused and f.document_id == ^id,
+            select: f.id
+          )
+        )
+
+      delete_stored(deleted)
+      count
+    else
+      _ -> 0
+    end
+  end
+
+  # In the log of another document: the raw updates, which keep even what
+  # was deleted since.
+  defp mentioned_elsewhere?(file_id, document_id) do
+    Repo.exists?(
+      from u in Update,
+        where:
+          u.document_id != ^document_id and
+            fragment("instr(?, cast(? AS BLOB)) > 0", u.data, ^url(file_id))
+    )
+  end
+
+  @doc """
+  Runs `delete_unused/1` on at most `limit` documents left since before
+  `before`, a `DateTime`, and changed since their files were last checked.
+  Each is claimed first (`files_checked_at`), so that two nodes do not
+  check the same. The number of files deleted.
+  """
+  def delete_unused_files(before, limit \\ 20) do
+    ids =
+      Repo.all(
+        from d in Document.Document,
+          as: :document,
+          where:
+            d.updated_at < ^before and
+              (is_nil(d.files_checked_at) or d.files_checked_at < d.updated_at) and
+              exists(from f in StoredFile, where: f.document_id == parent_as(:document).id),
+          order_by: d.updated_at,
+          limit: ^limit,
+          select: d.id
+      )
+
+    now = DateTime.utc_now()
+
+    ids
+    |> Enum.filter(fn id ->
+      {claimed, _} =
+        Repo.update_all(
+          from(d in Document.Document,
+            where:
+              d.id == ^id and d.updated_at < ^before and
+                (is_nil(d.files_checked_at) or d.files_checked_at < d.updated_at)
+          ),
+          set: [files_checked_at: now]
+        )
+
+      claimed == 1
+    end)
+    |> Enum.map(&delete_unused/1)
+    |> Enum.sum()
   end
 
   defp storage, do: Application.fetch_env!(:padocs, __MODULE__) |> Keyword.fetch!(:storage)
