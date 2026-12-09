@@ -1,24 +1,54 @@
 defmodule Padocs.Document.SnippetTest do
   use ExUnit.Case, async: true
 
-  alias Padocs.Document.Snippet
+  alias Padocs.Document.{Search, Snippet}
 
-  test "is nil when nothing matched" do
-    assert Snippet.segments("rien ici", %{fragment: "", highlighted: []}) == nil
+  test "is nil when no word matches" do
+    assert Snippet.segments("rien ici", [{"chat", :word}]) == nil
+    assert Snippet.segments(nil, [{"chat", :word}]) == nil
   end
 
-  test "marks the highlighted words" do
-    text = "Le café et le chat"
+  test "marks the words of the query, whatever their form, accents and case" do
+    terms = [{Search.stem("chat"), :word}, {Search.stem("cafe"), :word}]
 
-    assert Snippet.segments(text, %{fragment: text, highlighted: [{15, 19}]}) ==
-             [text: "Le café et le ", match: "chat"]
+    assert Snippet.segments("Le café et les Chats", terms) ==
+             [text: "Le ", match: "café", text: " et les ", match: "Chats"]
   end
 
-  test "marks where the text is cut, and turns line breaks into spaces" do
-    text = "Début.\nLe chat dort.\nPuis le chien arrive.\nFin."
-    fragment = "Le chat dort.\nPuis le chien"
+  test "marks the words of a stem that is not their start" do
+    assert Snippet.segments("Des chevaux", [{"cheval", :word}]) ==
+             [text: "Des ", match: "chevaux"]
+  end
 
-    assert Snippet.segments(text, %{fragment: fragment, highlighted: [{3, 7}, {22, 27}]}) ==
-             [text: "…Le ", match: "chat", text: " dort. Puis le ", match: "chien", text: "…"]
+  test "marks the words the last word of the query starts, only those" do
+    assert Snippet.segments("L'association et l'assiette", [{"associ", :prefix}]) ==
+             [text: "L'", match: "association", text: " et l'assiette"]
+  end
+
+  test "does not mark the words only starting like a whole word of the query" do
+    assert Snippet.segments("Un article", [{"art", :word}]) == nil
+  end
+
+  test "cuts the text around the words, and turns line breaks into spaces" do
+    filler = String.duplicate("bla ", 60)
+    text = filler <> "Le chat dort.\nPuis le chien arrive. " <> filler
+
+    assert [
+             {:text, "…" <> _},
+             {:match, "chat"},
+             {:text, " dort. Puis le "},
+             {:match, "chien"} | rest
+           ] =
+             Snippet.segments(text, [{"chat", :word}, {"chien", :word}])
+
+    assert {:text, last} = List.last(rest)
+    assert String.ends_with?(last, "…")
+  end
+
+  test "chooses the fragment holding the most different words" do
+    text = "Le chat. " <> String.duplicate("bla ", 100) <> "Le chat et le chien."
+
+    assert [{:text, "…" <> _}, {:match, "chat"}, {:text, " et le "}, {:match, "chien"}, _] =
+             Snippet.segments(text, [{"chat", :word}, {"chien", :word}])
   end
 end

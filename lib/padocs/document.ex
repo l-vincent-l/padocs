@@ -209,26 +209,50 @@ defmodule Padocs.Document do
     |> Enum.map(fn {document, rank} -> %{document | role: role(rank)} end)
   end
 
-  @doc "Among `ids`, the documents `user` can read."
-  def list_documents(user, ids) do
-    readable_by(user)
-    |> where([document: d], d.id in ^ids)
-    |> select([document: d], struct(d, @fields))
-    |> Repo.all()
+  @doc """
+  Keeps, of `query`, the documents bound as `:document` that `user` can
+  read: not in the trash, and owned by them or shared with them, or one of
+  their ancestors. Each one's ancestors are walked up, rather than all the
+  accesses of `user` listed as `readable_by/1` does: for queries stopping
+  at a few documents, e.g. the best matches of a search.
+  """
+  def readable(query, user) do
+    where(
+      query,
+      [document: d],
+      is_nil(d.deleted_at) and
+        fragment(
+          """
+          EXISTS (
+            WITH RECURSIVE up(id, parent_id, owner_id) AS (
+              SELECT ?, ?, ?
+              UNION ALL
+              SELECT p.id, p.parent_id, p.owner_id FROM documents AS p JOIN up ON p.id = up.parent_id
+            )
+            SELECT 1 FROM up
+            WHERE up.owner_id = ?
+              OR EXISTS (SELECT 1 FROM memberships AS m WHERE m.document_id = up.id AND m.user_id = ?)
+          )
+          """,
+          d.id,
+          d.parent_id,
+          d.owner_id,
+          ^user.id,
+          ^user.id
+        )
+    )
   end
 
-  @doc "The ids of the documents `user` can read."
-  def list_readable_ids(user) do
-    readable_by(user) |> select([document: d], d.id) |> Repo.all()
-  end
+  @doc "The fields of a document read to list it: not its content."
+  def listed_fields, do: @fields
 
   @doc "The ids of all the documents, those in the trash included, for the search index."
   def list_document_ids, do: Repo.all(from d in Document, select: d.id)
 
   @doc """
   Among `ids`, the documents, those in the trash included, with the text of
-  their body and the ids of their tags: `{document, text, tag_ids}`. For the
-  search index (see `Padocs.Document.Search`).
+  their body: `{document, text}`. For the search index (see
+  `Padocs.Document.Search`).
   """
   def list_documents_with_text(ids) do
     documents =
@@ -240,18 +264,8 @@ defmodule Padocs.Document do
 
     contents = History.contents(documents)
 
-    tag_ids =
-      from(l in TagDocument,
-        where: l.document_id in ^Enum.map(documents, & &1.id),
-        select: {l.document_id, l.tag_id}
-      )
-      |> Repo.all()
-      |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
-
-    Enum.map(documents, fn document ->
-      {%{document | snapshot: nil}, body(contents[document.id], :text),
-       Map.get(tag_ids, document.id, [])}
-    end)
+    for document <- documents,
+        do: {%{document | snapshot: nil}, body(contents[document.id], :text)}
   end
 
   @doc """

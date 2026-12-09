@@ -1,34 +1,40 @@
 defmodule Padocs.Document.Search do
   @moduledoc """
-  Full-text search in the documents' titles and bodies.
+  Full-text search in the documents' titles and bodies, with SQLite's FTS5.
 
-  One index, in memory, holds all the documents, those in the trash
-  included: `Padocs.Document.SearchIndex` builds it when the application
-  starts and updates the documents that changed (`index_documents/2`). A
-  search (`search/3`) runs in the caller's process, among the documents the
-  user can read: their ids, read from the database, filter the query, so
-  that the index needs no change when an access does. The index stores the
-  text of the bodies, to cut the snippets of the results from them.
+  The index is in the database, next to the documents (see the migration
+  `AddSearchIndex`): `Padocs.Document.SearchIndex` indexes again the
+  documents that changed (`index_documents/1`). The accesses and the tags
+  are read from their tables, so that the index needs no change when they
+  do. The text of each body is kept beside the index, to cut the snippets of
+  the results from it.
 
-  Titles and bodies are analyzed as French: words are reduced to their stem
-  ("statut" finds "statuts") and accents are ignored ("ecole" finds "école").
-  The snippets mark the words found that way.
+  A search is one query: FTS5 gives the matches best first, and SQLite
+  keeps the first 20 the user can read, walking up the ancestors of each
+  (`Padocs.Document.readable/2`), rather than listing all those they can
+  read (see ADR 0020).
 
-  The last word of a query, which may be being typed, also finds the words it
-  starts ("associa" finds "association").
+  Titles and bodies are analyzed as French, here rather than by an FTS5
+  tokenizer, which would be a C extension to load, impossible on a libSQL
+  server (see `analyze/1`): words are reduced to their stem ("statut" finds
+  "statuts") and accents are ignored ("ecole" finds "école"). The snippets
+  mark the words found that way.
 
-  The ids of the documents' tags are indexed too, so that a search can be
-  limited to the documents carrying a tag before keeping the best matches.
+  A query is a list of words, any of which a document must contain, the
+  best matches first; `"words in quotes"` must follow each other, and a word
+  after `-` must not be there. The last word of a query, which may be being
+  typed, also finds the words it starts ("associa" finds "association").
   """
-  alias Padocs.Document
-  alias Padocs.Document.{SearchIndex, Snippet}
-  alias TantivyEx.{Index, IndexWriter, Query, Schema, Searcher, Tokenizer}
+  import Ecto.Query
 
-  # The minimum tantivy accepts for one indexing thread; the default is 50 MB.
-  @writer_memory_budget 15_000_000
+  alias Padocs.Document
+  alias Padocs.Document.{SearchDocument, Snippet}
+  alias Padocs.SqliteRepo, as: Repo
+
   @limit 20
-  @snippet_length 200
-  @tokenizer "padocs_fr"
+  # Longer words are not indexed (identifiers, links...), as their stems
+  # would only grow the index
+  @max_word_bytes 40
   # Shorter, a word being typed would find too many words
   @prefix_min_length 2
   # The documents read from the database at a time when indexing them all
@@ -37,186 +43,230 @@ defmodule Padocs.Document.Search do
   @doc """
   The documents `user` can read matching `query`, best match first, with in
   their `snippet` the fragment of their body around the words of the query
-  (see `Padocs.Document.Snippet.segments/2`), `nil` when only the title
-  matches. An invalid query (e.g. `cats AND (`) matches nothing, as all do
-  before the index is started. With `tag_id`, only among the documents
-  carrying that tag (when they were last indexed).
+  (see `Padocs.Document.Snippet`), `nil` when only the title matches. A
+  query of no word matches nothing. With `tag_id`, only among the documents
+  carrying that tag.
   """
   def search(query, user, tag_id \\ nil) do
-    with query when query != "" <- String.trim(query),
-         index when index != nil <- SearchIndex.index(),
-         [_ | _] = ids <- Document.list_readable_ids(user),
-         {:ok, hits, snippet} <- search_hits(index, query, ids, tag_id) do
-      bodies = Map.new(hits)
-
-      hits
-      |> Enum.map(fn {id, _body} -> id end)
-      |> load_documents(user)
-      |> Enum.map(&%{&1 | snippet: snippet.(bodies[&1.id])})
+    with {:ok, terms, match} <- parse(query) do
+      for {document, text} <- hits(match, user, tag_id),
+          do: %{document | snippet: Snippet.segments(text, terms)}
     else
-      _ -> []
+      :none -> []
     end
   end
+
+  # `{document, text}` of the best matches among the documents `user` can
+  # read. Ranked by FTS5, the matches come best first: SQLite stops at the
+  # 20th readable, the others neither sorted nor checked.
+  defp hits(match, user, tag_id) do
+    from(s in SearchDocument,
+      join: i in "search_index",
+      on: i.rowid == s.id,
+      join: d in Document.Document,
+      as: :document,
+      on: d.id == s.document_id,
+      where: fragment("? MATCH ?", i.search_index, ^match),
+      order_by: i.rank,
+      limit: @limit,
+      select: {struct(d, ^Document.listed_fields()), s.text}
+    )
+    |> Document.readable(user)
+    |> tagged(tag_id)
+    |> Repo.all()
+  end
+
+  defp tagged(query, nil), do: query
+
+  defp tagged(query, tag_id) do
+    tagged = from t in "documents_tags", where: t.tag_id == ^tag_id, select: t.document_id
+    where(query, [s], s.document_id in subquery(tagged))
+  end
+
+  ## The query
+
+  # `{:ok, terms, match}`: the terms the snippets look for, `{stem, :word |
+  # :prefix}`, and the FTS5 query; `:none` without a word to look for.
+  # Apostrophes separate words ("l'association"), as in the indexed text.
+  defp parse(query) do
+    parts =
+      Regex.scan(~r/(-?)(?:"([^"]*)"?|([^\s"]+))/u, String.replace(query, ["'", "’"], " "))
+
+    {included, excluded} =
+      parts
+      |> Enum.map(fn
+        [_, sign, phrase] -> {sign, analyze(phrase), :phrase}
+        [_, sign, "", word] -> {sign, analyze(word), word}
+      end)
+      |> Enum.reject(fn {_sign, stems, _source} -> stems == [] end)
+      |> Enum.split_with(fn {sign, _stems, _source} -> sign == "" end)
+
+    case included do
+      [] ->
+        :none
+
+      _ ->
+        prefix = prefix(List.last(parts), List.last(included))
+        phrases = Enum.map(included, fn {_, stems, _} -> phrase(stems) end)
+
+        match =
+          Enum.join(phrases ++ prefix_match(prefix), " OR ") <>
+            Enum.map_join(excluded, fn {_, stems, _} -> " NOT " <> phrase(stems) end)
+
+        words = for {_, stems, _} <- included, stem <- stems, do: {stem, :word}
+        {:ok, Enum.uniq(words ++ Enum.map(prefix, &{&1, :prefix})), "(" <> match <> ")"}
+    end
+  end
+
+  # The stem the last word starts, if it is the last of the query and a
+  # plain word: neither excluded nor quoted, of letters and digits only.
+  # Analyzed like the indexed words, whose stems it starts ("associa" gives
+  # "associ", the stem of "association"); a word whose stem is not its start
+  # is not found that way ("chevau", "cheval" for "chevaux").
+  defp prefix([_, "", "", word], {"", [stem], word}) do
+    if String.match?(word, ~r/^[\p{L}\p{N}]+$/u) and String.length(stem) >= @prefix_min_length,
+      do: [stem],
+      else: []
+  end
+
+  defp prefix(_part, _included), do: []
+
+  defp prefix_match(prefix), do: Enum.map(prefix, &(phrase([&1]) <> "*"))
+
+  # Stems are letters and digits: nothing to escape
+  defp phrase(stems), do: ~s("#{Enum.join(stems, " ")}")
 
   ## Indexing, by SearchIndex
 
-  @doc "A new, empty index, and its writer: `{:ok, index, writer}`."
-  def new_index do
-    with :ok <- register_tokenizer(),
-         {:ok, index} <- Index.create_in_ram(schema()),
-         {:ok, writer} <- IndexWriter.new(index, @writer_memory_budget) do
-      {:ok, index, writer}
-    end
-  end
-
-  @doc "Indexes all the documents, in a new index (see `new_index/0`)."
-  def index_all(writer) do
-    Document.list_document_ids()
-    |> Enum.chunk_every(@chunk_size)
-    |> Enum.reduce_while(:ok, fn ids, :ok ->
-      case add_documents(writer, Document.list_documents_with_text(ids)) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
+  @doc """
+  Indexes again the documents of `ids`, as they are now in the database:
+  those deleted for good are only removed from the index. `:ok`, or
+  `{:error, reason}`.
+  """
+  def index_documents(ids) do
+    documents =
+      for {document, text} <- Document.list_documents_with_text(ids) do
+        {document, text, stems(document.title || ""), stems(text)}
       end
+
+    found = for {document, _, _, _} <- documents, do: document.id
+
+    # analyzed before the transaction, which holds the database's lock
+    Repo.transact(fn ->
+      # the stems of the indexed documents, then the rows of those deleted
+      Repo.query!(
+        "DELETE FROM search_index WHERE rowid IN (SELECT id FROM search_documents WHERE document_id IN (SELECT value FROM json_each(?)))",
+        [Jason.encode!(ids)]
+      )
+
+      Repo.delete_all(from s in SearchDocument, where: s.document_id in ^(ids -- found))
+      add(documents)
+      {:ok, ids}
     end)
-    |> commit(writer)
+    |> case do
+      {:ok, _ids} -> :ok
+      error -> error
+    end
   end
 
   @doc """
-  Indexes the documents of `ids` again, as they are now in the database:
-  those deleted for good are only removed from the index.
+  Indexes the documents changed since they were indexed, or never indexed,
+  and removes from the index those deleted for good: after a start, for the
+  changes the last run had not indexed yet, and the documents deleted with
+  their parent.
   """
-  def index_documents(writer, ids) do
-    schema = schema()
+  def index_changed do
+    stale =
+      from(d in Document.Document,
+        left_join: s in SearchDocument,
+        on: s.document_id == d.id,
+        where: is_nil(s.id) or s.indexed_at < d.updated_at,
+        select: d.id
+      )
+      |> Repo.all()
 
-    ids
-    |> Enum.reduce_while(:ok, fn id, :ok ->
-      with {:ok, term} <- Query.term(schema, "id", id),
-           :ok <- IndexWriter.delete_documents(writer, term) do
-        {:cont, :ok}
-      else
-        error -> {:halt, error}
-      end
-    end)
-    |> case do
-      :ok -> add_documents(writer, Document.list_documents_with_text(ids))
-      error -> error
-    end
-    |> commit(writer)
-  end
+    deleted =
+      from(s in SearchDocument,
+        left_join: d in Document.Document,
+        on: d.id == s.document_id,
+        where: is_nil(d.id),
+        select: s.document_id
+      )
+      |> Repo.all()
 
-  defp commit(:ok, writer), do: IndexWriter.commit(writer)
-  defp commit(error, _writer), do: error
-
-  # Registered globally, then given to the indexes created afterwards; again
-  # for each index, which only replaces it.
-  # Lowercased, stemmed as French, accents folded, words over 40 bytes dropped.
-  defp register_tokenizer do
-    Tokenizer.register_text_analyzer(@tokenizer, "simple", true, nil, "fr", 40, true)
-  end
-
-  defp schema do
-    Schema.new()
-    # Whole: one term, to filter and delete by
-    |> Schema.add_text_field_with_tokenizer("id", :text_stored, "raw")
-    |> Schema.add_text_field_with_tokenizer("title", :text, @tokenizer)
-    |> Schema.add_text_field_with_tokenizer("body", :text_stored, @tokenizer)
-    # The ids of the tags, separated by spaces: one term each
-    |> Schema.add_text_field_with_tokenizer("tags", :text, "whitespace")
-  end
-
-  defp add_documents(writer, documents) do
-    Enum.reduce_while(documents, :ok, fn {document, text, tag_ids}, :ok ->
-      fields = %{
-        "id" => document.id,
-        "title" => document.title || "",
-        "body" => text,
-        "tags" => Enum.join(tag_ids, " ")
-      }
-
-      case IndexWriter.add_document(writer, fields) do
-        :ok -> {:cont, :ok}
+    (stale ++ deleted)
+    |> Enum.chunk_every(@chunk_size)
+    |> Enum.reduce_while({:ok, 0}, fn ids, {:ok, count} ->
+      case index_documents(ids) do
+        :ok -> {:cont, {:ok, count + length(ids)}}
         error -> {:halt, error}
       end
     end)
   end
 
-  ## Searching
+  # Their rows in search_documents, kept if they were there, then their
+  # stems: a statement each, a round trip on libSQL.
+  defp add([]), do: :ok
 
-  # `Searcher.search/3` with a string matches every document, and
-  # `Searcher.search_with_parser/6` passes the schema where the index is
-  # expected: the query is parsed here.
-  # The `{id, body}` of the matching documents among `ids`, best match first,
-  # and the function giving the snippet segments of a body for this query.
-  # A new searcher sees the last commit.
-  defp search_hits(index, query, ids, tag_id) do
-    with {:ok, parser} <- Query.parser(index, ["title", "body"]),
-         {:ok, query} <- parse_query(parser, query),
-         {:ok, readable} <- Query.parse(parser, "id: IN [#{Enum.join(ids, " ")}]"),
-         {:ok, filters} <- tag_filter(tag_id),
-         {:ok, filtered} <- Query.boolean([query, readable | filters], [], []),
-         {:ok, searcher} <- Searcher.new(index),
-         {:ok, hits} <- Searcher.search(searcher, filtered, @limit) do
-      snippet = fn body ->
-        case Searcher.snippet(searcher, query, "body", body, max_num_chars: @snippet_length) do
-          {:ok, snippet} -> Snippet.segments(body, snippet)
-          {:error, _reason} -> nil
-        end
-      end
+  defp add(documents) do
+    {_count, rows} =
+      Repo.insert_all(
+        SearchDocument,
+        for {document, text, _, _} <- documents do
+          %{document_id: document.id, text: text, indexed_at: document.updated_at}
+        end,
+        on_conflict: {:replace, [:text, :indexed_at]},
+        conflict_target: [:document_id],
+        returning: [:id, :document_id]
+      )
 
-      {:ok, Enum.map(hits, &{&1["id"], &1["body"] || ""}), snippet}
-    end
+    row_ids = Map.new(rows, &{&1.document_id, &1.id})
+
+    Repo.query!(
+      "INSERT INTO search_index(rowid, title, body) SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?)",
+      [Jason.encode!(for {d, _, title, body} <- documents, do: [row_ids[d.id], title, body])]
+    )
   end
 
-  defp tag_filter(nil), do: {:ok, []}
+  defp stems(text), do: text |> analyze() |> Enum.join(" ")
 
-  defp tag_filter(tag_id) do
-    with {:ok, tagged} <- Query.term(schema(), "tags", tag_id), do: {:ok, [tagged]}
+  ## The analysis
+
+  @doc """
+  The stems of the words of `text`, in their order, as indexed: words are
+  letters and digits, lowercased, reduced to their stem by the French
+  Snowball stemmer, then stripped of their accents; those over 40 bytes are
+  dropped. The stemmer is that of Tantivy, which indexed before: the same
+  stems.
+  """
+  def analyze(text) do
+    words = for [word] <- Regex.scan(~r/[\p{L}\p{N}]+/u, text), do: String.downcase(word)
+
+    # each word stemmed once: a body repeats most of its words
+    stems = words |> Enum.uniq() |> Map.new(&{&1, stem(&1)})
+
+    for word <- words, byte_size(word) <= @max_word_bytes, do: stems[word]
   end
 
-  # The query, or any of the words starting with its last word.
-  # Apostrophes become spaces: Tantivy reads them as quotes, so that
-  # "l'association" would be a syntax error. The tokenizer splits words there
-  # anyway.
-  defp parse_query(parser, query) do
-    query = String.replace(query, "'", " ")
+  @doc "The stem of a lowercase `word` (see `analyze/1`)."
+  def stem(word), do: word |> Text.Stemmer.stem(:fr) |> fold()
 
-    with {:ok, parsed} <- Query.parse(parser, query) do
-      case prefix_queries(query) do
-        [] -> {:ok, parsed}
-        prefixes -> Query.boolean([], [parsed | prefixes], [])
-      end
-    end
-  end
-
-  # The last word, unless it is part of the query syntax (quotes, `field:`,
-  # `-`...). Analyzed like the indexed
-  # words, whose stems it starts ("associa" gives "associ", the stem of
-  # "association"); a word whose stem is not its start is not found that way
-  # ("chevau", "cheval" for "chevaux").
-  defp prefix_queries(query) do
-    word = query |> String.split(~r/\s/u) |> List.last()
-
-    if String.match?(word, ~r/^[\p{L}\p{N}]+$/u) do
-      schema = schema()
-
-      for prefix <- Tokenizer.tokenize_text(@tokenizer, word),
-          String.length(prefix) >= @prefix_min_length,
-          field <- ["title", "body"],
-          {:ok, query} <- [Query.phrase_prefix(schema, field, [prefix])] do
-        query
-      end
+  defp fold(word) do
+    if ascii?(word) do
+      word
     else
-      []
+      word
+      |> String.replace(["œ", "æ", "ß"], fn
+        "œ" -> "oe"
+        "æ" -> "ae"
+        "ß" -> "ss"
+      end)
+      |> :unicode.characters_to_nfd_binary()
+      |> String.replace(~r/\p{Mn}/u, "")
     end
   end
 
-  defp load_documents([], _user), do: []
-
-  defp load_documents(ids, user) do
-    documents = user |> Document.list_documents(ids) |> Map.new(&{&1.id, &1})
-
-    # a document may have been deleted, or made unreadable, since the search
-    ids |> Enum.map(&documents[&1]) |> Enum.reject(&is_nil/1)
-  end
+  defp ascii?(<<>>), do: true
+  defp ascii?(<<c, rest::binary>>) when c < 128, do: ascii?(rest)
+  defp ascii?(_), do: false
 end

@@ -26,7 +26,7 @@ ARG RUNNER_IMAGE="docker.io/debian:${DEBIAN_VERSION}"
 
 FROM ${BUILDER_IMAGE} AS builder
 
-# install build dependencies (the NIFs of tantivy_ex, Yex and Typst are
+# install build dependencies (the NIFs of Yex and Typst are
 # downloaded precompiled, see mix.exs)
 RUN apt-get update \
   && apt-get install -y --no-install-recommends build-essential git nodejs npm curl ca-certificates \
