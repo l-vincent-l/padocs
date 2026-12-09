@@ -55,12 +55,16 @@ defmodule Padocs.Document.Search do
   """
   def search(query, user, tag_id \\ nil, opts \\ []) do
     with {:ok, terms, match} <- parse(query) do
-      limit = Keyword.get(opts, :candidates, @candidates)
-      candidates = best(match, tag_id, limit)
+      candidate_count = Keyword.get(opts, :candidates, @candidates)
+      candidates = best(match, tag_id, candidate_count)
       documents = readable(candidates, user)
 
+      # Fewer than 20 readable among as many candidates as asked for: more
+      # matches may follow, readable ones among them. Otherwise these are
+      # the best readable ones, as a readable document further down ranks
+      # lower, or all of them, every match having been seen.
       documents =
-        if length(documents) < @limit and length(candidates) == limit,
+        if length(documents) < @limit and length(candidates) == candidate_count,
           do: match |> readable_best(user, tag_id) |> readable(user),
           else: documents
 
@@ -71,11 +75,11 @@ defmodule Padocs.Document.Search do
     end
   end
 
-  # The ids of the best `limit` matches, best first.
-  defp best(match, tag_id, limit) do
+  # The ids of the best `count` matches, best first.
+  defp best(match, tag_id, count) do
     match
     |> matching(tag_id)
-    |> limit(^limit)
+    |> limit(^count)
     |> Repo.all()
   end
 
