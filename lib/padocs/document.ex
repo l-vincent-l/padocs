@@ -253,8 +253,8 @@ defmodule Padocs.Document do
 
   @doc """
   Among `ids`, the documents, those in the trash included, with the text of
-  their body and the ids of their tags: `{document, text, tag_ids}`. For the
-  search index (see `Padocs.Document.Search`).
+  their body: `{document, text}`. For the search index (see
+  `Padocs.Document.Search`).
   """
   def list_documents_with_text(ids) do
     documents =
@@ -266,18 +266,8 @@ defmodule Padocs.Document do
 
     contents = History.contents(documents)
 
-    tag_ids =
-      from(l in TagDocument,
-        where: l.document_id in ^Enum.map(documents, & &1.id),
-        select: {l.document_id, l.tag_id}
-      )
-      |> Repo.all()
-      |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
-
-    Enum.map(documents, fn document ->
-      {%{document | snapshot: nil}, body(contents[document.id], :text),
-       Map.get(tag_ids, document.id, [])}
-    end)
+    for document <- documents,
+        do: {%{document | snapshot: nil}, body(contents[document.id], :text)}
   end
 
   @doc """

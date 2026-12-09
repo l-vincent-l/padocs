@@ -154,7 +154,7 @@ defmodule Padocs.Document.Search do
   """
   def index_documents(ids) do
     documents =
-      for {document, text, _tags} <- Document.list_documents_with_text(ids) do
+      for {document, text} <- Document.list_documents_with_text(ids) do
         {document, text, stems(document.title || ""), stems(text)}
       end
 
