@@ -4,9 +4,7 @@ import Config
 config :padocs, Padocs.SqliteRepo,
   database: Path.join(__DIR__, "../base.sqlite"),
   show_sensitive_data_on_connection_error: true,
-  pool_size: 10,
-  # as in production, see runtime.exs
-  default_transaction_mode: :immediate
+  pool_size: 10
 
 # The files of the documents (see Padocs.Files), in a local folder.
 config :padocs, Padocs.Files,
