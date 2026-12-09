@@ -47,6 +47,7 @@ defmodule Padocs.Document.Document do
     field :deleted_at, :utc_datetime_usec
     field :position, :integer
     field :public_token, :string
+    field :files_checked_at, :utc_datetime_usec
     belongs_to :owner, Padocs.Accounts.User
     belongs_to :deleted_by, Padocs.Accounts.User
     belongs_to :parent, __MODULE__

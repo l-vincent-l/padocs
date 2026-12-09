@@ -32,3 +32,5 @@ in this order:
 
 - The S3 and Bunny adapters are only tested against `Req.Test` stubs.
 - Images of imports never completed are deleted after an hour.
+- Images no version of their document shows any more are deleted a day
+  after its last edit ([0022](0022-delete-images-no-version-uses.md)).

@@ -85,6 +85,10 @@ document with sub-documents is kept.
 - **Restoring** a document brings back the sub-documents deleted with it, with
   their accesses. **Deleting for good** removes it, its sub-documents, their
   history and their images. The trash is never emptied automatically.
+- **Images removed** from a document stay while a version of its history
+  shows them, so that restoring it brings them back; once none does, they
+  are deleted a day after the document's last edit, unless another document
+  shows them too (copied there).
 - The trash is reached from the sidebar's list (Trash) or the search's
   filters; restoring is done from either, deleting for good from the search.
 

@@ -175,7 +175,7 @@ defmodule Padocs.FilesTest do
         set: [inserted_at: two_hours_ago]
       )
 
-      assert Padocs.Files.Sweeper.sweep() == 1
+      assert %{pending: 1} = Padocs.Files.Sweeper.sweep()
 
       assert {:error, :not_found} = Files.get_readable(old.id, owner)
       assert {:error, _} = Files.read(old)
