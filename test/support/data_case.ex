@@ -44,6 +44,21 @@ defmodule Padocs.DataCase do
     # the same for the documents the test changed: indexed while they are
     # still in the database
     on_exit(fn -> Padocs.Document.SearchIndex.sync() end)
+    # run before them: the DocServers the test started through a channel
+    # (not supervised by the test) would otherwise stop 5 s after their last
+    # client, during a later test, through its connection or none
+    unless tags[:async], do: on_exit(&stop_doc_servers/0)
+  end
+
+  # Stops the DocServers, which save their document as they stop. Only after
+  # a test that is not async: none runs beside it, whose DocServers would be
+  # stopped too.
+  defp stop_doc_servers do
+    for {_id, pid, _type, _modules} <-
+          DynamicSupervisor.which_children(PadocsWeb.DocServerSupervisor),
+        is_pid(pid) do
+      DynamicSupervisor.terminate_child(PadocsWeb.DocServerSupervisor, pid)
+    end
   end
 
   @doc """

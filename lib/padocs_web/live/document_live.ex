@@ -13,6 +13,9 @@ defmodule PadocsWeb.DocumentLive do
 
   # How many documents the menu lists among those opened last
   @recent 15
+  # and among the user's own or those shared with them, at first and for each
+  # "Show more"
+  @scope_page 50
 
   # The entries of an archive read at most, beyond its documents and images
   @max_archive_entries 20_000
@@ -313,6 +316,7 @@ defmodule PadocsWeb.DocumentLive do
               document={@document}
               ancestors={@ancestors}
               documents={@documents}
+              loaded={@loaded}
               expanded={@expanded}
               user_id={@current_user.id}
               active_empty?={@body_empty?}
@@ -579,6 +583,15 @@ defmodule PadocsWeb.DocumentLive do
                   </div>
                 </li>
               </ul>
+              <button
+                :if={@scope_more? and @sidebar_scope in [:own, :shared]}
+                id="sidebar-more"
+                type="button"
+                phx-click="more_sidebar_documents"
+                class="mt-2 block cursor-pointer px-1 text-xs text-base-content/70 decoration-dotted underline-offset-2 transition-colors hover:text-base-content hover:underline"
+              >
+                {gettext("Show more")}
+              </button>
               <%!-- Deleting for good is done in the search's trash --%>
               <.link
                 :if={@sidebar_scope == :trash and @document}
@@ -975,6 +988,7 @@ defmodule PadocsWeb.DocumentLive do
   attr :document, :any, required: true
   attr :ancestors, :list, required: true
   attr :documents, :map, required: true, doc: "the documents listed, by id"
+  attr :loaded, :any, required: true, doc: "the ids of those whose sub-documents are listed"
   attr :expanded, :any, required: true
   attr :user_id, :string, required: true
   attr :active_empty?, :boolean, required: true
@@ -990,6 +1004,7 @@ defmodule PadocsWeb.DocumentLive do
         <.document_items
           documents={tree_root(@document, @ancestors, @documents)}
           children={children(@documents)}
+          loaded={@loaded}
           active_id={@document && @document.id}
           expanded={@expanded}
           user_id={@user_id}
@@ -1118,6 +1133,11 @@ defmodule PadocsWeb.DocumentLive do
 
   attr :documents, :list, required: true
   attr :children, :map, required: true, doc: "the sub-documents of each document's id"
+
+  attr :loaded, :any,
+    required: true,
+    doc: "the ids of the documents whose sub-documents are listed"
+
   attr :active_id, :string, required: true
   attr :expanded, :any, required: true, doc: "the ids of the documents unfolded"
   attr :user_id, :string, required: true
@@ -1135,6 +1155,16 @@ defmodule PadocsWeb.DocumentLive do
   # Document.move_document/4), or before or after another to order them (by
   # whoever can write their parent, see Document.place_document/4).
   defp document_items(assigns) do
+    # those with sub-documents: listed, or not listed yet
+    foldable =
+      for document <- assigns.documents,
+          assigns.children[document.id] ||
+            (document.has_children && !MapSet.member?(assigns.loaded, document.id)),
+          into: MapSet.new(),
+          do: document.id
+
+    assigns = assign(assigns, foldable: foldable)
+
     ~H"""
     <li :for={document <- @documents} id={"documents-#{document.id}"}>
       <div
@@ -1145,7 +1175,9 @@ defmodule PadocsWeb.DocumentLive do
         data-drop-target={Policy.can?(document.role, :write) && "document"}
         data-can-move={Policy.can?(document.role, :share)}
         data-in-order={@parent_writable?}
-        data-folded={@children[document.id] && !MapSet.member?(@expanded, document.id)}
+        data-folded={
+          MapSet.member?(@foldable, document.id) && !MapSet.member?(@expanded, document.id)
+        }
         draggable={to_string(Policy.can?(document.role, :share) or @parent_writable?)}
         class={[
           "group gap-1 py-1 pr-1 pl-1 transition-[opacity,box-shadow] duration-150",
@@ -1157,7 +1189,7 @@ defmodule PadocsWeb.DocumentLive do
         ]}
       >
         <button
-          :if={@children[document.id]}
+          :if={MapSet.member?(@foldable, document.id)}
           id={"documents-#{document.id}-toggle"}
           type="button"
           phx-click="toggle_document"
@@ -1176,7 +1208,7 @@ defmodule PadocsWeb.DocumentLive do
             ]}
           />
         </button>
-        <span :if={!@children[document.id]} class="size-5 shrink-0"></span>
+        <span :if={!MapSet.member?(@foldable, document.id)} class="size-5 shrink-0"></span>
         <.link
           patch={~p"/documents/#{document.id}"}
           draggable="false"
@@ -1219,6 +1251,7 @@ defmodule PadocsWeb.DocumentLive do
         <.document_items
           documents={@children[document.id]}
           children={@children}
+          loaded={@loaded}
           active_id={@active_id}
           expanded={@expanded}
           user_id={@user_id}
@@ -1285,19 +1318,16 @@ defmodule PadocsWeb.DocumentLive do
   end
 
   # The documents of the sidebar's scope: the recent ones still listed (the
-  # others were deleted or are no longer readable), the user's own or those
-  # shared with them, the last updated first, or their trash.
+  # others were deleted or are no longer readable), the last updated of the
+  # user's own or of those shared with them (see load_scope/1), or their
+  # trash.
   defp sidebar_documents(%{sidebar_scope: :recent, recent_ids: ids, documents: documents}),
     do: for(id <- ids, document = documents[id], do: document)
 
   defp sidebar_documents(%{sidebar_scope: :trash, trash: trash}), do: trash
 
-  defp sidebar_documents(%{sidebar_scope: scope, documents: documents, current_user: user}) do
-    own? = scope == :own
-
-    documents
-    |> Map.values()
-    |> Enum.filter(&(&1.owner_id == user.id == own?))
+  defp sidebar_documents(%{scope_ids: ids, documents: documents}) do
+    for(id <- ids, document = documents[id], do: document)
     |> Enum.sort_by(& &1.updated_at, {:desc, DateTime})
   end
 
@@ -1311,6 +1341,68 @@ defmodule PadocsWeb.DocumentLive do
     do: assign(socket, trash: Document.list_trash(socket.assigns.current_user))
 
   defp reload_trash(socket), do: assign(socket, trash: [])
+
+  # The last updated of the user's own documents, or of those shared with
+  # them, `scope_limit` at most, when the sidebar lists them.
+  defp load_scope(%{assigns: %{sidebar_scope: scope}} = socket) when scope in [:own, :shared] do
+    %{current_user: user, scope_limit: limit} = socket.assigns
+
+    documents =
+      if scope == :own,
+        do: Document.list_own_documents(user, limit + 1),
+        else: Document.list_shared_documents(user, limit + 1)
+
+    {shown, more} = Enum.split(documents, limit)
+
+    socket
+    |> put_documents(shown)
+    |> assign(scope_ids: Enum.map(shown, & &1.id), scope_more?: more != [])
+  end
+
+  defp load_scope(socket), do: assign(socket, scope_ids: [], scope_more?: false)
+
+  # Lists `documents` in the sidebar, in place of the same ones listed, which
+  # keep whether they have sub-documents if those do not tell.
+  defp put_documents(socket, documents) do
+    update(socket, :documents, fn listed ->
+      Enum.reduce(documents, listed, fn document, listed ->
+        Map.update(listed, document.id, document, fn
+          old when is_nil(document.has_children) -> %{document | has_children: old.has_children}
+          _old -> document
+        end)
+      end)
+    end)
+  end
+
+  # Lists the sub-documents of `parents` in the sidebar, of those not listed
+  # yet: the sidebar shows those of the open document, of its ancestors, and
+  # of those unfolded.
+  defp load_children(socket, parents) do
+    %{loaded: loaded, current_user: user} = socket.assigns
+    parents = Enum.reject(parents, &MapSet.member?(loaded, &1.id))
+
+    socket
+    |> put_documents(Document.list_children(user, parents))
+    |> assign(loaded: MapSet.union(loaded, MapSet.new(parents, & &1.id)))
+  end
+
+  # Lists again all that the sidebar shows, e.g. a document restored.
+  defp reload_sidebar(socket) do
+    %{current_user: user, documents: documents, loaded: loaded} = socket.assigns
+    recent = Document.list_recent_documents(user, @recent)
+    path = if doc = socket.assigns.document, do: [doc | socket.assigns.ancestors], else: []
+    parents = for id <- loaded, parent = documents[id], do: parent
+
+    socket
+    |> assign(
+      documents: Map.new(recent, &{&1.id, &1}),
+      loaded: MapSet.new(),
+      recent_ids: Enum.map(recent, & &1.id)
+    )
+    |> put_documents(path)
+    |> load_children(parents)
+    |> load_scope()
+  end
 
   defp tree_root(nil, _ancestors, _documents), do: []
 
@@ -2122,7 +2214,7 @@ defmodule PadocsWeb.DocumentLive do
       Phoenix.PubSub.subscribe(Padocs.PubSub, YPersistence.documents_topic())
     end
 
-    documents = Document.list_documents(socket.assigns.current_user)
+    recent = Document.list_recent_documents(socket.assigns.current_user, @recent)
 
     {:ok,
      socket
@@ -2144,17 +2236,23 @@ defmodule PadocsWeb.DocumentLive do
        versions: %{},
        viewed_version: nil,
        # The sidebar's documents, by id: a map rather than a stream, to show
-       # them as trees (see document_items/1), and the documents unfolded.
-       documents: Map.new(documents, &{&1.id, &1}),
+       # them as trees (see document_items/1). Only those it shows, not all
+       # those the user can read (thousands, maybe): the recent ones, the
+       # page of the scope listed, the open document's ancestors and the
+       # sub-documents of those unfolded (see load_children/2), whose ids are
+       # in `loaded`. And the documents unfolded.
+       documents: Map.new(recent, &{&1.id, &1}),
+       loaded: MapSet.new(),
        # the ids of the documents opened last, the last first (see recent/2)
-       # what the sidebar lists (see sidebar_documents/1), and the trash,
-       # read when listed
+       # what the sidebar lists (see sidebar_documents/1): for their own or
+       # those shared with them, the ids of the last updated, `scope_limit`
+       # at most, and whether there are more; the trash, read when listed
        sidebar_scope: :recent,
+       scope_ids: [],
+       scope_limit: @scope_page,
+       scope_more?: false,
        trash: [],
-       recent_ids:
-         socket.assigns.current_user
-         |> Document.list_recent_documents(@recent)
-         |> Enum.map(& &1.id),
+       recent_ids: Enum.map(recent, & &1.id),
        expanded: MapSet.new(),
        ancestors: [],
        # whether the open document's body is empty (told by its editor), and
@@ -2253,6 +2351,8 @@ defmodule PadocsWeb.DocumentLive do
       last_update: document.updated_at,
       title_form: to_form(%{"title" => document.title})
     )
+    |> put_documents([document | ancestors])
+    |> load_children([document | ancestors])
     |> close_tag_form()
     |> put_tags(Document.list_tags(document.id))
     |> stream(:viewers, if(connected?(socket), do: viewers(document.id), else: []), reset: true)
@@ -2397,11 +2497,9 @@ defmodule PadocsWeb.DocumentLive do
   # A document restored from the trash (see SearchModal): the sidebar may show
   # it again.
   def handle_info({:document_restored, message}, socket) do
-    documents = Document.list_documents(socket.assigns.current_user)
-
     {:noreply,
      socket
-     |> assign(documents: Map.new(documents, &{&1.id, &1}))
+     |> reload_sidebar()
      |> reload_trash()
      |> put_flash(:info, message)}
   end
@@ -2711,14 +2809,16 @@ defmodule PadocsWeb.DocumentLive do
   end
 
   def handle_event("toggle_document", %{"id" => id}, socket) do
-    expanded = socket.assigns.expanded
+    %{expanded: expanded, documents: documents} = socket.assigns
 
-    expanded =
-      if MapSet.member?(expanded, id),
-        do: MapSet.delete(expanded, id),
-        else: MapSet.put(expanded, id)
-
-    {:noreply, assign(socket, expanded: expanded)}
+    if MapSet.member?(expanded, id) do
+      {:noreply, assign(socket, expanded: MapSet.delete(expanded, id))}
+    else
+      {:noreply,
+       socket
+       |> assign(expanded: MapSet.put(expanded, id))
+       |> load_children(List.wrap(documents[id]))}
+    end
   end
 
   # Opened at once, under its parent unfolded.
@@ -2729,6 +2829,7 @@ defmodule PadocsWeb.DocumentLive do
          socket
          |> list_new_document(document)
          |> update(:expanded, &MapSet.put(&1, parent_id))
+         |> load_children(List.wrap(socket.assigns.documents[parent_id]))
          |> push_patch(to: ~p"/documents/#{document.id}")}
 
       {:error, _} ->
@@ -2749,9 +2850,20 @@ defmodule PadocsWeb.DocumentLive do
 
   def handle_event("pick_sidebar_scope", %{"scope" => scope}, socket) do
     case Enum.find(Keyword.keys(PadocsWeb.SearchModal.scopes()), &(Atom.to_string(&1) == scope)) do
-      nil -> {:noreply, socket}
-      scope -> {:noreply, socket |> assign(sidebar_scope: scope) |> reload_trash()}
+      nil ->
+        {:noreply, socket}
+
+      scope ->
+        {:noreply,
+         socket
+         |> assign(sidebar_scope: scope, scope_limit: @scope_page)
+         |> load_scope()
+         |> reload_trash()}
     end
+  end
+
+  def handle_event("more_sidebar_documents", _params, socket) do
+    {:noreply, socket |> update(:scope_limit, &(&1 + @scope_page)) |> load_scope()}
   end
 
   # From the sidebar's trash
@@ -3083,9 +3195,23 @@ defmodule PadocsWeb.DocumentLive do
     %{documents: documents, document: document, ancestors: ancestors} = socket.assigns
 
     socket =
-      if Map.has_key?(documents, id),
-        do: assign(socket, documents: Map.update!(documents, id, &%{&1 | parent_id: parent_id})),
-        else: socket
+      cond do
+        Map.has_key?(documents, id) ->
+          assign(socket, documents: Map.update!(documents, id, &%{&1 | parent_id: parent_id}))
+
+        # moved under a document whose sub-documents the sidebar lists
+        MapSet.member?(socket.assigns.loaded, parent_id) ->
+          case Document.get_document(id, socket.assigns.current_user) do
+            {:ok, moved} ->
+              put_documents(socket, [%{moved | has_children: Document.has_children?(id)}])
+
+            {:error, _} ->
+              socket
+          end
+
+        true ->
+          socket
+      end
 
     cond do
       is_nil(document) ->
@@ -3095,11 +3221,14 @@ defmodule PadocsWeb.DocumentLive do
         document = if document.id == id, do: %{document | parent_id: parent_id}, else: document
         ancestors = Document.list_ancestors(document, socket.assigns.current_user)
 
-        assign(socket,
+        socket
+        |> assign(
           document: document,
           ancestors: ancestors,
           expanded: MapSet.union(socket.assigns.expanded, MapSet.new(ancestors, & &1.id))
         )
+        |> put_documents(ancestors)
+        |> load_children(ancestors)
 
       true ->
         socket

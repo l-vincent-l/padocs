@@ -90,6 +90,31 @@ defmodule Padocs.Document.SubDocumentTest do
     assert Access.permission(rights, editor) == :none
   end
 
+  describe "list_children/2" do
+    test "lists the sub-documents with the reader's best role on each",
+         %{owner: owner, parent: parent, child: child, grandchild: grandchild} do
+      viewer = Fixtures.confirmed_user()
+      Fixtures.share!(owner, parent, viewer, :viewer)
+      Fixtures.share!(owner, grandchild, viewer, :editor)
+      {:ok, parent} = Document.get_document(parent.id, viewer)
+
+      assert [%{id: id, role: :viewer, has_children: true} = listed] =
+               Document.list_children(viewer, [parent])
+
+      assert id == child.id
+      assert [%{role: :editor, has_children: false}] = Document.list_children(viewer, [listed])
+      assert [%{role: :owner}] = Document.list_children(owner, [%{parent | role: :owner}])
+    end
+
+    test "leaves out those in the trash", %{owner: owner, child: child} do
+      {:ok, child} = Document.get_document(child.id, owner)
+      [grandchild] = Document.list_children(owner, [child])
+      :ok = Document.trash_document(grandchild.id, owner)
+
+      assert Document.list_children(owner, [child]) == []
+    end
+  end
+
   describe "move_document/3" do
     test "moves a document under another, with its descendants",
          %{owner: owner, child: child, grandchild: grandchild} do

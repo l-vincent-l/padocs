@@ -12,7 +12,17 @@
   the open document reacts. Broadcast on a per-user topic that their
   documents changed.
 - **Performance.** Rights come from a recursive CTE, plus one query per user
-  concerned on a move or a member change. Measure on large trees.
+  concerned on a move or a member change. Measure on large trees. The
+  sidebar no longer lists all the readable documents
+  ([ADR 0021](docs/adr/0021-sidebar-lists-what-it-shows.md)), but the move
+  panel and the search modal's scopes still do, and the recent documents and
+  "Shared with me" still go through the CTE (49 and 92 ms with 20,000).
+  The page of a document is then what gives way first under load: with
+  20,000 readable documents, 10 users searching fail on it (p95 2.5 s),
+  `get_document/2`, the recent documents and the ancestors each going
+  through the CTE. The search walks up the ancestors of the documents it
+  keeps instead (`Document.readable/2`, ADR 0020): the same for a document
+  or a few would cost under a millisecond, the role computed along the way.
 
 ## History
 
@@ -75,8 +85,8 @@ change often: check them when trying.
   the saved snapshot on a conflict: no edit lost when a partition heals.
   To do: rebase it on main (trash, order, roles reloaded by the DocServer);
   try the conditional `UPDATE` on libSQL / Bunny Database (`ecto_hrana`).
-  The search index is already per node, its changes broadcast to every node
-  (`SearchIndex.changed/1`). The `durable-server` branch holds the lock-based
+  The search index is in the database, shared by the nodes
+  ([ADR 0020](docs/adr/0020-search-with-fts5.md)). The `durable-server` branch holds the lock-based
   alternative, set aside.
 - **Updates of the other node.** Each document has a Yjs log
   (`Document.History`): two DocServers of a document, on two nodes, cannot
@@ -96,23 +106,18 @@ change often: check them when trying.
 From the load tests (`loadtest/`, results in `docs/performance.md`), on 1 CPU and
 512 MB as the Fly machine.
 
-- **Search: the snippets.** With one index of all the documents, 40 users
-  searching at once hold, 60 saturate the CPU, with 200 documents of 1,600
-  words. Of the 34 ms of a search, the 20 snippets take about 20: Tantivy's
-  generator goes through the whole body of each (0.5 µs a word). Cut them
-  from a bounded part of the body, around the first words found, or only
-  for the results shown.
-- **Search: filter by the tree.** A search keeps the documents the user can
-  read by their ids, about 7 µs each: 65 ms at 10,000. Past some thousands
-  of readable documents, index the ids of each document's ancestors and
-  their owners, and filter by the user's memberships and their own id; a
-  move then indexes the moved documents again.
-- **Search: the index at start.** `SearchIndex` builds the index of all the
-  documents at each start, in native memory (9 MB for 200 documents of
-  1,600 words, 57 MB for 20,000 of 200 words): until it is done, searches
-  find fewer documents. A document deleted with its parent stays in it until
-  the next start, never found. Measure the build on many documents; past
-  that, keep the index on disk.
+- **Search on Bunny Database.** The FTS5 index ([ADR 0020](docs/adr/0020-search-with-fts5.md))
+  works on the libSQL server of `loadtest/` (3.47); check FTS5 and
+  `contentless_delete` on Bunny Database itself, and measure the indexing
+  there: four round trips a batch, the transaction held across them.
+- **The pool drops requests under load.** At 80 VUs searching, the pool of
+  3 SQLite connections drops the requests queued for more than about
+  100 ms (`queue_target`, 50 ms by default), and the joins crash. With
+  `queue_target: 500` they wait instead: no error, slower. To set, after
+  checking the other tests with it.
+- **Search: misspelled words.** FTS5 has no fuzzy search: "reunoin" finds
+  nothing. A `trigram` table of the words of the index (a spellfix of our
+  own) would suggest the nearest ones.
 - **Broadcast the edits of a document grouped.** The document's
   `Yex.DocServer.Worker` applies each edit and broadcasts it to everyone else
   at once (`broadcast_from`): with everyone writing, the messages grow as the

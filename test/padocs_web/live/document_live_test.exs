@@ -504,6 +504,20 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#sidebar-#{own.id}")
     end
 
+    test "the sidebar lists the last 50 of the user's documents, then more on demand",
+         %{conn: conn, user: user} do
+      [oldest | _] = documents = for _ <- 1..51, do: Fixtures.create_document!(user)
+      {:ok, view, _html} = live(conn, ~p"/documents/#{List.last(documents).id}")
+
+      view |> element("#sidebar-scope-own") |> render_click()
+      refute has_element?(view, "#sidebar-#{oldest.id}")
+      assert has_element?(view, "#sidebar-documents > li:nth-child(51)")
+
+      view |> element("#sidebar-more") |> render_click()
+      assert has_element?(view, "#sidebar-#{oldest.id}")
+      refute has_element?(view, "#sidebar-more")
+    end
+
     test "the sidebar lists the trash, where a document is restored",
          %{conn: conn, user: user} do
       document = Fixtures.create_document!(user, %{title: "Open"})

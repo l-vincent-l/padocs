@@ -31,11 +31,8 @@ mix setup
 iex -S mix phx.server
 ```
 
-The native libraries, the search index ([Tantivy](https://github.com/quickwit-oss/tantivy)),
-Yjs and Typst (the PDFs), come precompiled: no Rust needed. On a platform
-with no precompiled library (Linux with musl, such as Alpine), or with
-`TANTIVY_EX_BUILD=1`, the search index is compiled from source, which needs
-Rust 1.91 or later, from [rustup](https://rustup.rs).
+The native libraries, Yjs and Typst (the PDFs), come precompiled: no Rust
+needed. The search index is SQLite's FTS5, in the database.
 
 Open [localhost:4000](http://localhost:4000) and create an account with an
 email address and a password.

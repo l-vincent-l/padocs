@@ -1,6 +1,6 @@
 # 0010. One search index for all documents
 
-- **Status**: Accepted
+- **Status**: Superseded by [0020](0020-search-with-fts5.md)
 - **Date**: 2026-11-13
 
 ## Context

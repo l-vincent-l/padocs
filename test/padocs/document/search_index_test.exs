@@ -68,6 +68,18 @@ defmodule Padocs.Document.SearchIndexTest do
     assert search("recette", other) == [document.id]
   end
 
+  test "finds the sub-documents of a document shared with the user", %{user: user} do
+    other = Fixtures.confirmed_user()
+    parent = Fixtures.create_document!(other, %{title: "Cuisine"})
+    {:ok, child} = Document.create_sub_document(parent.id, other)
+    {:ok, _} = Document.rename_document(child, other, "Tarte au citron")
+
+    assert search("citron", user) == []
+
+    Fixtures.share!(other, parent, user, :viewer)
+    assert search("citron", user) == [child.id]
+  end
+
   test "follows the changes of the documents", %{user: user, document: document} do
     {:ok, _} = Document.rename_document(document, user, "Recette du gâteau")
     assert search("gâteau", user) == [document.id]
@@ -80,9 +92,48 @@ defmodule Padocs.Document.SearchIndexTest do
     assert search("gâteau", user) == []
   end
 
-  test "searches nothing for an empty or invalid query", %{user: user} do
+  test "searches nothing for a query of no word", %{user: user} do
     assert search("  ", user) == []
-    assert search("tarte AND (", user) == []
+    assert search("( - \"", user) == []
+  end
+
+  test "excludes the words after a dash, finds the words in quotes together", %{
+    user: user,
+    document: document
+  } do
+    other = Fixtures.create_document!(user, %{title: "La tarte aux pommes"})
+
+    assert search("tarte -pommes", user) == [document.id]
+    assert search("-pommes", user) == []
+    assert search(~s("tarte aux"), user) == [other.id]
+  end
+
+  test "finds the words of the body, with a snippet around them", %{
+    user: user,
+    document: document
+  } do
+    History.append(document.id, state("Mélanger les œufs et le sucre"), "Mélanger")
+
+    :ok = SearchIndex.sync()
+    assert [found] = Search.search("oeuf sucres", user)
+    assert found.id == document.id
+
+    assert found.snippet == [
+             text: "Mélanger les ",
+             match: "œufs",
+             text: " et le ",
+             match: "sucre"
+           ]
+  end
+
+  test "indexes at start what changed since it was indexed", %{user: user, document: document} do
+    :ok = SearchIndex.sync()
+    Padocs.SqliteRepo.delete_all(Padocs.Document.SearchDocument)
+
+    assert search("tarte", user) == []
+    assert {:ok, count} = Search.index_changed()
+    assert count >= 1
+    assert search("tarte", user) == [document.id]
   end
 
   defp state(text) do

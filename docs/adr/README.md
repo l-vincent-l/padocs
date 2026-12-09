@@ -33,7 +33,7 @@ says why it is built that way, and may link to them.
 | [0007](0007-delete-empty-documents.md) | Delete empty documents when their DocServer stops | Accepted | 2026-10-14 |
 | [0008](0008-no-durable-server.md) | Keep :syn, not durable_server, to place DocServers | Rejected | 2026-11-06 |
 | [0009](0009-one-writer-for-updates.md) | One process writes the updates of all documents | Accepted | 2026-11-10 |
-| [0010](0010-one-search-index.md) | One search index for all documents | Accepted | 2026-11-13 |
+| [0010](0010-one-search-index.md) | One search index for all documents | Superseded by 0020 | 2026-11-13 |
 | [0011](0011-image-storage.md) | Images on a local folder, generic S3 or Bunny Storage | Accepted | 2026-11-13 |
 | [0012](0012-gettext-english-msgids.md) | Interface through Gettext, English msgids, French by default | Accepted | 2026-11-13 |
 | [0013](0013-generic-code-in-own-namespaces.md) | Generic code kept in YPhoenix and YexBlockNote, not published | Accepted | 2026-10-13 |
@@ -43,3 +43,5 @@ says why it is built that way, and may link to them.
 | [0017](0017-administrator-role.md) | The administrator role from ADMIN_EMAILS, on a confirmed address | Proposed | 2026-11-23 |
 | [0018](0018-copy-external-images.md) | Copy an import's external images, guarded against SSRF | Proposed | 2026-11-23 |
 | [0019](0019-several-nodes.md) | Several nodes: conditional saves, then the log in an object store | Proposed | 2026-11-23 |
+| [0020](0020-search-with-fts5.md) | Search with SQLite's FTS5, in the database | Proposed | 2026-12-08 |
+| [0021](0021-sidebar-lists-what-it-shows.md) | The sidebar lists only what it shows | Accepted | 2026-12-09 |

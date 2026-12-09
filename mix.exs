@@ -44,14 +44,10 @@ defmodule Padocs.MixProject do
   # Type `mix help deps` for examples and options.
   defp deps do
     [
-      # The search index: a fork of tantivy_ex (Searcher.snippet/5 among
-      # others), its NIF downloaded precompiled from the fork's releases, as
-      # are those of Yex and Typst: no Rust needed. TANTIVY_EX_BUILD=1 builds
-      # it from source (Rust 1.91 or later).
-      {:tantivy_ex, github: "l-vincent-l/tantivy_ex"},
       # PDF export: Typst, as a precompiled NIF (see Padocs.Document.pdf/1)
-      {:typst, "0.4.5"},
-      # {:tantivy_ex, path: "../tantivy_ex"},
+      {:typst, "0.4.6"},
+      # French stemming for the search index: Snowball, compiled to Elixir
+      {:text_stemmer, "~> 0.1"},
       {:y_ex, "~> 0.13.0"},
       {:bcrypt_elixir, "~> 3.0"},
       # Sign-in with GitHub and GitLab (OAuth 2, OpenID Connect).
@@ -78,7 +74,7 @@ defmodule Padocs.MixProject do
        depth: 1},
       {:daisyui,
        github: "saadeghi/daisyui",
-       tag: "v5.8.1",
+       tag: "v5.8.3",
        sparse: "packages/bundle",
        app: false,
        compile: false,

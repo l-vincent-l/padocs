@@ -19,7 +19,7 @@ every 0.5 to 1.5 s, one update per word (the editor sends one per keystroke).
 | One document, 10 writers, the others reading | 2026-11-10 | 600 VUs, propagation p95 28 ms | 800 | joining p95 1.7 s |
 | Documents of 5 writers, SQLite | 2026-11-10 | 1,500 VUs (300 documents), propagation p95 10 ms | 1,750 | out of memory (512 MB), the container killed |
 | Documents of 5 writers, libSQL (Hrana) | 2026-11-10 | 1,000 VUs (200 documents), propagation p95 2 ms, the most tried | | |
-| Search, 200 documents of 1,600 words | 2026-11-13 | 40 VUs, first search p95 0.8 s, next ones 0.5 s | 60 | first search p95 3.3 s, next ones 2.7 s, CPU 100% |
+| Search, 200 documents of 1,600 words | 2026-12-09 | 240 VUs, next searches p95 0.47 s | 280 | out of memory (512 MB), the container killed |
 
 What limits each one now:
 
@@ -32,8 +32,8 @@ What limits each one now:
   updates of all the documents are written by `Padocs.Document.UpdateWriter`
   in one `INSERT` a second. libSQL ran in a container next to the
   application, without the network latency of Bunny Database.
-- **Search**: the CPU, of which the snippets take most (about 20 of the 34 ms
-  of a search).
+- **Search**: the CPU; a search takes 15 ms alone, with FTS5 (29 ms with
+  Tantivy before).
 
 The details are in the history below.
 
@@ -161,3 +161,85 @@ Beyond some 5,000 documents readable by one user, the filter would cost
 more than the rest of the search: filter by the tree instead (the ids of
 each document's ancestors and their owners, indexed, against the user's
 memberships).
+
+### Search with FTS5
+
+2026-12-08 and 09, same machine. The index is an FTS5 table in the database
+([ADR 0020](adr/0020-search-with-fts5.md)), the French stems computed in
+Elixir, the snippets cut in Elixir from the words found by a regular
+expression. A search is one query: the matches come best first, and SQLite
+keeps the first 20 the user can read, walking up the ancestors of each.
+Tantivy measured the same days, from `main`.
+
+`--find-limit --start 20 --step 20 --hold 30s`, 200 documents of 1,600
+words, 20 accounts:
+
+| Database | Tantivy | FTS5 |
+|---|---|---|
+| SQLite | 20 VUs (at 40: p95 0.94 s) | 240 VUs, p95 0.47 s (p95 under 50 ms up to 180); at 280, out of memory |
+| libSQL | 20 VUs (at 40: p95 0.67 s) | 160 VUs, p95 0.28 s (at 180: 0.51 s), with the query among the readable ids below |
+
+Past 200 VUs (`--start 40 --step 40 --up-to 600`): 200 VUs held with a p95
+of 0.11 s, 240 with 0.47 s, the CPU at 100%; at 280 the container reached
+its 512 MB and was killed, every page then failing. About 1.7 MB per VU,
+each with its document's page and the search open. Starting at 200 VUs at
+once fails instead: 537 HTTP 500 as they all join together, the pool
+dropping the requests (see the TODO).
+
+On libSQL, FTS5 searches in the libSQL server's container, which
+`loadtest/app.sh` does not limit to 1 CPU: it shows that the search leaves
+the application for the database, not what Bunny Database would hold.
+
+A search alone, in the container (`loadtest/search_time.exs`, 320 searches
+one at a time), and the index:
+
+| | Tantivy | FTS5 |
+|---|---|---|
+| 200 documents of 1,600 words: search, mean / p95 | 29.4 ms / 47.9 ms | 15.5 ms / 22.1 ms, among the readable ids |
+| 200 documents: index all | 0.3 s, in memory | 0.8 s, in the database |
+| 20,000 documents of 170 words: search, mean / p95 | 356 ms / 409 ms | 25.1 ms / 27.6 ms |
+| 20,000 documents: at start | index built in 7.3 s, searches incomplete meanwhile | index checked in 0.13 s |
+| 20,000 documents: index all again | 8.2 s, in memory | 12 to 18 s, in the database |
+| 20,000 documents: container at rest | 94 MB | 61 MB |
+
+The 20,000 documents (`seed.exs` with 2 accounts and 3 paragraphs), all
+readable by the second account, are the same database for both, a copy on
+disk. The match and its BM25 over the 20,000 documents matching (the seed's
+vocabulary has 24 words) take about 30 ms; checking the accesses adds
+almost nothing when the first matches are readable.
+
+Before, the search filtered the matches by the ids of the documents the
+user can read, a subquery of the recursive query of the accesses: 140 ms a
+search there, 90 of them for the ids. A measure of 45.7 ms taken then did
+not come out again. That query is faster only for a user who reads few of
+the matches: with 20,000 matches and none readable, 80 to 108 ms against
+126 to 139 walking up the ancestors of each.
+
+Under load, with 20,000 documents, 5 VUs hold (p95 49 ms) and 10 fail: the
+page of a document, p95 2.5 s, which still reads the user's accesses
+through the recursive query (the document, the recent ones, the ancestors;
+see the TODO), the searches themselves at 44 ms (p50).
+
+Earlier, with `--vus N --duration 1m` (every VU starting at once), FTS5 held
+60 VUs and failed at 80: the joins crashed with `DBConnection.ConnectionError`,
+the pool of 3 connections dropping the requests waiting more than about
+100 ms (`queue_target`, 50 ms by default). With `queue_target: 500`, 80 VUs
+ran without error, but the searches went on at 20 a second, as at 100 VUs:
+the CPU's limit, against about 15 with Tantivy.
+
+### The sidebar with 20,000 documents
+
+2026-12-09. 20,000 documents of about 170 words (`seed.exs` with 2 accounts
+and 3 paragraphs), all at the root and all readable by the second account,
+a copy of the same database for both versions; `search.exs` from 5 VUs
+(see [ADR 0021](adr/0021-sidebar-lists-what-it-shows.md)).
+
+| | Before | After |
+|---|---|---|
+| Listing the sidebar, per page | 378 ms for all the readable documents, then 148 ms to group them by parent | 49 ms for the recent ones, under 1 ms for the ancestors and sub-documents |
+| Memory of the sidebar, per tab | 39 MB | the documents shown |
+| "My documents", "Shared with me", when picked | from the map above | 14 ms and 92 ms for 51 |
+| 5 VUs | 31 page loads out of 33 time out | no error, page p50 119 ms |
+
+The searches still failed at 5 VUs there: Tantivy takes 356 ms a search with
+20,000 readable documents (see the search with FTS5 above).
