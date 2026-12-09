@@ -64,6 +64,52 @@ config :padocs, :gitlab,
   client_secret: System.get_env("GITLAB_CLIENT_SECRET"),
   redirect_uri: auth_url
 
+# The files of the documents, their images (see Padocs.Files): in an S3
+# bucket when FILES_S3_BUCKET is set, e.g. on Tigris (`fly storage create`
+# sets the AWS_* variables), under an optional FILES_S3_PREFIX; in a Bunny
+# Storage zone when STORAGE_ZONE is set (with STORAGE_ACCESS_KEY,
+# STORAGE_REGION or STORAGE_HOSTNAME, as Bunny names them). Read in
+# development too, to try a storage service locally; otherwise a local
+# folder (config/dev.exs, or FILES_PATH in production, below). Never in the
+# tests, which stub the services.
+remote_files_storage =
+  cond do
+    config_env() == :test ->
+      nil
+
+    bucket = System.get_env("FILES_S3_BUCKET") ->
+      {Padocs.Files.S3Storage,
+       bucket: bucket,
+       prefix: System.get_env("FILES_S3_PREFIX", ""),
+       endpoint:
+         System.get_env("AWS_ENDPOINT_URL_S3") ||
+           raise("environment variable AWS_ENDPOINT_URL_S3 is missing"),
+       region: System.get_env("AWS_REGION", "auto"),
+       access_key_id:
+         System.get_env("AWS_ACCESS_KEY_ID") ||
+           raise("environment variable AWS_ACCESS_KEY_ID is missing"),
+       secret_access_key:
+         System.get_env("AWS_SECRET_ACCESS_KEY") ||
+           raise("environment variable AWS_SECRET_ACCESS_KEY is missing")}
+
+    # The variables Bunny sets in a container linked to a storage zone
+    zone = System.get_env("STORAGE_ZONE") ->
+      {Padocs.Files.BunnyStorage,
+       zone: zone,
+       access_key:
+         System.get_env("STORAGE_ACCESS_KEY") ||
+           raise("environment variable STORAGE_ACCESS_KEY is missing"),
+       hostname: System.get_env("STORAGE_HOSTNAME"),
+       region: System.get_env("STORAGE_REGION")}
+
+    true ->
+      nil
+  end
+
+if remote_files_storage do
+  config :padocs, Padocs.Files, storage: remote_files_storage
+end
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :padocs, PadocsWeb.Endpoint,
@@ -113,54 +159,20 @@ if config_env() == :prod do
       pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10")
   end
 
-  # The files of the documents, their images (see Padocs.Files): in an S3
-  # bucket when FILES_S3_BUCKET is set, e.g. on Tigris (`fly storage create`
-  # sets the AWS_* variables), under an optional FILES_S3_PREFIX; in a Bunny
-  # Storage zone when STORAGE_ZONE is set (with STORAGE_ACCESS_KEY,
-  # STORAGE_REGION or STORAGE_HOSTNAME, as Bunny names them); otherwise in
-  # FILES_PATH, by default the folder `files` next to the SQLite database (on
-  # Fly.io, on the volume). On Bunny, whose database is remote, FILES_PATH
-  # goes on a persistent volume. Without any, in a temporary folder, lost
-  # when the container restarts.
-  files_storage =
-    cond do
-      bucket = System.get_env("FILES_S3_BUCKET") ->
-        {Padocs.Files.S3Storage,
-         bucket: bucket,
-         prefix: System.get_env("FILES_S3_PREFIX", ""),
-         endpoint:
-           System.get_env("AWS_ENDPOINT_URL_S3") ||
-             raise("environment variable AWS_ENDPOINT_URL_S3 is missing"),
-         region: System.get_env("AWS_REGION", "auto"),
-         access_key_id:
-           System.get_env("AWS_ACCESS_KEY_ID") ||
-             raise("environment variable AWS_ACCESS_KEY_ID is missing"),
-         secret_access_key:
-           System.get_env("AWS_SECRET_ACCESS_KEY") ||
-             raise("environment variable AWS_SECRET_ACCESS_KEY is missing")}
+  # Without a remote storage (above), the files go in FILES_PATH, by default
+  # the folder `files` next to the SQLite database (on Fly.io, on the volume).
+  # On Bunny, whose database is remote, FILES_PATH goes on a persistent volume.
+  # Without any, in a temporary folder, lost when the container restarts.
+  unless remote_files_storage do
+    database_path = System.get_env("DATABASE_PATH")
 
-      # The variables Bunny sets in a container linked to a storage zone
-      zone = System.get_env("STORAGE_ZONE") ->
-        {Padocs.Files.BunnyStorage,
-         zone: zone,
-         access_key:
-           System.get_env("STORAGE_ACCESS_KEY") ||
-             raise("environment variable STORAGE_ACCESS_KEY is missing"),
-         hostname: System.get_env("STORAGE_HOSTNAME"),
-         region: System.get_env("STORAGE_REGION")}
+    root =
+      System.get_env("FILES_PATH") ||
+        (database_path && Path.join(Path.dirname(database_path), "files")) ||
+        Path.join(System.tmp_dir!(), "padocs_files")
 
-      true ->
-        database_path = System.get_env("DATABASE_PATH")
-
-        root =
-          System.get_env("FILES_PATH") ||
-            (database_path && Path.join(Path.dirname(database_path), "files")) ||
-            Path.join(System.tmp_dir!(), "padocs_files")
-
-        {Padocs.Files.LocalStorage, root: root}
-    end
-
-  config :padocs, Padocs.Files, storage: files_storage
+    config :padocs, Padocs.Files, storage: {Padocs.Files.LocalStorage, root: root}
+  end
 
   # The secret key base is used to sign/encrypt cookies and other secrets.
   # A default value is used in config/dev.exs and config/test.exs but you

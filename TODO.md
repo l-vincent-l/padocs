@@ -185,9 +185,10 @@ From the load tests (`loadtest/`, results in `docs/performance.md`), on 1 CPU an
 - **Images removed from a document** stay stored until the document is
   deleted for good: its history may still show them. Delete those no
   version refers to, when the history is compacted.
-- **Against real services.** `S3Storage` and `BunnyStorage` are only
-  tested against stubs (`Req.Test`): try them on Tigris, a MinIO and the
-  Bunny Storage zone.
+- **Against real services.** `S3Storage` works end to end on a local
+  SeaweedFS (paste, reload, public link, .docx import, purge deleting the
+  object): try it on Tigris (`region: "auto"`), and `BunnyStorage` on a
+  storage zone. See `docs/local-setup.md` for the variables in development.
 - **Bunny Storage sends the bytes through the application**, its API having
   no signed URLs: serve them by a pull zone with token authentication, when
   the images get many.

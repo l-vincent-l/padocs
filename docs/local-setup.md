@@ -163,6 +163,31 @@ iex -S mix phx.server
 Without them, the sign-in page still shows the buttons, but signing in with
 the provider fails.
 
+## Images on S3 or Bunny Storage (optional)
+
+In development the images go in `files/`. The variables of
+[configuration](configuration.md#storage-of-the-images) put them in a bucket
+or a storage zone instead, to try a service before deploying. MinIO no longer
+publishes Docker images; SeaweedFS speaks S3 too, and checks the signatures
+once given an identity:
+
+```sh
+echo '{"identities":[{"name":"dev","credentials":[{"accessKey":"dev","secretKey":"dev-secret"}],"actions":["Admin","Read","Write","List"]}]}' > /tmp/s3.json
+docker run -d --name padocs-s3 -p 127.0.0.1:8333:8333 \
+  -v /tmp/s3.json:/etc/s3.json:ro chrislusf/seaweedfs server -s3 -s3.config=/etc/s3.json
+# the bucket, e.g. with rclone or the AWS CLI
+AWS_ACCESS_KEY_ID=dev AWS_SECRET_ACCESS_KEY=dev-secret \
+  aws --endpoint-url http://127.0.0.1:8333 s3 mb s3://padocs-dev
+
+export FILES_S3_BUCKET=padocs-dev AWS_ENDPOINT_URL_S3=http://127.0.0.1:8333
+export AWS_REGION=us-east-1 AWS_ACCESS_KEY_ID=dev AWS_SECRET_ACCESS_KEY=dev-secret
+mix phx.server
+```
+
+The images already in `files/` are not moved: those of the existing
+documents stop showing while the bucket is used. The tests never read these
+variables.
+
 ## A libSQL database instead of SQLite (optional)
 
 The database adapter is chosen at compile time. To run against a libSQL
