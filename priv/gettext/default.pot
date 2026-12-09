@@ -1219,5 +1219,6 @@ msgstr ""
 
 #: lib/padocs_web/live/document_live.ex
 #, elixir-autogen, elixir-format
+msgid "Search (Ctrl+K)"
 msgid "Show more"
 msgstr ""
