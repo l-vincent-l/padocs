@@ -120,7 +120,8 @@ is wrong:
 
 - **The sidebar** lists, as picked above it: the documents the user opened
   last (the last first, 15 at most), their own, those shared with them (the
-  last updated first), or their trash.
+  last updated first, 50 at a time: "Show more" lists the next ones), or
+  their trash.
 - **The breadcrumb**, at the top of the document, gives the path to it,
   from its highest parent. Each › after a document lists that document's
   sub-documents, with "New sub-document" for those who can write it; after

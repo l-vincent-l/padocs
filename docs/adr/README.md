@@ -43,3 +43,4 @@ says why it is built that way, and may link to them.
 | [0017](0017-administrator-role.md) | The administrator role from ADMIN_EMAILS, on a confirmed address | Proposed | 2026-11-23 |
 | [0018](0018-copy-external-images.md) | Copy an import's external images, guarded against SSRF | Proposed | 2026-11-23 |
 | [0019](0019-several-nodes.md) | Several nodes: conditional saves, then the log in an object store | Proposed | 2026-11-23 |
+| [0021](0021-sidebar-lists-what-it-shows.md) | The sidebar lists only what it shows | Accepted | 2026-12-09 |

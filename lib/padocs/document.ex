@@ -131,23 +131,74 @@ defmodule Padocs.Document do
     |> with_roles()
   end
 
-  @doc "The documents `user` owns, last updated first."
-  def list_own_documents(user) do
-    readable_by(user)
-    |> where([document: d], d.owner_id == ^user.id)
-    |> order_by(desc: :updated_at)
-    |> with_roles()
+  @doc """
+  The documents `user` owns, last updated first, at most `limit` (`nil`: all).
+  Without the accesses' query: they read all those they own.
+  """
+  def list_own_documents(user, limit \\ nil) do
+    from(d in Document,
+      where: d.owner_id == ^user.id and is_nil(d.deleted_at),
+      order_by: [desc: d.updated_at],
+      select: struct(d, @fields)
+    )
+    |> limited(limit)
+    |> Repo.all()
+    |> Enum.map(&%{&1 | role: :owner})
   end
 
   @doc """
   The documents of others that `user` can read, shared with them or with one
-  of their parents, last updated first.
+  of their parents, last updated first, at most `limit` (`nil`: all).
   """
-  def list_shared_documents(user) do
+  def list_shared_documents(user, limit \\ nil) do
     readable_by(user)
     |> where([document: d], d.owner_id != ^user.id)
     |> order_by(desc: :updated_at)
+    |> limited(limit)
     |> with_roles()
+  end
+
+  defp limited(query, nil), do: query
+  defp limited(query, limit), do: limit(query, ^limit)
+
+  @doc """
+  The sub-documents of `parents`, documents `user` can read with their `role`
+  on each. Each with its `role`, and `has_children`, whether it has
+  sub-documents itself.
+
+  Without the accesses' query, whose cost grows with all the documents the
+  user can read: a sub-document inherits the accesses of its parent, so its
+  role is the best of its parent's, its owner's and its member's.
+  """
+  def list_children(_user, []), do: []
+
+  def list_children(user, parents) do
+    ranks = Map.new(parents, &{&1.id, @ranks[&1.role]})
+
+    from(d in Document,
+      as: :document,
+      left_join: m in Membership,
+      on: m.document_id == d.id and m.user_id == ^user.id,
+      where: d.parent_id in ^Map.keys(ranks) and is_nil(d.deleted_at),
+      select:
+        {struct(d, @fields), m.role,
+         exists(
+           from c in Document,
+             where: c.parent_id == parent_as(:document).id and is_nil(c.deleted_at),
+             select: 1
+         )}
+    )
+    |> Repo.all()
+    |> Enum.map(fn {document, member_role, has_children} ->
+      rank =
+        Enum.max([
+          ranks[document.parent_id],
+          if(document.owner_id == user.id, do: @ranks.owner, else: 0),
+          if(member_role, do: @ranks[member_role], else: 0)
+        ])
+
+      %{document | role: role(rank), has_children: has_children in [true, 1]}
+    end)
   end
 
   # The documents of `query`, each with the reader's `role` on it.
@@ -222,7 +273,7 @@ defmodule Padocs.Document do
 
   @doc """
   The ancestors of `document` that `user` can read, from the root down to its
-  parent.
+  parent, with their `role`.
   """
   def list_ancestors(%Document{parent_id: nil}, _user), do: []
 
@@ -243,8 +294,7 @@ defmodule Padocs.Document do
     |> with_cte("ancestors", as: ^union_all(first, ^next))
     |> join(:inner, [document: d], c in "ancestors", as: :ancestor, on: c.id == d.id)
     |> order_by([ancestor: c], desc: c.depth)
-    |> select([document: d], struct(d, @fields))
-    |> Repo.all()
+    |> with_roles()
   end
 
   # The ids of the document of `id` and of its descendants.

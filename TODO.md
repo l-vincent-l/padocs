@@ -12,7 +12,11 @@
   the open document reacts. Broadcast on a per-user topic that their
   documents changed.
 - **Performance.** Rights come from a recursive CTE, plus one query per user
-  concerned on a move or a member change. Measure on large trees.
+  concerned on a move or a member change. Measure on large trees. The
+  sidebar no longer lists all the readable documents
+  ([ADR 0021](docs/adr/0021-sidebar-lists-what-it-shows.md)), but the move
+  panel and the search modal's scopes still do, and the recent documents and
+  "Shared with me" still go through the CTE (49 and 92 ms with 20,000).
 
 ## History
 
