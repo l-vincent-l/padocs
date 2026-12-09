@@ -80,19 +80,6 @@ defmodule Padocs.Document.SearchIndexTest do
     assert search("citron", user) == [child.id]
   end
 
-  test "searches among the readable documents when too few of the best matches are", %{
-    user: user,
-    document: document
-  } do
-    other = Fixtures.confirmed_user()
-    # shorter titles: better matches than the user's document
-    for _ <- 1..3, do: Fixtures.create_document!(other, %{title: "Tarte"})
-    :ok = SearchIndex.sync()
-
-    assert "tarte" |> Search.search(user, nil, candidates: 2) |> Enum.map(& &1.id) ==
-             [document.id]
-  end
-
   test "follows the changes of the documents", %{user: user, document: document} do
     {:ok, _} = Document.rename_document(document, user, "Recette du gâteau")
     assert search("gâteau", user) == [document.id]

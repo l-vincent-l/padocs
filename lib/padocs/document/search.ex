@@ -9,11 +9,10 @@ defmodule Padocs.Document.Search do
   do. The text of each body is kept beside the index, to cut the snippets of
   the results from it.
 
-  A search (`search/4`) takes the best matches first, then keeps those the
-  user can read, walking up their ancestors: listing all the documents they
-  can read would cost more, past some thousands (130 ms at 20,000). When
-  too few of these candidates are readable, and there were more, it
-  searches again among the ids of the documents the user can read.
+  A search is one query, among the documents the user can read
+  (`Padocs.Document.readable_ids_query/1`): its cost grows with their
+  number, 130 ms at 20,000 (see ADR 0020 for a faster way past some
+  thousands).
 
   Titles and bodies are analyzed as French, here rather than by an FTS5
   tokenizer, which would be a C extension to load, impossible on a libSQL
@@ -33,8 +32,6 @@ defmodule Padocs.Document.Search do
   alias Padocs.SqliteRepo, as: Repo
 
   @limit 20
-  # The best matches whose accesses are checked one by one (see search/4)
-  @candidates 200
   # Longer words are not indexed (identifiers, links...), as their stems
   # would only grow the index
   @max_word_bytes 40
@@ -49,72 +46,44 @@ defmodule Padocs.Document.Search do
   (see `Padocs.Document.Snippet`), `nil` when only the title matches. A
   query of no word matches nothing. With `tag_id`, only among the documents
   carrying that tag.
-
-  `:candidates`: how many of the best matches to check the accesses of
-  before searching among the readable documents (#{@candidates}).
   """
-  def search(query, user, tag_id \\ nil, opts \\ []) do
+  def search(query, user, tag_id \\ nil) do
     with {:ok, terms, match} <- parse(query) do
-      candidate_count = Keyword.get(opts, :candidates, @candidates)
-      candidates = best(match, tag_id, candidate_count)
-      documents = readable(candidates, user)
+      hits = hits(match, user, tag_id)
+      texts = Map.new(hits)
 
-      # Fewer than 20 readable among as many candidates as asked for: more
-      # matches may follow, readable ones among them. Otherwise these are
-      # the best readable ones, as a readable document further down ranks
-      # lower, or all of them, every match having been seen.
-      documents =
-        if length(documents) < @limit and length(candidates) == candidate_count,
-          do: match |> readable_best(user, tag_id) |> readable(user),
-          else: documents
-
-      texts = texts(Enum.map(documents, & &1.id))
-      Enum.map(documents, &%{&1 | snippet: Snippet.segments(texts[&1.id], terms)})
+      hits
+      |> Enum.map(fn {id, _text} -> id end)
+      |> load_documents(user)
+      |> Enum.map(&%{&1 | snippet: Snippet.segments(texts[&1.id], terms)})
     else
       :none -> []
     end
   end
 
-  # The ids of the best `count` matches, best first.
-  defp best(match, tag_id, count) do
-    match
-    |> matching(tag_id)
-    |> limit(^count)
-    |> Repo.all()
-  end
-
-  # The ids of the best matches among the documents `user` can read.
-  defp readable_best(match, user, tag_id) do
-    match
-    |> matching(tag_id)
-    |> where([s], s.document_id in subquery(Document.readable_ids_query(user)))
-    |> limit(@limit)
-    |> Repo.all()
-  end
-
-  defp matching(match, tag_id) do
+  # `{document_id, text}` of the best matches among the documents `user`
+  # can read.
+  defp hits(match, user, tag_id) do
     from(s in SearchDocument,
       join: i in "search_index",
       on: i.rowid == s.id,
       where: fragment("? MATCH ?", i.search_index, ^match),
+      where: s.document_id in subquery(Document.readable_ids_query(user)),
       order_by: i.rank,
-      select: s.document_id
+      limit: @limit,
+      select: {s.document_id, s.text}
     )
     |> tagged(tag_id)
-  end
-
-  # The first 20 documents of `ids` that `user` can read, in their order.
-  defp readable([], _user), do: []
-
-  defp readable(ids, user) do
-    documents = user |> Document.list_documents(ids) |> Map.new(&{&1.id, &1})
-    ids |> Enum.map(&documents[&1]) |> Enum.reject(&is_nil/1) |> Enum.take(@limit)
-  end
-
-  defp texts(ids) do
-    from(s in SearchDocument, where: s.document_id in ^ids, select: {s.document_id, s.text})
     |> Repo.all()
-    |> Map.new()
+  end
+
+  # In their order: a document may have been deleted, or made unreadable,
+  # since the search.
+  defp load_documents([], _user), do: []
+
+  defp load_documents(ids, user) do
+    documents = user |> Document.list_documents(ids) |> Map.new(&{&1.id, &1})
+    ids |> Enum.map(&documents[&1]) |> Enum.reject(&is_nil/1)
   end
 
   defp tagged(query, nil), do: query
@@ -185,7 +154,6 @@ defmodule Padocs.Document.Search do
   `{:error, reason}`.
   """
   def index_documents(ids) do
-    # analyzed before the transaction, which holds the database's lock
     documents =
       for {document, text, _tags} <- Document.list_documents_with_text(ids) do
         {document, text, stems(document.title || ""), stems(text)}
@@ -193,6 +161,7 @@ defmodule Padocs.Document.Search do
 
     found = for {document, _, _, _} <- documents, do: document.id
 
+    # analyzed before the transaction, which holds the database's lock
     Repo.transact(fn ->
       # the stems of the indexed documents, then the rows of those deleted
       Repo.query!(
