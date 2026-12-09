@@ -165,11 +165,6 @@ From the load tests (`loadtest/`, results in `docs/performance.md`), on 1 CPU an
 
 ## Files
 
-- **Metadata of images.** The bytes are stored as uploaded, EXIF included
-  (a photo's GPS position, the camera, the date), readable by every reader
-  of the document, or by anyone with its public link. Strip it on upload:
-  for JPEG, drop the APP1 segments without decoding the image; for PNG and
-  WebP, their `eXIf`/`EXIF` chunks.
 - **Copy the external images of an import.** An imported file's
   `![](https://…)` stays an external link: each reader then loads it from a
   third party, which sees their address (a tracking pixel), and the image

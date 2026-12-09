@@ -8,7 +8,8 @@ defmodule Padocs.Files do
   `key/1`; a row of `Padocs.Files.StoredFile` says whose they are. Only
   PNG, JPEG, GIF and WebP images are taken, recognized by their first bytes
   whatever the browser says (no SVG, which could hold scripts), up to
-  `max_bytes/0`.
+  `max_bytes/0`, and stored without their metadata (a photo's GPS position,
+  see `Padocs.Files.Metadata`).
 
   A file is read by whoever can read its document, or by anyone while the
   document has a public link (its id is only found in the document); a file
@@ -27,6 +28,7 @@ defmodule Padocs.Files do
 
   alias Padocs.Document
   alias Padocs.Document.Policy
+  alias Padocs.Files.Metadata
   alias Padocs.Files.StoredFile
   alias Padocs.SqliteRepo, as: Repo
 
@@ -56,6 +58,7 @@ defmodule Padocs.Files do
   def upload(user, document_id, data) when is_binary(data) do
     with :ok <- check_size(data),
          {:ok, content_type} <- image_type(data),
+         {:ok, data} <- Metadata.strip(data, content_type),
          :ok <- check_writable(user, document_id),
          :ok <- check_pending(user, document_id, data) do
       store(user, document_id, data, content_type)

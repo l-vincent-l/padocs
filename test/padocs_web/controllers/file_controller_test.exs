@@ -3,7 +3,7 @@ defmodule PadocsWeb.FileControllerTest do
 
   alias Padocs.{Document, Files, Fixtures}
 
-  @png <<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, "rest of the image">>
+  @png Fixtures.image("plain.png")
 
   setup %{conn: conn} do
     owner = Fixtures.confirmed_user()
