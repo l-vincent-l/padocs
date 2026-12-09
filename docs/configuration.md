@@ -41,11 +41,12 @@ The release started by `bin/server` (as the Docker image does, through
 ## Storage of the images
 
 The first storage whose variable is set is used: an S3 bucket, then a Bunny
-Storage zone, then a local folder.
+Storage zone, then a local folder. The bucket and zone variables are read in
+development too (see [local setup](local-setup.md)).
 
 | Variable | Required | Default | Meaning |
 |---|---|---|---|
-| `FILES_S3_BUCKET` | for S3 | | the bucket (Tigris, AWS, MinIO…) |
+| `FILES_S3_BUCKET` | for S3 | | the bucket (Tigris, AWS, SeaweedFS…) |
 | `FILES_S3_PREFIX` | no | empty | a prefix for the keys, e.g. `files-store/` to share Litestream's bucket |
 | `AWS_ENDPOINT_URL_S3` | with S3 | | the S3 endpoint, e.g. `https://fly.storage.tigris.dev` |
 | `AWS_REGION` | no | `auto` | the region |
