@@ -10,9 +10,8 @@ defmodule Padocs.Document.Search do
   the results from it.
 
   A search is one query, among the documents the user can read
-  (`Padocs.Document.readable_ids_query/1`): its cost grows with their
-  number, 130 ms at 20,000 (see ADR 0020 for a faster way past some
-  thousands).
+  (`Padocs.Document.readable_ids_query/1`, a subquery: 45 ms in all with
+  20,000 of them, see ADR 0020).
 
   Titles and bodies are analyzed as French, here rather than by an FTS5
   tokenizer, which would be a C extension to load, impossible on a libSQL

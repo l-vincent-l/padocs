@@ -40,19 +40,22 @@ be loaded on a remote libSQL server ([0005](0005-sqlite-adapter-and-libsql.md)).
   [`text_stemmer`](https://hex.pm/packages/text_stemmer) (compiled to Elixir,
   checked against Snowball's own corpus), then accents folded: the same
   stems as Tantivy's. FTS5 only splits the stems on spaces.
-- A search takes the 200 best matches (BM25, a word of the title weighing
-  five of the body, with the tag if any), then keeps the first 20 the user
-  can read, walking up the ancestors of each (`Document.list_documents/2`).
-  When fewer than 20 of 200 are readable, it searches again among the ids
-  of the documents the user can read (`Document.readable_ids_query/1`).
+- A search is one SQL query: the MATCH, ranked by BM25 (a word of the
+  title weighing five of the body), among the documents the user can read
+  (`Document.readable_ids_query/1`) and, with a tag, those carrying it. The
+  20 found are loaded by walking up their ancestors
+  (`Document.list_documents/2`), rather than by listing all the user's
+  accesses again.
 - The snippets are cut in Elixir (`Snippet`): a regular expression finds
   the words starting like a stem of the query, accents aside, and only those
   are stemmed.
 - `SearchIndex` still gathers the changes for 5 s, then indexes them in one
   transaction, the stems computed before it. At start, it indexes the
   documents changed since they were indexed, and removes those deleted.
-- The SQLite transactions begin `IMMEDIATE`: one that read before writing
-  failed at once ("Database busy") when the index had written in between.
+- The transactions begin `IMMEDIATE`, on SQLite and libSQL
+  (`SqliteRepo.default_options/1`): one that read before writing failed at
+  once ("Database busy", "database is locked") when the index had written
+  in between.
 
 ## Options set aside
 
@@ -64,23 +67,30 @@ be loaded on a remote libSQL server ([0005](0005-sqlite-adapter-and-libsql.md)).
   each device, and keeps it there, a problem on a shared computer.
 - **The `fts5-snowball` tokenizer**: a C extension, not loadable on a
   remote libSQL server.
+- **Check the accesses on the best matches only**: take the 200 best, keep
+  the first 20 whose ancestors the user owns or is a member of, and fall
+  back to the readable ids when fewer than 20 of 200 are readable. With
+  20,000 readable documents, a search took 42 ms, against 45.7 for one
+  query among the readable ids kept in SQLite: not worth two paths and a
+  condition to reason about. The first version, which listed the readable
+  ids into Elixir, took 204.
 - **No stemming, a prefix on every word**: "statut*" finds "statuts", but
   "art*" finds "article", and "cheval" not "chevaux".
 
 ## Consequences
 
-Measured with `loadtest/` on 1 CPU and 512 MB, both versions the same day
-(see [performance](../performance.md#search-with-fts5)):
+Measured with `loadtest/` on 1 CPU and 512 MB, Tantivy from `main` the same
+days (see [performance](../performance.md#search-with-fts5)):
 
-- A search takes 15.5 ms instead of 29.4 on average, 200 documents of
-  1,600 words; 60 users searching at once hold (p95 0.28 s), where Tantivy
-  was saturated (p95 1.1 s).
-- With 20,000 documents of about 170 words, all readable by the user: a
-  search takes 42 ms instead of 349; nothing to build at start (0.1 s to
-  check the index, instead of 7.4 s to build it, searches incomplete
-  meanwhile); the container at rest takes 61 MB instead of 94.
-- A user who can read few of many matching documents pays the listing of
-  their readable ids, as before, but it is short then.
+- 200 documents of 1,600 words: a search takes 15.5 ms instead of 29.4; 60
+  users searching hold, instead of 20.
+- 20,000 documents of about 170 words, all readable by the user: a search
+  takes 45.7 ms instead of 356; at start, 0.13 s to check the index instead
+  of 7.3 s to build it, searches incomplete meanwhile; the container at
+  rest takes 61 MB instead of 94. The page of a document breaks there
+  first, its sidebar listing them all.
+- On libSQL, the search runs in the database server, no longer in the
+  application.
 - Nothing to rebuild at start, no index in memory, no broadcast between
   nodes: nodes sharing the database share the index. A change is searchable
   up to 5 s later, as before.
