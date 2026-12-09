@@ -161,3 +161,20 @@ Beyond some 5,000 documents readable by one user, the filter would cost
 more than the rest of the search: filter by the tree instead (the ids of
 each document's ancestors and their owners, indexed, against the user's
 memberships).
+
+### The sidebar with 20,000 documents
+
+2026-12-09. 20,000 documents of about 170 words (`seed.exs` with 2 accounts
+and 3 paragraphs), all at the root and all readable by the second account,
+a copy of the same database for both versions; `search.exs` from 5 VUs
+(see [ADR 0021](adr/0021-sidebar-lists-what-it-shows.md)).
+
+| | Before | After |
+|---|---|---|
+| Listing the sidebar, per page | 378 ms for all the readable documents, then 148 ms to group them by parent | 49 ms for the recent ones, under 1 ms for the ancestors and sub-documents |
+| Memory of the sidebar, per tab | 39 MB | the documents shown |
+| "My documents", "Shared with me", when picked | from the map above | 14 ms and 92 ms for 51 |
+| 5 VUs | 31 page loads out of 33 time out | no error, page p50 119 ms |
+
+The searches still fail at 5 VUs there: Tantivy takes 356 ms a search with
+20,000 readable documents (see the search with FTS5, not merged yet).
