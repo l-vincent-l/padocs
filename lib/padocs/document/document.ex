@@ -29,7 +29,8 @@ defmodule Padocs.Document.Document do
 
   `role` is the reader's right on it, read along with it (see
   `Padocs.Document.get_document/2`); `snippet`, the fragment of its body
-  matching a search (see `Padocs.Document.Search`).
+  matching a search (see `Padocs.Document.Search`); `has_children`, whether
+  it has sub-documents (see `Padocs.Document.list_children/2`).
   """
   use Ecto.Schema
 
@@ -42,6 +43,7 @@ defmodule Padocs.Document.Document do
     field :excerpt, :string
     field :role, Ecto.Enum, values: [:owner, :editor, :viewer], virtual: true
     field :snippet, :any, virtual: true
+    field :has_children, :boolean, virtual: true
     field :deleted_at, :utc_datetime_usec
     field :position, :integer
     field :public_token, :string
