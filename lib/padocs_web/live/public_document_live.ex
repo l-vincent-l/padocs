@@ -152,13 +152,10 @@ defmodule PadocsWeb.PublicDocumentLive do
     do: {:noreply, unavailable(socket)}
 
   def handle_info(
-        {:document_updated, id, at, title},
+        {:document_updated, id, _at, title},
         %{assigns: %{document: %{id: id} = document}} = socket
-      ) do
-    if stale_update?(at, document.updated_at),
-      do: {:noreply, socket},
-      else: {:noreply, put_title(socket, title, at)}
-  end
+      ),
+      do: {:noreply, put_title(socket, title, document.updated_at)}
 
   def handle_info(
         {:document_renamed, id, title, at},

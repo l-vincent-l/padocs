@@ -166,4 +166,41 @@ defmodule Padocs.Document.UpdateWriterTest do
     assert UpdateWriter.sync(writer) == :ok
     assert texts(first) == ["survives outage"]
   end
+
+  test "stops isolation on the first transient failure to preserve update order", %{
+    first: first
+  } do
+    calls = :atomics.new(1, [])
+
+    insert_fun = fn rows ->
+      # Fail batch attempts (1 & 2) and the first single-row isolation call (3),
+      # then succeed on subsequent calls.
+      if :atomics.add_get(calls, 1, 1) <= 3 do
+        raise DBConnection.ConnectionError, message: "database busy"
+      else
+        Repo.insert_all(Update, rows)
+      end
+    end
+
+    writer =
+      start_supervised!(
+        {UpdateWriter,
+         name: nil, interval_ms: :timer.hours(1), max_retries: 2, insert_fun: insert_fun},
+        id: :ordered_transient_writer
+      )
+
+    append(writer, first, "first")
+    append(writer, first, "second")
+
+    capture_log(fn ->
+      assert UpdateWriter.sync(writer) == :error
+      # Isolation hits transient error on "first" and stops without writing "second".
+      assert UpdateWriter.sync(writer) == :error
+    end)
+
+    assert texts(first) == []
+
+    assert UpdateWriter.sync(writer) == :ok
+    assert texts(first) == ["first", "second"]
+  end
 end

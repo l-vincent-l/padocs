@@ -150,36 +150,42 @@ defmodule Padocs.Document.UpdateWriter do
   end
 
   defp isolate_and_write(rows, insert_fun) do
-    {kept_rev, dropped} =
-      Enum.reduce(rows, {[], 0}, fn row, {kept, dropped} ->
-        try do
-          insert_fun.([row])
-          {kept, dropped}
-        rescue
-          error ->
-            if permanent_row_error?(error) do
-              Logger.error(
-                "Dropping document update for #{inspect(row.document_id)} after repeated failures: " <>
-                  Exception.format(:error, error, __STACKTRACE__)
-              )
-
-              {kept, dropped + 1}
-            else
-              Logger.error(
-                "Keeping document update for #{inspect(row.document_id)} after transient failure: " <>
-                  Exception.format(:error, error, __STACKTRACE__)
-              )
-
-              {[row | kept], dropped}
-            end
-        end
-      end)
+    {kept, dropped} = do_isolate(rows, insert_fun, 0)
 
     if dropped > 0 do
       Logger.error("Dropped #{dropped} unwriteable document updates")
     end
 
-    {Enum.reverse(kept_rev), dropped}
+    {kept, dropped}
+  end
+
+  defp do_isolate([], _insert_fun, dropped), do: {[], dropped}
+
+  defp do_isolate([row | rest], insert_fun, dropped) do
+    try do
+      insert_fun.([row])
+      do_isolate(rest, insert_fun, dropped)
+    rescue
+      error ->
+        if permanent_row_error?(error) do
+          Logger.error(
+            "Dropping document update for #{inspect(row.document_id)} after repeated failures: " <>
+              Exception.format(:error, error, __STACKTRACE__)
+          )
+
+          do_isolate(rest, insert_fun, dropped + 1)
+        else
+          # Stop at the first transient failure so later updates for the same
+          # document are never written out of order (and avoid per-row DB calls
+          # during an outage).
+          Logger.error(
+            "Keeping #{length(rest) + 1} document updates after transient failure on #{inspect(row.document_id)}: " <>
+              Exception.format(:error, error, __STACKTRACE__)
+          )
+
+          {[row | rest], dropped}
+        end
+    end
   end
 
   # Only permanent schema/constraint violations justify dropping an update;
