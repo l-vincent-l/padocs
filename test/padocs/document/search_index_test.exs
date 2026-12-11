@@ -1,6 +1,8 @@
 defmodule Padocs.Document.SearchIndexTest do
   use Padocs.DataCase
 
+  import ExUnit.CaptureLog
+
   alias Padocs.Document
   alias Padocs.Document.{History, Search, SearchIndex}
   alias Padocs.Fixtures
@@ -166,6 +168,46 @@ defmodule Padocs.Document.SearchIndexTest do
   test "invalid tag_id returns no results instead of crashing", %{user: user} do
     :ok = SearchIndex.sync()
     assert Search.search("tarte", user, "not-a-uuid") == []
+  end
+
+  test "keeps remaining pending ids when a second batch fails after the first commits" do
+    parent = self()
+    fail_second = :atomics.new(1, [])
+    :atomics.put(fail_second, 1, 1)
+
+    index_fun = fn batch ->
+      send(parent, {:batch, batch})
+
+      if length(batch) == 1 and :atomics.get(fail_second, 1) == 1 do
+        {:error, :busy}
+      else
+        :ok
+      end
+    end
+
+    server =
+      start_supervised!(
+        {SearchIndex,
+         name: nil, build: false, interval_ms: :timer.hours(1), index_fun: index_fun},
+        id: :batched_search_index
+      )
+
+    ids = for i <- 1..101, do: "doc-#{i}"
+    Enum.each(ids, &SearchIndex.changed(server, &1))
+
+    capture_log(fn ->
+      assert SearchIndex.sync(server) == :error
+    end)
+
+    assert_receive {:batch, first_batch}
+    assert length(first_batch) == 100
+    assert_receive {:batch, second_batch}
+    assert second_batch == ["doc-101"]
+
+    :atomics.put(fail_second, 1, 0)
+    assert SearchIndex.sync(server) == :ok
+    assert_receive {:batch, ["doc-101"]}
+    refute_receive {:batch, _}
   end
 
   defp state(text) do

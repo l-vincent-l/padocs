@@ -1,6 +1,6 @@
 # 0020. Search with SQLite's FTS5, in the database
 
-- **Status**: Accepted
+- **Status**: Superseded by 0024
 - **Date**: 2026-12-08
 
 ## Context

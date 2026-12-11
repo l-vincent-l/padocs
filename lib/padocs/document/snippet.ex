@@ -153,18 +153,30 @@ defmodule Padocs.Document.Snippet do
 
     case spaces do
       [] ->
+        # Keep the anchor word intact, and only extend to the next space if it
+        # stays within a bounded tail window (so a huge unspaced token after
+        # the match cannot bloat the snippet).
         limit = min(max(from + @length, min_end), byte_size(text))
-        limit + next_space(binary_part(text, limit, byte_size(text) - limit))
+        bounded_next_space(text, limit, min_end)
 
       spaces ->
         from + (spaces |> List.last() |> elem(0))
     end
   end
 
-  defp next_space(rest) do
-    case :binary.match(rest, [" ", "\n", "\t"]) do
-      {position, 1} -> position
-      :nomatch -> byte_size(rest)
+  defp bounded_next_space(text, limit, min_end) do
+    remaining = byte_size(text) - limit
+
+    if remaining <= @max_word_bytes do
+      case :binary.match(binary_part(text, limit, remaining), [" ", "\n", "\t"]) do
+        {position, 1} -> limit + position
+        :nomatch -> byte_size(text)
+      end
+    else
+      case :binary.match(binary_part(text, limit, @max_word_bytes), [" ", "\n", "\t"]) do
+        {position, 1} -> limit + position
+        :nomatch -> min_end
+      end
     end
   end
 

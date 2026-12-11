@@ -31,14 +31,20 @@ defmodule Padocs.Document.SearchIndex do
   @batch_size 100
 
   def start_link(opts) do
-    GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+    gen_opts =
+      case Keyword.get(opts, :name, __MODULE__) do
+        nil -> []
+        name -> [name: name]
+      end
+
+    GenServer.start_link(__MODULE__, opts, gen_opts)
   end
 
   @doc """
   Tells that the document of `id` changed, to index it again at the next
   update.
   """
-  def changed(id), do: GenServer.cast(__MODULE__, {:changed, id})
+  def changed(server \\ __MODULE__, id), do: GenServer.cast(server, {:changed, id})
 
   @doc """
   Indexes all documents changed so far, in bounded batches of up to
@@ -48,13 +54,16 @@ defmodule Padocs.Document.SearchIndex do
   batch fails. Earlier committed batches stay indexed; the failed batch and any
   remaining pending ids are kept and scheduled for the next update.
   """
-  def sync, do: GenServer.call(__MODULE__, :sync, :infinity)
+  def sync(server \\ __MODULE__), do: GenServer.call(server, :sync, :infinity)
 
   @impl true
   def init(opts) do
     state = %{
-      pending: MapSet.new(),
+      pending_set: MapSet.new(),
+      pending_queue: :queue.new(),
       interval_ms: Keyword.get(opts, :interval_ms, 5_000),
+      batch_size: Keyword.get(opts, :batch_size, @batch_size),
+      index_fun: Keyword.get(opts, :index_fun, &Search.index_documents/1),
       timer: nil
     }
 
@@ -81,7 +90,7 @@ defmodule Padocs.Document.SearchIndex do
   @impl true
   def handle_cast({:changed, id}, state) do
     timer = state.timer || Process.send_after(self(), :update, state.interval_ms)
-    {:noreply, %{state | pending: MapSet.put(state.pending, id), timer: timer}}
+    {:noreply, %{enqueue(state, id) | timer: timer}}
   end
 
   @impl true
@@ -98,7 +107,7 @@ defmodule Padocs.Document.SearchIndex do
   end
 
   defp sync_all(state) do
-    if Enum.empty?(state.pending) do
+    if pending_empty?(state) do
       {:ok, state}
     else
       case index_next_batch(state) do
@@ -109,13 +118,13 @@ defmodule Padocs.Document.SearchIndex do
   end
 
   defp update_batch(state) do
-    if Enum.empty?(state.pending) do
+    if pending_empty?(state) do
       {:ok, state}
     else
       case index_next_batch(state) do
         {:ok, state} ->
           timer =
-            if Enum.empty?(state.pending),
+            if pending_empty?(state),
               do: nil,
               else: Process.send_after(self(), :update, 0)
 
@@ -128,24 +137,47 @@ defmodule Padocs.Document.SearchIndex do
   end
 
   defp index_next_batch(state) do
-    batch = Enum.take(state.pending, @batch_size)
+    {batch, rest_queue} = take_batch(state.pending_queue, state.batch_size, [])
 
     result =
       try do
-        Search.index_documents(batch)
+        state.index_fun.(batch)
       rescue
         error -> {:error, error}
       end
 
     case result do
       :ok ->
-        pending = MapSet.difference(state.pending, MapSet.new(batch))
-        {:ok, %{state | pending: pending}}
+        pending_set = MapSet.difference(state.pending_set, MapSet.new(batch))
+        {:ok, %{state | pending_set: pending_set, pending_queue: rest_queue}}
 
       error ->
         Logger.warning("Search index not updated, tried again later: #{inspect(error)}")
         timer = Process.send_after(self(), :update, state.interval_ms)
         {:error, %{state | timer: timer}}
+    end
+  end
+
+  defp enqueue(state, id) do
+    if MapSet.member?(state.pending_set, id) do
+      state
+    else
+      %{
+        state
+        | pending_set: MapSet.put(state.pending_set, id),
+          pending_queue: :queue.in(id, state.pending_queue)
+      }
+    end
+  end
+
+  defp pending_empty?(state), do: MapSet.size(state.pending_set) == 0
+
+  defp take_batch(queue, 0, acc), do: {Enum.reverse(acc), queue}
+
+  defp take_batch(queue, n, acc) do
+    case :queue.out(queue) do
+      {{:value, id}, rest} -> take_batch(rest, n - 1, [id | acc])
+      {:empty, queue} -> {Enum.reverse(acc), queue}
     end
   end
 end

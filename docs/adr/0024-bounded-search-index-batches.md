@@ -21,7 +21,9 @@ imports, tree purges, or crash recovery):
 
 ## Decision
 
-Amend the `SearchIndex` batching boundary from [ADR 0020](0020-search-with-fts5.md):
+Supersede [ADR 0020](0020-search-with-fts5.md) on the `SearchIndex` transaction
+boundary while keeping all other FTS5 decisions from ADR 0020 (schema, Snowball
+analysis, BM25 query, snippets, and `BEGIN IMMEDIATE`) in force:
 
 - `SearchIndex` indexes pending document ids in bounded batches of at most 100
   documents (`@batch_size 100`), with one `Search.index_documents/1`

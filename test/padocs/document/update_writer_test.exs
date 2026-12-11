@@ -167,18 +167,28 @@ defmodule Padocs.Document.UpdateWriterTest do
     assert texts(first) == ["survives outage"]
   end
 
-  test "stops isolation on the first transient failure to preserve update order", %{
-    first: first
-  } do
+  test "stops isolation on the first transient failure after subdivision and keeps the suffix in order",
+       %{first: first} do
     calls = :atomics.new(1, [])
 
     insert_fun = fn rows ->
-      # Fail batch attempts (1 & 2) and the first single-row isolation call (3),
-      # then succeed on subsequent calls.
-      if :atomics.add_get(calls, 1, 1) <= 3 do
-        raise DBConnection.ConnectionError, message: "database busy"
-      else
-        Repo.insert_all(Update, rows)
+      case :atomics.add_get(calls, 1, 1) do
+        # Batch attempts 1 & 2 fail transiently, triggering isolation.
+        n when n in [1, 2] ->
+          raise DBConnection.ConnectionError, message: "database busy"
+
+        # Isolation attempt on the 2-row chunk fails permanently to force binary subdivision.
+        3 ->
+          raise %Exqlite.Error{message: "FOREIGN KEY constraint failed"}
+
+        # The subdivided left single-row attempt fails transiently; the right suffix
+        # must stay queued and not be attempted until recovery.
+        4 ->
+          assert length(rows) == 1
+          raise DBConnection.ConnectionError, message: "database busy"
+
+        _ ->
+          Repo.insert_all(Update, rows)
       end
     end
 
@@ -194,7 +204,7 @@ defmodule Padocs.Document.UpdateWriterTest do
 
     capture_log(fn ->
       assert UpdateWriter.sync(writer) == :error
-      # Isolation hits transient error on "first" and stops without writing "second".
+      # Isolation subdivides, hits transient error on "first", and stops without writing "second".
       assert UpdateWriter.sync(writer) == :error
     end)
 
