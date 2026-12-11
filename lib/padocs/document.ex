@@ -121,14 +121,18 @@ defmodule Padocs.Document do
   first, at most `limit` (see `opened/2`).
   """
   def list_recent_documents(user, limit \\ 30) do
-    readable_by(user)
-    |> join(:inner, [document: d], v in Visit,
-      as: :visit,
-      on: v.document_id == d.id and v.user_id == ^user.id
+    from(v in Visit,
+      where: v.user_id == ^user.id,
+      join: d in Document,
+      as: :document,
+      on: d.id == v.document_id,
+      order_by: [desc: v.opened_at],
+      limit: ^limit
     )
-    |> order_by([visit: v], desc: v.opened_at)
-    |> limit(^limit)
-    |> with_roles()
+    |> readable(user)
+    |> role_up(user)
+    |> Repo.all()
+    |> Enum.map(fn {document, rank} -> %{document | role: role(rank)} end)
   end
 
   @doc """
@@ -243,6 +247,39 @@ defmodule Padocs.Document do
     )
   end
 
+  # Selects `{document, rank}` for the document bound as `:document`, walking up
+  # its ancestors rather than listing all documents `user` can read.
+  defp role_up(query, user, fields \\ @fields) do
+    select(
+      query,
+      [document: d],
+      {struct(d, ^fields),
+       fragment(
+         """
+         (
+           WITH RECURSIVE up(id, parent_id, owner_id) AS (
+             SELECT ?, ?, ?
+             UNION ALL
+             SELECT p.id, p.parent_id, p.owner_id FROM documents AS p JOIN up ON p.id = up.parent_id
+           )
+           SELECT max(
+             CASE
+               WHEN up.owner_id = ? THEN 3
+               ELSE (SELECT CASE m.role WHEN 'editor' THEN 2 WHEN 'viewer' THEN 1 END
+                     FROM memberships AS m WHERE m.document_id = up.id AND m.user_id = ?)
+             END
+           ) FROM up
+         )
+         """,
+         d.id,
+         d.parent_id,
+         d.owner_id,
+         ^user.id,
+         ^user.id
+       )}
+    )
+  end
+
   @doc "The fields of a document read to list it: not its content."
   def listed_fields, do: @fields
 
@@ -254,6 +291,8 @@ defmodule Padocs.Document do
   their body: `{document, text}`. For the search index (see
   `Padocs.Document.Search`).
   """
+  def list_documents_with_text([]), do: []
+
   def list_documents_with_text(ids) do
     documents =
       from(d in Document,
@@ -274,10 +313,9 @@ defmodule Padocs.Document do
   """
   def get_document(id, user) do
     with {:ok, id} <- Ecto.UUID.cast(id),
-         {document, rank} <-
-           readable_by(user)
-           |> where([document: d], d.id == ^id)
-           |> select([document: d, access: a], {struct(d, @fields), a.rank})
+         {document, rank} when is_integer(rank) <-
+           from(d in Document, as: :document, where: d.id == ^id and is_nil(d.deleted_at))
+           |> role_up(user)
            |> Repo.one() do
       {:ok, %{document | role: role(rank)}}
     else
@@ -303,12 +341,30 @@ defmodule Padocs.Document do
         on: d.id == c.parent_id,
         select: %{id: d.id, parent_id: d.parent_id, depth: c.depth + 1}
 
-    readable_by(user)
+    from(c in "ancestors",
+      join: d in Document,
+      on: d.id == c.id,
+      left_join: m in Membership,
+      on: m.document_id == d.id and m.user_id == ^user.id,
+      order_by: [desc: c.depth],
+      select: {struct(d, @fields), m.role}
+    )
     |> recursive_ctes(true)
     |> with_cte("ancestors", as: ^union_all(first, ^next))
-    |> join(:inner, [document: d], c in "ancestors", as: :ancestor, on: c.id == d.id)
-    |> order_by([ancestor: c], desc: c.depth)
-    |> with_roles()
+    |> Repo.all()
+    |> Enum.flat_map_reduce(0, fn {document, member_role}, parent_rank ->
+      rank =
+        Enum.max([
+          parent_rank,
+          if(document.owner_id == user.id, do: @ranks.owner, else: 0),
+          if(member_role, do: @ranks[member_role], else: 0)
+        ])
+
+      if rank > 0 and is_nil(document.deleted_at),
+        do: {[%{document | role: role(rank)}], rank},
+        else: {[], rank}
+    end)
+    |> elem(0)
   end
 
   # The ids of the document of `id` and of its descendants.
@@ -440,17 +496,26 @@ defmodule Padocs.Document do
   end
 
   # Runs `fun` if `user` may do `action` on the document of `id`, in the same
-  # transaction as the reading of their role.
+  # write transaction as the reading of their role.
   defp authorized(id, user, action, fun) do
-    Repo.transact(fn ->
-      case get_document(id, user) do
-        {:ok, document} ->
-          if Policy.can?(document.role, action), do: fun.(document), else: {:error, :forbidden}
+    Repo.transact(fn -> check_authorized(id, user, action, fun) end)
+  end
 
-        {:error, _} ->
-          {:error, :forbidden}
-      end
-    end)
+  # Same in a deferred read-only transaction: SQLite and libSQL give a
+  # consistent snapshot across the role check and `fun`'s reads without
+  # acquiring SQLite's write lock.
+  defp authorized_read(id, user, action, fun) do
+    Repo.transact(fn -> check_authorized(id, user, action, fun) end, mode: :deferred)
+  end
+
+  defp check_authorized(id, user, action, fun) do
+    case get_document(id, user) do
+      {:ok, document} ->
+        if Policy.can?(document.role, action), do: fun.(document), else: {:error, :forbidden}
+
+      {:error, _} ->
+        {:error, :forbidden}
+    end
   end
 
   @doc """
@@ -458,13 +523,19 @@ defmodule Padocs.Document do
   else the one last updated, else `nil`.
   """
   def last_opened(user) do
-    readable_by(user)
-    |> join(:inner, [], u in User, as: :user, on: u.id == ^user.id)
-    |> order_by([document: d, user: u], desc: coalesce(d.id == u.last_document_id, false))
-    |> order_by([document: d], desc: d.updated_at)
-    |> limit(1)
-    |> select([document: d], struct(d, @fields))
-    |> Repo.one()
+    last_id = Repo.one(from u in User, where: u.id == ^user.id, select: u.last_document_id)
+
+    case last_id && get_document(last_id, user) do
+      {:ok, document} ->
+        %{document | role: nil}
+
+      _ ->
+        readable_by(user)
+        |> order_by([document: d], desc: d.updated_at)
+        |> limit(1)
+        |> select([document: d], struct(d, @fields))
+        |> Repo.one()
+    end
   end
 
   @doc """
@@ -491,6 +562,13 @@ defmodule Padocs.Document do
 
   @doc "Same as `get_document!/1`, `nil` for a document deleted for good."
   def fetch_document(id), do: if(document = Repo.get(Document, id), do: with_content(document))
+
+  @doc "Lightweight metadata (`id`, `title`, `deleted_at`) without loading the snapshot."
+  def get_metadata(id) do
+    Repo.one(
+      from d in Document, where: d.id == ^id, select: struct(d, [:id, :title, :deleted_at])
+    )
+  end
 
   defp with_content(document), do: %{document | snapshot: History.content(document)}
 
@@ -648,8 +726,17 @@ defmodule Padocs.Document do
     others = parent_id |> children_ids() |> List.delete(id)
     ids = List.insert_at(others, min(max(index || length(others), 0), length(others)), id)
 
-    for {child, position} <- Enum.with_index(ids) do
-      Repo.update_all(from(d in Document, where: d.id == ^child), set: [position: position])
+    for chunk <- ids |> Enum.with_index() |> Enum.chunk_every(500) do
+      cases = Enum.map_join(chunk, " ", fn _ -> "WHEN ? THEN ?" end)
+      placeholders = Enum.map_join(chunk, ", ", fn _ -> "?" end)
+
+      case_params = Enum.flat_map(chunk, fn {child, pos} -> [child, pos] end)
+      in_params = Enum.map(chunk, &elem(&1, 0))
+
+      Repo.query!(
+        "UPDATE documents SET position = CASE id #{cases} END WHERE id IN (#{placeholders})",
+        case_params ++ in_params
+      )
     end
 
     ids
@@ -898,7 +985,7 @@ defmodule Padocs.Document do
   `{:error, :forbidden}`.
   """
   def list_versions(id, user) do
-    authorized(id, user, :read, fn document -> {:ok, History.versions(document.id)} end)
+    authorized_read(id, user, :read, fn document -> {:ok, History.versions(document.id)} end)
   end
 
   @doc """
@@ -908,12 +995,15 @@ defmodule Padocs.Document do
   `{:error, :forbidden}`.
   """
   def version_state(id, version_id, user) do
-    authorized(id, user, :read, fn document ->
-      case History.state_at(document.id, version_id) do
-        nil -> {:error, :not_found}
-        state -> {:ok, state}
-      end
-    end)
+    with {:ok, updates} <-
+           authorized_read(id, user, :read, fn document ->
+             case History.updates_through(document.id, version_id) do
+               nil -> {:error, :not_found}
+               updates -> {:ok, updates}
+             end
+           end) do
+      {:ok, History.replay_updates(updates)}
+    end
   end
 
   ## Trash
@@ -1093,7 +1183,7 @@ defmodule Padocs.Document do
   none for another user.
   """
   def list_members(owner, document_id) do
-    case authorized(document_id, owner, :share, &{:ok, members(&1.id)}) do
+    case authorized_read(document_id, owner, :share, &{:ok, members(&1.id)}) do
       {:ok, members} -> members
       {:error, _} -> []
     end
@@ -1107,7 +1197,7 @@ defmodule Padocs.Document do
   read, whose title they must not see.
   """
   def list_inherited_accesses(user, document_id) do
-    case authorized(document_id, user, :share, &{:ok, inherited_accesses(&1, user)}) do
+    case authorized_read(document_id, user, :share, &{:ok, inherited_accesses(&1, user)}) do
       {:ok, accesses} -> accesses
       {:error, _} -> []
     end
@@ -1217,9 +1307,16 @@ defmodule Padocs.Document do
   `{:ok, token}`, or `{:error, :forbidden}` unless `user` may share it.
   """
   def public_link_token(user, id) do
-    authorized(id, user, :share, fn document ->
-      {:ok, Repo.one(from d in Document, where: d.id == ^document.id, select: d.public_token)}
-    end)
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         {%Document{public_token: token}, rank} when is_integer(rank) <-
+           from(d in Document, as: :document, where: d.id == ^id and is_nil(d.deleted_at))
+           |> role_up(user, [:public_token])
+           |> Repo.one(),
+         true <- Policy.can?(role(rank), :share) do
+      {:ok, token}
+    else
+      _ -> {:error, :forbidden}
+    end
   end
 
   @doc """
@@ -1301,6 +1398,8 @@ defmodule Padocs.Document do
   end
 
   @doc "`documents` with their `tags`, each's by label, in two queries."
+  def with_tags([]), do: []
+
   def with_tags(documents) do
     tags =
       Repo.all(
@@ -1462,8 +1561,6 @@ defmodule Padocs.Document do
   end
 
   defp broadcast_tags_changed(document_id) do
-    SearchIndex.changed(document_id)
-
     Phoenix.PubSub.broadcast(
       Padocs.PubSub,
       YPersistence.topic(document_id),

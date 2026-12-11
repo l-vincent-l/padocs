@@ -330,6 +330,29 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#search-panel")
     end
 
+    test "selecting the currently open document in search closes the modal", %{
+      conn: conn,
+      owner: owner,
+      document: document
+    } do
+      {:ok, _} = Document.rename_document(document, owner, "Document courant")
+      :ok = Document.SearchIndex.sync()
+      {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
+
+      view |> element("#search-button") |> render_click()
+      assert has_element?(view, "#search-panel[role=dialog]")
+
+      view |> form("#search-modal-form", search: %{query: "courant"}) |> render_change()
+      assert render_async(view, 2_000) =~ "Document courant"
+
+      view
+      |> element("#search-results a[href='/documents/#{document.id}']")
+      |> render_click()
+
+      assert_patch(view, ~p"/documents/#{document.id}")
+      refute has_element?(view, "#search-panel")
+    end
+
     test "the share modal closes with its button and Escape", %{conn: conn, document: document} do
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
 

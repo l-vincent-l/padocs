@@ -230,7 +230,7 @@ defmodule PadocsWeb.SearchModal do
         </div>
         <%!-- The scopes, under the empty field, before one is picked --%>
         <div
-          :if={browsing?(assigns)}
+          :if={browsing?(@scope, @tag, @form)}
           id="search-scopes"
           class="mt-3 flex shrink-0 flex-wrap items-center gap-1.5"
         >
@@ -398,7 +398,7 @@ defmodule PadocsWeb.SearchModal do
   defp scope_empty_text(scope), do: scopes() |> Keyword.fetch!(scope) |> elem(2)
 
   # Neither scope, tag nor query: the scopes are offered.
-  defp browsing?(%{scope: scope, tag: tag, form: form}),
+  defp browsing?(scope, tag, form),
     do: is_nil(scope) and is_nil(tag) and String.trim(form[:query].value || "") == ""
 
   # The field emptied, like for a tag.
@@ -519,9 +519,10 @@ defmodule PadocsWeb.SearchModal do
     case {String.trim(query), tag, scope} do
       # In the trash, which the index does not hold: by title
       {query, _tag, :trash} ->
+        trash = Document.list_trash(user)
+
         documents =
-          user
-          |> Document.list_trash()
+          trash
           |> Document.with_tags()
           |> Enum.filter(
             &((is_nil(tag) or Enum.any?(&1.tags, fn t -> t.id == tag.id end)) and
@@ -529,9 +530,9 @@ defmodule PadocsWeb.SearchModal do
           )
 
         socket
-        |> assign(loading?: false, trash_count: length(Document.list_trash(user)))
+        |> assign(loading?: false, trash_count: length(trash))
         |> put_top_tags()
-        |> show_results({:ok, documents}, query != "" or tag != nil)
+        |> show_results({:ok, documents}, query != "" or tag != nil, tagged?: true)
 
       # The recent documents, or those of the scope
       {"", nil, scope} ->
@@ -558,14 +559,22 @@ defmodule PadocsWeb.SearchModal do
           more_tags?: false
         )
         |> start_async(:search, fn ->
-          {query, {:ok, query |> Search.search(user, tag_id) |> in_scope(user, scope)}}
+          results =
+            query
+            |> Search.search(user, tag_id)
+            |> in_scope(user, scope)
+            |> Document.with_tags()
+
+          {query, {:ok, results}}
         end)
     end
   end
 
+  @scope_limit 50
+
   defp scope_documents(user, :recent), do: Document.list_recent_documents(user)
-  defp scope_documents(user, :own), do: Document.list_own_documents(user)
-  defp scope_documents(user, :shared), do: Document.list_shared_documents(user)
+  defp scope_documents(user, :own), do: Document.list_own_documents(user, @scope_limit)
+  defp scope_documents(user, :shared), do: Document.list_shared_documents(user, @scope_limit)
 
   # Those of `documents` in `scope`, in their order.
   defp in_scope(documents, _user, nil), do: documents
@@ -592,7 +601,7 @@ defmodule PadocsWeb.SearchModal do
   # query since cleared, here.
   def handle_async(:search, {:ok, {query, result}}, socket) do
     if query == String.trim(socket.assigns.form[:query].value) do
-      {:noreply, show_results(socket, result)}
+      {:noreply, show_results(socket, result, true, tagged?: true)}
     else
       {:noreply, socket}
     end
@@ -602,15 +611,18 @@ defmodule PadocsWeb.SearchModal do
     do: {:noreply, show_results(socket, {:error, :exit})}
 
   # `searched?`: the results answer a query or a tag, rather than list a scope.
-  defp show_results(socket, result, searched? \\ true)
+  defp show_results(socket, result, searched? \\ true, opts \\ [])
 
-  defp show_results(socket, {:ok, documents}, searched?) do
+  defp show_results(socket, {:ok, documents}, searched?, opts) do
+    documents =
+      if Keyword.get(opts, :tagged?, false), do: documents, else: Document.with_tags(documents)
+
     socket
     |> assign(loading?: false, failed?: false, searched?: searched?)
-    |> stream(:results, Document.with_tags(documents), reset: true)
+    |> stream(:results, documents, reset: true)
   end
 
-  defp show_results(socket, {:error, _reason}, _searched?) do
+  defp show_results(socket, {:error, _reason}, _searched?, _opts) do
     socket
     |> assign(loading?: false, failed?: true)
     |> stream(:results, [], reset: true)

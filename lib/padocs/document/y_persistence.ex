@@ -92,7 +92,7 @@ defmodule Padocs.Document.YPersistence do
 
   @impl true
   def unbind(state, document_id, doc) do
-    document = Document.fetch_document(document_id)
+    document = Document.get_metadata(document_id)
 
     cond do
       # deleted for good meanwhile, e.g. from the trash

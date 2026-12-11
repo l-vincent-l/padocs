@@ -11,18 +11,12 @@
   sidebar's lists and the tree of sub-documents only change on reload: only
   the open document reacts. Broadcast on a per-user topic that their
   documents changed.
-- **Performance.** Rights come from a recursive CTE, plus one query per user
-  concerned on a move or a member change. Measure on large trees. The
-  sidebar no longer lists all the readable documents
-  ([ADR 0021](docs/adr/0021-sidebar-lists-what-it-shows.md)), but the move
-  panel and the search modal's scopes still do, and the recent documents and
-  "Shared with me" still go through the CTE (49 and 92 ms with 20,000).
-  The page of a document is then what gives way first under load: with
-  20,000 readable documents, 10 users searching fail on it (p95 2.5 s),
-  `get_document/2`, the recent documents and the ancestors each going
-  through the CTE. The search walks up the ancestors of the documents it
-  keeps instead (`Document.readable/2`, ADR 0020): the same for a document
-  or a few would cost under a millisecond, the role computed along the way.
+- **Performance.** Rights on "Shared with me" and the move panel still come
+  from the top-down recursive CTE (`readable_by/1`), plus one query per user
+  concerned on a move or a member change. `get_document/2`,
+  `list_ancestors/2`, `list_recent_documents/2`, and `last_opened/1` now walk
+  up ancestors instead ([ADR 0023](docs/adr/0023-walk-up-ancestors-for-access.md)),
+  and `SearchModal`'s scopes are capped at 50; measure again on large trees.
 
 ## History
 

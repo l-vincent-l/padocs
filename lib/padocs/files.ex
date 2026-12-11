@@ -183,16 +183,20 @@ defmodule Padocs.Files do
   import, into the document of `document_id`; the others are left alone.
   """
   def attach(user, ids, document_id) when is_list(ids) do
-    ids = for id <- ids, {:ok, id} <- [Ecto.UUID.cast(id)], do: id
+    case for(id <- ids, {:ok, id} <- [Ecto.UUID.cast(id)], do: id) do
+      [] ->
+        :ok
 
-    Repo.update_all(
-      from(f in StoredFile,
-        where: f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id)
-      ),
-      set: [document_id: document_id]
-    )
+      ids ->
+        Repo.update_all(
+          from(f in StoredFile,
+            where: f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id)
+          ),
+          set: [document_id: document_id]
+        )
 
-    :ok
+        :ok
+    end
   end
 
   @doc """
@@ -200,17 +204,21 @@ defmodule Padocs.Files do
   rows and bytes: those still without document; the others are left alone.
   """
   def discard(user, ids) when is_list(ids) do
-    ids = for id <- ids, {:ok, id} <- [Ecto.UUID.cast(id)], do: id
+    case for(id <- ids, {:ok, id} <- [Ecto.UUID.cast(id)], do: id) do
+      [] ->
+        :ok
 
-    {_count, deleted} =
-      Repo.delete_all(
-        from(f in StoredFile,
-          where: f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id),
-          select: f.id
-        )
-      )
+      ids ->
+        {_count, deleted} =
+          Repo.delete_all(
+            from(f in StoredFile,
+              where: f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id),
+              select: f.id
+            )
+          )
 
-    delete_stored(deleted)
+        delete_stored(deleted)
+    end
   end
 
   @doc """
@@ -232,6 +240,8 @@ defmodule Padocs.Files do
   end
 
   @doc "The ids of the files of the documents of `document_ids`."
+  def list_ids([]), do: []
+
   def list_ids(document_ids) do
     Repo.all(from f in StoredFile, where: f.document_id in ^document_ids, select: f.id)
   end
