@@ -77,7 +77,9 @@ still to try: the [to do](../../TODO.md#hosts-to-try-and-document).
 
 Padocs sends emails to confirm an address, to sign in by a link and to reset
 a password. An account registered with a password must confirm its address
-within 7 days, or its password stops signing in until it is reset.
+within 7 days, or its password and session stop being accepted on new requests
+and connections (an already-open editor channel is not disconnected mid-edit)
+until the password is reset.
 
 **No email provider is configured yet:** in production the emails are written
 to the logs, links included (`config/prod.exs`). That is enough to try

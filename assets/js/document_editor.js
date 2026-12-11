@@ -15,7 +15,7 @@ export const DocumentEditor = {
   mounted() {
     const resolveUsers = ids =>
       new Promise(resolve =>
-        this.pushEvent("resolve_users", {ids}, reply => resolve(reply.users))
+        this.pushEvent("resolve_users", {ids}, reply => resolve(reply?.users ?? []))
       )
 
     // On a document's page (data-report-empty), whether it is empty: the
@@ -26,9 +26,14 @@ export const DocumentEditor = {
         ? undefined
         : empty => this.pushEvent("body_emptiness", {id: documentId, empty})
 
-    this.mounting = import("./blocknote/blocknote").then(({ mountEditor }) =>
-      this.isDestroyed ? null : mountEditor(this.el, {resolveUsers, onEmptyChange})
-    )
+    this.mounting = import("./blocknote/blocknote")
+      .then(({ mountEditor }) =>
+        this.isDestroyed ? null : mountEditor(this.el, {resolveUsers, onEmptyChange})
+      )
+      .catch(error => {
+        console.error(error)
+        return null
+      })
 
     this.handleEvent("export_document", ({format, filename}) => {
       this.mounting

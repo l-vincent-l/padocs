@@ -99,17 +99,32 @@ defmodule PadocsWeb.FileController do
   # A file's bytes never change: it is cached, but only by the browser, as
   # its access may be withdrawn. Shown as an image, never run as a page.
   defp send_stored(conn, file) do
+    etag = ~s("#{file.id}")
+
     case Files.serve(file) do
       {:path, path} ->
-        conn |> put_image_headers(file) |> send_file(200, path)
+        cond do
+          not File.regular?(path) ->
+            conn |> put_status(:service_unavailable) |> text(gettext("File unavailable"))
+
+          etag_matches?(conn, etag) ->
+            conn |> put_image_headers(file, etag) |> send_resp(:not_modified, "")
+
+          true ->
+            conn |> put_image_headers(file, etag) |> send_file(200, path)
+        end
 
       :read ->
-        case Files.read(file) do
-          {:ok, data} ->
-            conn |> put_image_headers(file) |> send_resp(200, data)
+        if etag_matches?(conn, etag) do
+          conn |> put_image_headers(file, etag) |> send_resp(:not_modified, "")
+        else
+          case Files.read(file) do
+            {:ok, data} ->
+              conn |> put_image_headers(file, etag) |> send_resp(200, data)
 
-          {:error, _reason} ->
-            conn |> put_status(:service_unavailable) |> text(gettext("File unavailable"))
+            {:error, _reason} ->
+              conn |> put_status(:service_unavailable) |> text(gettext("File unavailable"))
+          end
         end
 
       {:url, url} ->
@@ -120,10 +135,51 @@ defmodule PadocsWeb.FileController do
     end
   end
 
-  defp put_image_headers(conn, file) do
+  # RFC 9110 §13.1.2: If-None-Match is a comma-separated list of entity-tags
+  # (weak comparison applies to GET/HEAD) or `*`. Commas inside quoted
+  # opaque-tags are part of the tag and must not split it.
+  defp etag_matches?(conn, etag) do
+    conn
+    |> get_req_header("if-none-match")
+    |> Enum.flat_map(&split_etags/1)
+    |> Enum.any?(fn candidate ->
+      candidate == "*" or candidate == etag or candidate == "W/#{etag}"
+    end)
+  end
+
+  defp split_etags(header), do: split_etags(header, false, "", [])
+
+  defp split_etags(<<>>, _in_quotes, current, acc) do
+    acc =
+      case String.trim(current) do
+        "" -> acc
+        trimmed -> [trimmed | acc]
+      end
+
+    Enum.reverse(acc)
+  end
+
+  defp split_etags(<<"\"", rest::binary>>, in_quotes, current, acc),
+    do: split_etags(rest, not in_quotes, current <> "\"", acc)
+
+  defp split_etags(<<",", rest::binary>>, false, current, acc) do
+    acc =
+      case String.trim(current) do
+        "" -> acc
+        trimmed -> [trimmed | acc]
+      end
+
+    split_etags(rest, false, "", acc)
+  end
+
+  defp split_etags(<<byte, rest::binary>>, in_quotes, current, acc),
+    do: split_etags(rest, in_quotes, <<current::binary, byte>>, acc)
+
+  defp put_image_headers(conn, file, etag) do
     conn
     |> put_resp_content_type(file.content_type, nil)
-    |> put_resp_header("cache-control", "private, max-age=86400")
+    |> put_resp_header("etag", etag)
+    |> put_resp_header("cache-control", "private, max-age=86400, immutable")
     |> put_resp_header("x-content-type-options", "nosniff")
     |> put_resp_header("content-security-policy", "default-src 'none'; sandbox")
   end

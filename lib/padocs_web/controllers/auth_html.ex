@@ -38,6 +38,7 @@ defmodule PadocsWeb.AuthHTML do
       <.form for={@form} id="magic-link" action={~p"/magic-link"} class="flex flex-col gap-1">
         <.input
           field={@form[:email]}
+          id="magic-link-email"
           type="email"
           label={gettext("Email")}
           autocomplete="username"
@@ -48,12 +49,12 @@ defmodule PadocsWeb.AuthHTML do
 
       <div class="divider">{gettext("or")}</div>
 
-      <a href="/auth/user/github" class="btn w-full">
+      <a href={~p"/auth/user/github"} class="btn w-full">
         <.icon name="hero-code-bracket" class="size-5" /> {gettext("Sign in with %{provider}",
           provider: "GitHub"
         )}
       </a>
-      <a href="/auth/user/gitlab" class="btn w-full">
+      <a href={~p"/auth/user/gitlab"} class="btn w-full">
         <img src={~p"/images/gitlab.svg"} alt="" class="size-5" /> {gettext(
           "Sign in with %{provider}",
           provider: "GitLab"
@@ -148,7 +149,13 @@ defmodule PadocsWeb.AuthHTML do
     <.auth_page flash={@flash} title={@title}>
       <p class="text-sm">{@email}</p>
       <.form for={%{}} id="link" action={@action} class="flex flex-col gap-1">
-        <.input name="remember_me" type="checkbox" label={gettext("Remember me")} value="true" />
+        <.input
+          :if={assigns[:remember_me]}
+          name="remember_me"
+          type="checkbox"
+          label={gettext("Remember me")}
+          value="true"
+        />
         <.button variant="primary" class="btn btn-primary w-full">{@title}</.button>
       </.form>
     </.auth_page>

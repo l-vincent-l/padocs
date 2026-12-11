@@ -99,6 +99,9 @@ build, so some things differ from `mix phx.server`:
   `http://localhost:4000/...` instead.
 - **A new `SECRET_KEY_BASE` at each start signs everyone out.** To stay
   signed in across restarts, generate it once and pass the same value.
+- **Cookies are marked `Secure`** in the production image: Chrome, Firefox, and
+  Safari 27+ accept them on `http://localhost:4000`, whereas older versions of
+  Safari require HTTPS.
 
 The data stays in the `padocs-data` volume; `docker volume rm padocs-data`
 starts over. To deploy this image for real, see [Deployment](deployment/README.md).

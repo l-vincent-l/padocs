@@ -26,11 +26,6 @@ defmodule PadocsWeb.Layouts do
 
   """
   attr :flash, :map, required: true, doc: "the map of flash messages"
-
-  attr :current_scope, :map,
-    default: nil,
-    doc: "the current [scope](https://phoenix.hexdocs.pm/scopes.html)"
-
   attr :current_user, :map, default: nil, doc: "the signed-in user, if any"
 
   attr :full_width, :boolean,

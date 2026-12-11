@@ -21,13 +21,18 @@ defmodule PadocsWeb.ExportController do
 
   def show(conn, %{"id" => id, "format" => format}) when is_map_key(@formats, format) do
     with {:ok, _readable} <- Document.get_document(id, conn.assigns.current_user),
-         document = Document.get_document!(id),
+         %{} = document <- Document.fetch_document(id),
          {:ok, content} <- content(document, format) do
-      send_download(conn, {:binary, content},
+      conn
+      |> put_resp_header("cache-control", "private, no-store")
+      |> send_download({:binary, content},
         filename: "#{Document.export_filename(document)}.#{format}",
         content_type: @formats[format]
       )
     else
+      nil ->
+        conn |> put_status(:not_found) |> text(gettext("Document not found"))
+
       {:error, :not_found} ->
         conn |> put_status(:not_found) |> text(gettext("Document not found"))
 
