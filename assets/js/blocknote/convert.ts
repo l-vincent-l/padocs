@@ -99,12 +99,13 @@ async function copyExternalImages(
   const worker = async () => {
     while (next < urls.length) {
       const url = urls[next++];
-      if (Date.now() >= deadline) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
         copies.set(url, null);
         continue;
       }
       try {
-        copies.set(url, await copyImage(url));
+        copies.set(url, await copyImage(url, AbortSignal.timeout(remaining)));
       } catch (error) {
         console.warn(`image ${url} not copied`, error);
         copies.set(url, null);

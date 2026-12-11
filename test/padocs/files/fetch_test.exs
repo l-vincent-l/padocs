@@ -111,6 +111,17 @@ defmodule Padocs.Files.FetchTest do
       assert Fetch.get("http://padocs-nowhere.invalid/a.png", timeout_ms: 0) ==
                {:error, :timeout}
     end
+
+    test "bounds a hanging DNS resolver to the remaining time budget" do
+      hanging_lookup = fn _host, _family, _timeout ->
+        receive do
+          :never -> :ok
+        end
+      end
+
+      assert Fetch.get("http://slow-dns.invalid/a.png", timeout_ms: 50, lookup: hanging_lookup) ==
+               {:error, :timeout}
+    end
   end
 
   describe "get" do

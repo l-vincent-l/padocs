@@ -86,20 +86,59 @@ defmodule Padocs.Files.Fetch do
     end
   end
 
+  # `:inet.getaddrs/3` forwards to the native OS resolver by default, which
+  # ignores its timeout argument on OTP; isolate the lookup in a killable
+  # process so `remaining(opts)` truly bounds DNS wait time.
   defp lookup_addrs(charlist, opts) do
+    lookup = opts[:lookup] || (&:inet.getaddrs/3)
+
     Enum.reduce_while([:inet, :inet6], {:ok, []}, fn family, {:ok, acc} ->
       case remaining(opts) do
         0 ->
           {:halt, {:error, :timeout}}
 
         timeout ->
-          case :inet.getaddrs(charlist, family, timeout) do
+          case timed_lookup(lookup, charlist, family, timeout) do
             {:ok, addresses} -> {:cont, {:ok, acc ++ addresses}}
             {:error, :timeout} -> {:halt, {:error, :timeout}}
             {:error, _} -> {:cont, {:ok, acc}}
           end
       end
     end)
+  end
+
+  defp timed_lookup(lookup, charlist, family, timeout) do
+    caller = self()
+    tag = make_ref()
+
+    {pid, ref} =
+      spawn_monitor(fn ->
+        send(caller, {tag, lookup.(charlist, family, timeout)})
+      end)
+
+    receive do
+      {^tag, result} ->
+        Process.demonitor(ref, [:flush])
+        result
+
+      {:DOWN, ^ref, :process, ^pid, _reason} ->
+        {:error, :unreachable}
+    after
+      timeout ->
+        Process.exit(pid, :kill)
+
+        receive do
+          {:DOWN, ^ref, :process, ^pid, _reason} -> :ok
+        end
+
+        receive do
+          {^tag, _result} -> :ok
+        after
+          0 -> :ok
+        end
+
+        {:error, :timeout}
+    end
   end
 
   defp check_addresses([], _allowed?), do: {:error, :unreachable}

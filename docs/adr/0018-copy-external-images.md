@@ -26,9 +26,12 @@ The server downloads them during the import into `Padocs.Files`
 
 The browser, which parses the imported file, asks the server for each
 image block linking to `http(s)://` (`POST /files/copy`, the URL as the
-body), at most four at a time, and each URL once; the server stores the copy
-as a file without document, like the images of a Word file, until the
-import creates the document (`Padocs.Files.copy/3`). One not copied keeps
+body), at most four at a time, each URL once, and within a 5-minute total
+budget per imported document so an import full of slow or dead hosts cannot
+block document creation indefinitely (far below the server's 1-hour pending
+file cleanup window); the server stores the copy as a file without document,
+like the images of a Word file, until the import creates the document
+(`Padocs.Files.copy/3`). One not copied — or left past the budget — keeps
 its link.
 
 The download (`Padocs.Files.Fetch`) goes through Mint rather than Req: to
