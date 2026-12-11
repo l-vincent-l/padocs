@@ -120,10 +120,50 @@ defmodule Padocs.Document.UpdateWriterTest do
     log =
       capture_log(fn ->
         assert UpdateWriter.sync(writer) == :error
+        # Isolating drops the poison row and writes the valid one, but still
+        # reports :error because one update was lost.
+        assert UpdateWriter.sync(writer) == :error
+        # Nothing pending left: subsequent sync succeeds.
         assert UpdateWriter.sync(writer) == :ok
       end)
 
     assert log =~ "Dropped 1 unwriteable document updates"
     assert texts(second) == ["kept"]
+  end
+
+  test "keeps valid updates for retry across transient database outages", %{
+    first: first
+  } do
+    flag = :atomics.new(1, [])
+    :atomics.put(flag, 1, 1)
+
+    insert_fun = fn rows ->
+      if :atomics.get(flag, 1) == 1 do
+        raise DBConnection.ConnectionError, message: "database busy"
+      else
+        Repo.insert_all(Update, rows)
+      end
+    end
+
+    writer =
+      start_supervised!(
+        {UpdateWriter,
+         name: nil, interval_ms: :timer.hours(1), max_retries: 2, insert_fun: insert_fun},
+        id: :transient_writer
+      )
+
+    append(writer, first, "survives outage")
+
+    capture_log(fn ->
+      assert UpdateWriter.sync(writer) == :error
+      # Even after hitting max_retries, transient DB errors keep rows pending.
+      assert UpdateWriter.sync(writer) == :error
+    end)
+
+    assert texts(first) == []
+
+    :atomics.put(flag, 1, 0)
+    assert UpdateWriter.sync(writer) == :ok
+    assert texts(first) == ["survives outage"]
   end
 end

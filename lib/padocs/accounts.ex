@@ -209,18 +209,31 @@ defmodule Padocs.Accounts do
   signs out all their sessions: `{:ok, {user, expired_tokens}}`.
   """
   def reset_password(token, attrs) do
-    Repo.transact(fn ->
-      case get_by_link_token(token, "reset") do
-        {user, _token} ->
-          user
-          |> User.password_changeset(attrs)
-          |> Changeset.change(confirmed_at: user.confirmed_at || DateTime.utc_now())
-          |> update_user_and_delete_tokens_in_tx(:all)
+    case get_by_link_token(token, "reset") do
+      {user, _token} ->
+        # Hash the password outside the write transaction so Bcrypt does not
+        # hold SQLite's IMMEDIATE write lock.
+        password_changeset = User.password_changeset(user, attrs)
 
-        nil ->
-          {:error, :not_found}
-      end
-    end)
+        if password_changeset.valid? do
+          Repo.transact(fn ->
+            case get_by_link_token(token, "reset") do
+              {fresh_user, _token} ->
+                %{password_changeset | data: fresh_user}
+                |> Changeset.change(confirmed_at: fresh_user.confirmed_at || DateTime.utc_now())
+                |> update_user_and_delete_tokens_in_tx(:all)
+
+              nil ->
+                {:error, :not_found}
+            end
+          end)
+        else
+          {:error, %{password_changeset | action: :update}}
+        end
+
+      nil ->
+        {:error, :not_found}
+    end
   end
 
   ## Sessions

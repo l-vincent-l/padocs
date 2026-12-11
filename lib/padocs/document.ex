@@ -1007,6 +1007,44 @@ defmodule Padocs.Document do
     finalize_delete(deleted)
   end
 
+  @doc """
+  Deletes the document of `id` for good only if it is still active (not in the
+  trash), has a blank title, and has no sub-documents, re-checked atomically
+  under the write lock (for `Padocs.Document.YPersistence.unbind/3`). Returns
+  `:deleted` or `:skipped`.
+  """
+  def delete_empty_document(id) do
+    result =
+      Repo.transact(fn ->
+        eligible? =
+          Repo.exists?(
+            from d in Document,
+              as: :document,
+              where:
+                d.id == ^id and
+                  is_nil(d.deleted_at) and
+                  fragment("coalesce(trim(?, char(32, 9, 10, 13)), '') = ''", d.title) and
+                  not exists(from c in Document, where: c.parent_id == parent_as(:document).id)
+          )
+
+        if eligible? do
+          {:ok, deleted} = delete_document_in_tx(id)
+          {:ok, {:deleted, deleted}}
+        else
+          {:ok, :skipped}
+        end
+      end)
+
+    case result do
+      {:ok, {:deleted, deleted}} ->
+        finalize_delete(deleted)
+        :deleted
+
+      {:ok, :skipped} ->
+        :skipped
+    end
+  end
+
   defp delete_document_in_tx(id) do
     ids = subtree_ids(id)
     file_ids = Files.list_ids(ids)
@@ -1172,12 +1210,38 @@ defmodule Padocs.Document do
     :ok
   end
 
+  # Checks ownership by walking up only `id`'s ancestors (`O(depth)`) rather
+  # than recomputing `ranks/1` across the entire tree under the write lock.
   defp in_trash(id, user) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          %Document{} = document <-
-           trash(user)
-           |> where([document: d], d.id == ^id)
-           |> select([document: d], struct(d, @fields))
+           from(d in Document,
+             as: :document,
+             left_join: p in Document,
+             on: p.id == d.parent_id,
+             where:
+               d.id == ^id and
+                 not is_nil(d.deleted_at) and
+                 is_nil(p.deleted_at) and
+                 fragment(
+                   """
+                   EXISTS (
+                     WITH RECURSIVE up(id, parent_id, owner_id) AS (
+                       SELECT ?, ?, ?
+                       UNION ALL
+                       SELECT a.id, a.parent_id, a.owner_id
+                       FROM documents AS a JOIN up ON a.id = up.parent_id
+                     )
+                     SELECT 1 FROM up WHERE up.owner_id = ?
+                   )
+                   """,
+                   d.id,
+                   d.parent_id,
+                   d.owner_id,
+                   ^user.id
+                 ),
+             select: struct(d, @fields)
+           )
            |> Repo.one() do
       {:ok, document}
     else

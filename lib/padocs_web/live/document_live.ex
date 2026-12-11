@@ -2463,16 +2463,17 @@ defmodule PadocsWeb.DocumentLive do
   def handle_info({:document_updated, _document_id, _at, _title}, socket), do: {:noreply, socket}
 
   # Renamed on another page (or this one, then already shown). The input keeps
-  # what this user is typing: LiveView does not patch a focused input.
+  # what this user is typing: LiveView does not patch a focused input. Ignore
+  # stale broadcasts arriving after a newer rename already committed.
   def handle_info(
         {:document_renamed, document_id, title, at},
         %{assigns: %{document: %{id: document_id} = document}} = socket
       ) do
-    if title != document.title do
+    if stale_update?(at, document.updated_at) or title == document.title do
+      {:noreply, socket}
+    else
       {:noreply,
        socket |> assign(last_update: at) |> put_title(%{document | title: title, updated_at: at})}
-    else
-      {:noreply, socket}
     end
   end
 
@@ -3378,4 +3379,9 @@ defmodule PadocsWeb.DocumentLive do
 
   defp megabytes(bytes) when is_integer(bytes) and bytes > 0, do: div(bytes, 1_000_000)
   defp megabytes(_bytes), do: 2
+
+  defp stale_update?(%DateTime{} = at, %DateTime{} = current),
+    do: DateTime.compare(at, current) == :lt
+
+  defp stale_update?(_at, _current), do: false
 end

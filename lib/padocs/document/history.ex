@@ -58,6 +58,17 @@ defmodule Padocs.Document.History do
   deleted for good.
   """
   def save_excerpt(id, excerpt, at) do
+    case save_excerpt_in_tx(id, excerpt, at) do
+      %Document{} = document ->
+        SearchIndex.changed(id)
+        document
+
+      nil ->
+        nil
+    end
+  end
+
+  defp save_excerpt_in_tx(id, excerpt, at) do
     dated_title = "Notes du #{Calendar.strftime(DateTime.to_date(at), "%d-%m-%Y")}"
 
     case Repo.update_all(
@@ -82,12 +93,8 @@ defmodule Padocs.Document.History do
            ),
            []
          ) do
-      {1, [document]} ->
-        SearchIndex.changed(id)
-        document
-
-      {0, []} ->
-        nil
+      {1, [document]} -> document
+      {0, []} -> nil
     end
   end
 
@@ -101,7 +108,7 @@ defmodule Padocs.Document.History do
 
     {:ok, document} =
       Repo.transact(fn ->
-        case save_excerpt(id, excerpt, ended_at) do
+        case save_excerpt_in_tx(id, excerpt, ended_at) do
           %Document{} = document ->
             append_update(id, data, started_at || ended_at, ended_at)
             {:ok, document}
@@ -111,6 +118,7 @@ defmodule Padocs.Document.History do
         end
       end)
 
+    if document, do: SearchIndex.changed(id)
     document
   end
 

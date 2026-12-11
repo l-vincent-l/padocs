@@ -215,6 +215,7 @@ defmodule Padocs.Document.YPersistenceTest do
 
       assert [%{id: id}] = Document.list_trash(owner)
       assert id == document.id
+      assert Document.delete_empty_document(document.id) == :skipped
     end
   end
 

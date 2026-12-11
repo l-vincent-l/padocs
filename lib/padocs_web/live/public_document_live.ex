@@ -152,23 +152,34 @@ defmodule PadocsWeb.PublicDocumentLive do
     do: {:noreply, unavailable(socket)}
 
   def handle_info(
-        {:document_updated, id, _at, title},
-        %{assigns: %{document: %{id: id}}} = socket
-      ),
-      do: {:noreply, put_title(socket, title)}
+        {:document_updated, id, at, title},
+        %{assigns: %{document: %{id: id} = document}} = socket
+      ) do
+    if stale_update?(at, document.updated_at),
+      do: {:noreply, socket},
+      else: {:noreply, put_title(socket, title, at)}
+  end
 
   def handle_info(
-        {:document_renamed, id, title, _at},
-        %{assigns: %{document: %{id: id}}} = socket
-      ),
-      do: {:noreply, put_title(socket, title)}
+        {:document_renamed, id, title, at},
+        %{assigns: %{document: %{id: id} = document}} = socket
+      ) do
+    if stale_update?(at, document.updated_at),
+      do: {:noreply, socket},
+      else: {:noreply, put_title(socket, title, at)}
+  end
 
   def handle_info(_msg, socket), do: {:noreply, socket}
 
-  defp put_title(socket, title) do
+  defp put_title(socket, title, at) do
     assign(socket,
-      document: %{socket.assigns.document | title: title},
+      document: %{socket.assigns.document | title: title, updated_at: at},
       page_title: title || gettext("Untitled")
     )
   end
+
+  defp stale_update?(%DateTime{} = at, %DateTime{} = current),
+    do: DateTime.compare(at, current) == :lt
+
+  defp stale_update?(_at, _current), do: false
 end
