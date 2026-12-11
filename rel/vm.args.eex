@@ -6,7 +6,7 @@
 ## per core it sees, which on a shared host is the host's cores: each costs
 ## memory, and wakes up.
 
-## One scheduler, and one dirty CPU scheduler (tantivy's NIFs, Yjs merges)
+## One scheduler, and one dirty CPU scheduler (Yjs merges, Typst PDFs)
 +S 1:1
 +SDcpu 1:1
 ## Dirty IO schedulers, for SQLite's NIF (default 10)
@@ -18,13 +18,24 @@
 +sbwtdcpu none
 +sbwtdio none
 
-## At most 65536 ports (sockets, files), instead of one per file descriptor
-## the host allows: the VM sizes its tables after it, and with Docker's default
-## limit (2^31 locally) they took 2 GB of memory
-+Q 65536
+## Size VM tables for a 512 MB / 1 CPU instance rather than the 1M defaults
+## (which allocate ~15 MB in ll_alloc for empty process/port/atom slots).
+## Even at 1,500 concurrent VUs the app uses ~3,500 processes and ~1,550 ports.
++P 65536
++Q 8192
++t 131072
 
-## Tweak GC to run more often
-##-env ERL_FULLSWEEP_AFTER 10
+## Keep allocator carriers compact and return freed multi-block carriers to
+## the OS after traffic spikes (important when memory is billed, e.g. Bunny).
++MBas aobf
++MEas aobf
++MHas aobf
++MLmmbcs 1024
++MHmmbcs 512
++MMmcs 0
+
+## Run full GC more often on long-lived LiveView/DocServer processes
+-env ERL_FULLSWEEP_AFTER 10
 
 ## Enable deployment without epmd
 ## (requires changing both vm.args and remote.vm.args)

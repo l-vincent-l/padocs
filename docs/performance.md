@@ -243,3 +243,18 @@ a copy of the same database for both versions; `search.exs` from 5 VUs
 
 The searches still failed at 5 VUs there: Tantivy takes 356 ms a search with
 20,000 readable documents (see the search with FTS5 above).
+
+### Memory at rest (VM tables, allocators, Bandit acceptors)
+
+2026-12-11, empty production container (`1 CPU`, `512 MB`). Sizing the BEAM
+tables to a 512 MB instance (`+P 65536 +Q 8192 +t 131072` in `rel/vm.args.eex`),
+tuning allocators (`+MBas aobf +MEas aobf +MHas aobf +MLmmbcs 1024 +MHmmbcs 512
++MMmcs 0`, `ERL_FULLSWEEP_AFTER=10`), and lowering ThousandIsland's acceptors
+from 100 to 16 (`config/runtime.exs`) cut idle memory by a third:
+
+| | Before | After |
+|---|---|---|
+| Container RSS at rest (`docker stats`) | 56.6 MiB | **38.3 MiB** (−32%) |
+| `:erlang.memory(:total)` / `:processes` | 43.1 MB / 15.7 MB | **26.2 MB / 3.5 MB** |
+| Idle processes | 524 | **273** |
+| Peak RSS during 100-VU single-doc burst (30 s) | 122.7 MiB | **76.1 MiB** (propagation p95 13 ms) |
