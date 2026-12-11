@@ -32,6 +32,11 @@ defmodule Padocs.Files.LocalStorage do
   @impl true
   def serve(opts, key), do: {:path, path(opts, key)}
 
-  # The keys are made by Padocs.Files, of an id: never `..`.
-  defp path(opts, key), do: Path.join(Keyword.fetch!(opts, :root), key)
+  # The keys are made by Padocs.Files, of an id: never `..` or absolute.
+  defp path(opts, key) do
+    case Path.safe_relative(key) do
+      {:ok, safe} -> Path.join(Keyword.fetch!(opts, :root), safe)
+      :error -> raise ArgumentError, "unsafe storage key: #{inspect(key)}"
+    end
+  end
 end

@@ -38,9 +38,18 @@ defmodule Padocs.FilesTest do
 
       for user <- [viewer, register_user()] do
         assert {:error, :forbidden} = Files.upload(user, document.id, @png)
+        assert {:error, :forbidden} = Files.upload(user, document.id, "not an image")
       end
 
       assert {:error, :forbidden} = Files.upload(owner, "not-an-id", @png)
+    end
+
+    test "LocalStorage refuses path traversal keys" do
+      for key <- ["../escape", "/etc/passwd", "files/../../escape"] do
+        assert_raise ArgumentError, fn ->
+          Padocs.Files.LocalStorage.read([root: System.tmp_dir!()], key)
+        end
+      end
     end
 
     test "only images, recognized by their bytes", %{owner: owner, document: document} do

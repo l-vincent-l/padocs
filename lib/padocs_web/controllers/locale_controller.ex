@@ -25,7 +25,9 @@ defmodule PadocsWeb.LocaleController do
   defp back(conn) do
     with [referer | _] <- get_req_header(conn, "referer"),
          %URI{host: host, path: "/" <> _ = path} = uri <- URI.parse(referer),
-         true <- host in [nil, conn.host] do
+         true <- host in [nil, conn.host],
+         false <- String.starts_with?(path, "//"),
+         false <- String.contains?(path, "\\") do
       if uri.query, do: path <> "?" <> uri.query, else: path
     else
       _ -> ~p"/documents"

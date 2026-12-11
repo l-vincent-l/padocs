@@ -141,4 +141,21 @@ defmodule Padocs.Document.MembershipTest do
       assert {:ok, _} = Document.get_document(document.id, member)
     end
   end
+
+  test "an inherited owner cannot add a sub-document's own owner as a member", %{
+    owner: parent_owner,
+    document: parent
+  } do
+    editor = register_user()
+    Fixtures.share!(parent_owner, parent, editor, :editor)
+    {:ok, child} = Document.create_sub_document(parent.id, editor)
+
+    assert {:error, %Ecto.Changeset{}} =
+             Document.share_document(parent_owner, child.id, %{
+               "email" => editor.email,
+               "role" => "viewer"
+             })
+
+    assert Document.list_members(parent_owner, child.id) == []
+  end
 end

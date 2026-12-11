@@ -26,7 +26,7 @@ defmodule Padocs.Accounts.UserToken do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
   schema "users_tokens" do
-    field :token, :binary
+    field :token, :binary, redact: true
     field :context, :string
     field :sent_to, :string
     belongs_to :user, User
@@ -71,7 +71,8 @@ defmodule Padocs.Accounts.UserToken do
   The query of the `{user, token}` of a link's token for `context`, if it has
   not expired and the user's address is still the one it was sent to.
   """
-  def link_user_query(token, context) do
+  def link_user_query(token, context)
+      when is_binary(token) and is_map_key(@link_validity_in_minutes, context) do
     with {:ok, decoded} <- Base.url_decode64(token, padding: false) do
       {:ok,
        from(t in __MODULE__,
@@ -83,6 +84,8 @@ defmodule Padocs.Accounts.UserToken do
        )}
     end
   end
+
+  def link_user_query(_token, _context), do: :error
 
   @doc "The query of the tokens of `user`, of the given contexts or all."
   def user_tokens_query(user, contexts \\ :all)

@@ -7,6 +7,9 @@ import Config
 # before starting your production server.
 config :padocs, PadocsWeb.Endpoint, cache_static_manifest: "priv/static/cache_manifest.json"
 
+# Cookies are sent over HTTPS only in production.
+config :padocs, :secure_cookies, true
+
 # Force using SSL in production. This also sets the "strict-security-transport" header,
 # known as HSTS. If you have a health check endpoint, you may want to exclude it below.
 # Note `:force_ssl` is required to be set at compile-time.

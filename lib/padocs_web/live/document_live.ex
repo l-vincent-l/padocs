@@ -9,8 +9,6 @@ defmodule PadocsWeb.DocumentLive do
   alias Padocs.Document.{Archive, Policy, YPersistence}
   alias PadocsWeb.Presence
 
-  on_mount {PadocsWeb.LiveUserAuth, :live_user_required}
-
   # How many documents the menu lists among those opened last
   @recent 15
   # and among the user's own or those shared with them, at first and for each
@@ -2606,7 +2604,8 @@ defmodule PadocsWeb.DocumentLive do
   end
 
   # A file converted by the DocumentImport hook: its Yjs state, in base64.
-  def handle_event("import_document", %{"name" => name, "state" => state} = params, socket) do
+  def handle_event("import_document", %{"name" => name, "state" => state} = params, socket)
+      when is_binary(name) and is_binary(state) do
     title = name |> Path.rootname() |> String.trim()
 
     with {:ok, snapshot} <- Base.decode64(state),
@@ -2734,17 +2733,35 @@ defmodule PadocsWeb.DocumentLive do
     {:reply, %{}, put_flash(socket, :error, message)}
   end
 
-  def handle_event("resolve_users", %{"ids" => ids}, socket) do
+  def handle_event(
+        "resolve_users",
+        %{"ids" => ids},
+        %{assigns: %{document: %{id: document_id}}} = socket
+      )
+      when is_list(ids) do
+    allowed_ids =
+      case Document.access_rights(document_id) do
+        {:ok, roles} ->
+          ids
+          |> Enum.take(100)
+          |> Enum.filter(&Map.has_key?(roles, &1))
+
+        :error ->
+          []
+      end
+
     users =
-      for user <- Accounts.list_users_by_ids(ids) do
+      for user <- Accounts.list_users_by_ids(allowed_ids) do
         %{id: user.id, username: to_string(user.email), avatarUrl: ""}
       end
 
     {:reply, %{users: users}, socket}
   end
 
+  def handle_event("resolve_users", _params, socket), do: {:reply, %{users: []}, socket}
+
   # Suggests the tags of the documents the user can read, not already here.
-  def handle_event("open_tag_form", _params, socket) do
+  def handle_event("open_tag_form", _params, %{assigns: %{can_edit?: true}} = socket) do
     %{document: document, current_user: user} = socket.assigns
     here = MapSet.new(Document.list_tags(document.id), & &1.id)
 
@@ -2753,6 +2770,8 @@ defmodule PadocsWeb.DocumentLive do
 
     {:noreply, assign(socket, adding_tag?: true, tag_suggestions: suggestions)}
   end
+
+  def handle_event("open_tag_form", _params, socket), do: {:noreply, socket}
 
   def handle_event("close_tag_form", _params, socket), do: {:noreply, close_tag_form(socket)}
 
@@ -2992,11 +3011,14 @@ defmodule PadocsWeb.DocumentLive do
   def handle_event("restore_failed", _params, socket),
     do: {:noreply, put_flash(socket, :error, gettext("The version could not be restored"))}
 
-  def handle_event("open_move", _params, socket) do
+  def handle_event("open_move", _params, %{assigns: %{can_share?: true}} = socket) do
     {:noreply, assign(socket, moving?: true, move_destinations: move_destinations(socket))}
   end
 
-  def handle_event("close_move", _params, socket), do: {:noreply, assign(socket, moving?: false)}
+  def handle_event("open_move", _params, socket), do: {:noreply, socket}
+
+  def handle_event("close_move", _params, socket),
+    do: {:noreply, assign(socket, moving?: false, move_destinations: [])}
 
   # Before or after another document, from the sidebar (see the DocumentTree
   # hook): ordered among its siblings, or moved there.
@@ -3055,7 +3077,7 @@ defmodule PadocsWeb.DocumentLive do
     end
   end
 
-  def handle_event("toggle_share", _params, socket) do
+  def handle_event("toggle_share", _params, %{assigns: %{can_share?: true}} = socket) do
     %{current_user: user, document: document} = socket.assigns
 
     {:noreply,
@@ -3076,6 +3098,8 @@ defmodule PadocsWeb.DocumentLive do
      )
      |> stream(:members, members(socket), reset: true)}
   end
+
+  def handle_event("toggle_share", _params, socket), do: {:noreply, socket}
 
   def handle_event("share", %{"share" => params}, socket) do
     case Document.share_document(socket.assigns.current_user, socket.assigns.document.id, params) do
@@ -3142,7 +3166,7 @@ defmodule PadocsWeb.DocumentLive do
     end
   end
 
-  def handle_event("update_title", %{"title" => title}, socket) do
+  def handle_event("update_title", %{"title" => title}, socket) when is_binary(title) do
     case Document.rename_document(socket.assigns.document, socket.assigns.current_user, title) do
       {:ok, document} ->
         {:noreply, put_title(socket, document)}
@@ -3151,6 +3175,8 @@ defmodule PadocsWeb.DocumentLive do
         {:noreply, put_flash(socket, :error, gettext("You cannot rename this document"))}
     end
   end
+
+  def handle_event("update_title", _params, socket), do: {:noreply, socket}
 
   defp put_title(socket, document) do
     socket
