@@ -45,7 +45,7 @@ defmodule Padocs.Files.Fetch do
 
   defp get(url, opts, redirects) do
     with {:ok, uri} <- parse(url),
-         {:ok, address} <- resolve(uri.host, opts[:allowed_address?]),
+         {:ok, address} <- resolve(uri.host, opts),
          {:ok, response} <- request(uri, address, opts) do
       case response do
         {:redirect, location} ->
@@ -59,8 +59,8 @@ defmodule Padocs.Files.Fetch do
 
   defp parse(url) when is_binary(url) do
     case URI.new(String.trim(url)) do
-      {:ok, %URI{scheme: scheme, host: host} = uri}
-      when scheme in ["http", "https"] and is_binary(host) and host != "" ->
+      {:ok, %URI{scheme: scheme, host: host, port: port} = uri}
+      when scheme in ["http", "https"] and is_binary(host) and host != "" and port in 1..65535 ->
         {:ok, uri}
 
       _ ->
@@ -71,26 +71,43 @@ defmodule Padocs.Files.Fetch do
   defp parse(_url), do: {:error, :invalid_url}
 
   # The address to connect to: the host's, if all of them may be reached.
-  defp resolve(host, allowed?) do
+  defp resolve(host, opts) do
     host = host |> String.trim_leading("[") |> String.trim_trailing("]")
+    charlist = String.to_charlist(host)
 
-    addresses =
-      case :inet.parse_address(String.to_charlist(host)) do
-        {:ok, address} ->
-          [address]
+    case :inet.parse_address(charlist) do
+      {:ok, address} ->
+        check_addresses([address], opts[:allowed_address?])
 
-        {:error, _} ->
-          for family <- [:inet, :inet6],
-              {:ok, addresses} <- [:inet.getaddrs(String.to_charlist(host), family)],
-              address <- addresses,
-              do: address
-      end
-
-    cond do
-      addresses == [] -> {:error, :unreachable}
-      Enum.all?(addresses, allowed?) -> {:ok, hd(addresses)}
-      true -> {:error, :forbidden_address}
+      {:error, _} ->
+        with {:ok, addresses} <- lookup_addrs(charlist, opts) do
+          check_addresses(addresses, opts[:allowed_address?])
+        end
     end
+  end
+
+  defp lookup_addrs(charlist, opts) do
+    Enum.reduce_while([:inet, :inet6], {:ok, []}, fn family, {:ok, acc} ->
+      case remaining(opts) do
+        0 ->
+          {:halt, {:error, :timeout}}
+
+        timeout ->
+          case :inet.getaddrs(charlist, family, timeout) do
+            {:ok, addresses} -> {:cont, {:ok, acc ++ addresses}}
+            {:error, :timeout} -> {:halt, {:error, :timeout}}
+            {:error, _} -> {:cont, {:ok, acc}}
+          end
+      end
+    end)
+  end
+
+  defp check_addresses([], _allowed?), do: {:error, :unreachable}
+
+  defp check_addresses(addresses, allowed?) do
+    if Enum.all?(addresses, allowed?),
+      do: {:ok, hd(addresses)},
+      else: {:error, :forbidden_address}
   end
 
   defp request(uri, address, opts) do

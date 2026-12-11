@@ -70,6 +70,8 @@ defmodule Padocs.Files.FetchTest do
             "ftp://example.com/a.png",
             "file:///etc/passwd",
             "javascript:alert(1)",
+            "http://93.184.216.34:99999/a.png",
+            "http://93.184.216.34:0/a.png",
             "/files/x",
             "",
             nil
@@ -103,6 +105,11 @@ defmodule Padocs.Files.FetchTest do
 
     test "a host that does not resolve" do
       assert Fetch.get("http://padocs-nowhere.invalid/a.png") == {:error, :unreachable}
+    end
+
+    test "times out before DNS resolution when no time budget remains" do
+      assert Fetch.get("http://padocs-nowhere.invalid/a.png", timeout_ms: 0) ==
+               {:error, :timeout}
     end
   end
 

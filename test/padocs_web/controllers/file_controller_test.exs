@@ -182,5 +182,21 @@ defmodule PadocsWeb.FileControllerTest do
     test "not signed in", %{site: site} do
       assert build_conn() |> copy("#{site}/plain.png") |> json_response(401)
     end
+
+    test "refuses before downloading when the pending quota is already full", %{
+      conn: conn,
+      owner: owner,
+      site: site
+    } do
+      {:ok, file} = Files.upload(owner, nil, @png)
+
+      file
+      |> Ecto.Changeset.change(size: Files.max_pending_bytes())
+      |> Padocs.SqliteRepo.update!()
+
+      # Even against an unreachable/missing endpoint, the quota check fires first.
+      assert %{"error" => "too_many_pending"} =
+               conn |> copy("#{site}/missing") |> json_response(429)
+    end
   end
 end

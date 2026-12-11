@@ -117,15 +117,25 @@ describe("importArchive", () => {
   })
 
   test("leaves out the documents under one not created, and counts their files", async () => {
-    const hook = fakeHook(plan, {refused: [2]})
-    await importArchive(hook, zipFile({"Coffre/Accueil.md": "a", "Coffre/Notes/Recette.md": "r"}), tools())
+    const hook = fakeHook(plan, {refused: [1, 2]})
+    const copying = {
+      ...tools(),
+      toYjsState: async (format, content) => ({
+        state: new TextEncoder().encode(`${format}:${content}`),
+        fileIds: ["copied-1"],
+        copiedImages: 1,
+        uncopiedImages: 2,
+      }),
+    }
+
+    await importArchive(hook, zipFile({"Coffre/Accueil.md": "a", "Coffre/Notes/Recette.md": "r"}), copying)
 
     assert.deepEqual(hook.documents().map(d => d.key), [0, 1, 2])
     assert.deepEqual(hook.last("import_archive_done"), {
       name: "Coffre.zip",
       root_id: "id-0",
-      imported: 2,
-      left_out: 2,
+      imported: 1,
+      left_out: 3,
       copied_images: 0,
       uncopied_images: 0,
     })

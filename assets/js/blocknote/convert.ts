@@ -67,8 +67,10 @@ export async function toYjsState(
   };
 }
 
-// Images copied at once
+// Images copied at once, and total time spent copying external images for one
+// document (far below the server's 1-hour pending-file cleanup window).
 const COPY_CONCURRENCY = 4;
+const COPY_BUDGET_MS = 5 * 60 * 1000;
 
 type Block = { type: string; props?: Record<string, unknown>; children?: Block[] };
 
@@ -91,11 +93,16 @@ async function copyExternalImages(
 
   const urls = [...new Set(images.map((block) => block.props!.url as string))];
   const copies = new Map<string, { id: string; url: string } | null>();
+  const deadline = Date.now() + COPY_BUDGET_MS;
   let next = 0;
 
   const worker = async () => {
     while (next < urls.length) {
       const url = urls[next++];
+      if (Date.now() >= deadline) {
+        copies.set(url, null);
+        continue;
+      }
       try {
         copies.set(url, await copyImage(url));
       } catch (error) {
