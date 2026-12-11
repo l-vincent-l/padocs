@@ -819,7 +819,7 @@ msgstr "Déplier le menu (Ctrl+\\)"
 msgid "Unknown format"
 msgstr "Format inconnu"
 
-#: lib/padocs/document.ex
+#: lib/padocs/document/export.ex
 #: lib/padocs_web/components/document_components.ex
 #: lib/padocs_web/live/document_live.ex
 #: lib/padocs_web/live/public_document_live.ex

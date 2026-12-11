@@ -819,7 +819,7 @@ msgstr ""
 msgid "Unknown format"
 msgstr ""
 
-#: lib/padocs/document.ex
+#: lib/padocs/document/export.ex
 #: lib/padocs_web/components/document_components.ex
 #: lib/padocs_web/live/document_live.ex
 #: lib/padocs_web/live/public_document_live.ex
