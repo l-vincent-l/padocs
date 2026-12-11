@@ -50,6 +50,9 @@ async function importEntries(hook, name, entries, {toYjsState, uploadFile}) {
   const created = new Set()
   let imported = 0
   let leftOut = (plan.skipped || []).length
+  // the images on other sites, copied by the server or left as links
+  let copiedImages = 0
+  let uncopiedImages = 0
   if (leftOut > 0) console.info("left out of the import:", plan.skipped)
 
   for (const node of plan.documents || []) {
@@ -70,7 +73,10 @@ async function importEntries(hook, name, entries, {toYjsState, uploadFile}) {
       }
     }
 
-    const reply = await hook.push("import_archive_document", {key: node.key, title: node.title, ...content})
+    const {copied_images: copied = 0, uncopied_images: uncopied = 0, ...document} = content
+    copiedImages += copied
+    uncopiedImages += uncopied
+    const reply = await hook.push("import_archive_document", {key: node.key, title: node.title, ...document})
 
     if (reply.id) {
       created.add(node.key)
@@ -86,6 +92,8 @@ async function importEntries(hook, name, entries, {toYjsState, uploadFile}) {
     root_id: root && created.has(root.key) ? root.id : null,
     imported,
     left_out: leftOut,
+    copied_images: copiedImages,
+    uncopied_images: uncopiedImages,
   })
 }
 
@@ -111,16 +119,23 @@ async function convert(node, entry, images, links, toYjsState) {
 
   if (node.format === "docx") {
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-    const {state, fileIds} = await toYjsState(buffer, "docx")
-    return {state: toBase64(state), file_ids: fileIds}
+    const {state, fileIds, copiedImages, uncopiedImages} = await toYjsState(buffer, "docx")
+    return {state: toBase64(state), file_ids: fileIds, copied_images: copiedImages, uncopied_images: uncopiedImages}
   }
 
   const text = new TextDecoder().decode(bytes)
   const {frontMatter, body} = node.format === "markdown" ? splitFrontMatter(text) : {frontMatter: null, body: text}
   const linked = await images.link(body, node.path, node.format)
-  const {state} = await toYjsState(links.rewrite(linked.text, node.path, node.format), node.format)
+  const {state, fileIds, copiedImages, uncopiedImages} =
+    await toYjsState(links.rewrite(linked.text, node.path, node.format), node.format)
 
-  return {state: toBase64(state), front_matter: frontMatter, file_ids: linked.fileIds}
+  return {
+    state: toBase64(state),
+    front_matter: frontMatter,
+    file_ids: linked.fileIds.concat(fileIds || []),
+    copied_images: copiedImages,
+    uncopied_images: uncopiedImages,
+  }
 }
 
 // The bytes of an entry, read from its File for a folder.

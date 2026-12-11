@@ -59,13 +59,15 @@ export const DocumentImport = {
 
     try {
       const content = format === "docx" ? await file.arrayBuffer() : await file.text()
-      const {state, fileIds, missingImages} = await toYjsState(content, format)
+      const {state, fileIds, missingImages, copiedImages, uncopiedImages} = await toYjsState(content, format)
 
       return await this.push("import_document", {
         name: file.name,
         state: toBase64(state),
         file_ids: fileIds,
         missing_images: missingImages,
+        copied_images: copiedImages,
+        uncopied_images: uncopiedImages,
       })
     } catch (error) {
       console.error(error)

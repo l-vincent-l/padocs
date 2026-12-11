@@ -1029,6 +1029,19 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert html =~ "trop volumineux (2 Mo au plus)"
     end
 
+    test "tells the images on other sites copied, and those left as links", %{view: view} do
+      html =
+        render_hook(view, "import_document", %{
+          "name" => "Notes.md",
+          "state" => import_state("Notes"),
+          "copied_images" => 12,
+          "uncopied_images" => 2
+        })
+
+      assert html =~
+               "« Notes » importé, 12 images externes copiées, 2 images externes injoignables, laissées en lien"
+    end
+
     test "the file input takes Word files", %{view: view} do
       assert has_element?(view, "#import-files[accept*='.docx']")
     end
@@ -1177,11 +1190,13 @@ defmodule PadocsWeb.DocumentLiveTest do
           "name" => "Coffre.zip",
           "root_id" => root.id,
           "imported" => 12,
-          "left_out" => 3
+          "left_out" => 3,
+          "copied_images" => 1
         })
 
       assert html =~ "12 documents importés"
       assert html =~ "3 fichiers laissés de côté"
+      assert html =~ "1 image externe copiée"
       assert_patch(view, ~p"/documents/#{root.id}")
     end
   end

@@ -77,7 +77,43 @@ describe("importArchive", () => {
     assert.equal(text(accueil), "markdown:Voir [Recette](/documents/id-3) et \n\n![chat.png](/files/file-1)\n\n")
     assert.equal(text(recette), "markdown:Retour à l'[accueil](/documents/id-1)")
 
-    assert.deepEqual(hook.last("import_archive_done"), {name: "Coffre.zip", root_id: "id-0", imported: 4, left_out: 1})
+    assert.deepEqual(hook.last("import_archive_done"), {
+      name: "Coffre.zip",
+      root_id: "id-0",
+      imported: 4,
+      left_out: 1,
+      copied_images: 0,
+      uncopied_images: 0,
+    })
+  })
+
+  test("keeps the files of the images copied from other sites, and counts them", async () => {
+    const hook = fakeHook(plan)
+    const copying = {
+      ...tools(),
+      toYjsState: async (content, format) => ({
+        state: strToU8(`${format}:${content}`),
+        fileIds: ["copied-1"],
+        copiedImages: 1,
+        uncopiedImages: 2,
+      }),
+    }
+    const file = zipFile({
+      "Coffre/Accueil.md": "![[chat.png]] ![](https://example.com/a.png)",
+      "Coffre/Notes/Recette.md": "r",
+      "Coffre/img/chat.png": PNG,
+    })
+
+    await importArchive(hook, file, copying)
+
+    const [, accueil, , recette] = hook.documents()
+    assert.deepEqual(accueil.file_ids, ["file-1", "copied-1"])
+    assert.equal(accueil.copied_images, undefined)
+    assert.deepEqual(recette.file_ids, ["copied-1"])
+
+    const done = hook.last("import_archive_done")
+    assert.equal(done.copied_images, 2)
+    assert.equal(done.uncopied_images, 4)
   })
 
   test("leaves out the documents under one not created, and counts their files", async () => {
@@ -85,7 +121,14 @@ describe("importArchive", () => {
     await importArchive(hook, zipFile({"Coffre/Accueil.md": "a", "Coffre/Notes/Recette.md": "r"}), tools())
 
     assert.deepEqual(hook.documents().map(d => d.key), [0, 1, 2])
-    assert.deepEqual(hook.last("import_archive_done"), {name: "Coffre.zip", root_id: "id-0", imported: 2, left_out: 2})
+    assert.deepEqual(hook.last("import_archive_done"), {
+      name: "Coffre.zip",
+      root_id: "id-0",
+      imported: 2,
+      left_out: 2,
+      copied_images: 0,
+      uncopied_images: 0,
+    })
   })
 
   test("an image the server refuses is removed, its text kept", async () => {

@@ -165,22 +165,14 @@ From the load tests (`loadtest/`, results in `docs/performance.md`), on 1 CPU an
 
 ## Files
 
-- **Copy the external images of an import.** An imported file's
-  `![](https://…)` stays an external link: each reader then loads it from a
-  third party, which sees their address (a tracking pixel), and the image
-  goes when the site removes it. Download them on the server during the
-  import (the browser cannot, most sites refusing CORS), into
-  `Padocs.Files`, and tell the user in the closing message ("12 external
-  images copied, 2 not reachable"). Guarded against SSRF: only http(s),
-  the host resolved once and refused when private, loopback or link-local
-  (no internal services, no cloud metadata), the request made to the IP
-  resolved (no DNS rebinding), redirects checked again, a size limit and a
-  timeout, the type checked by its bytes as for an upload. Maybe for images
-  pasted by URL in the editor too. See `docs/adr/0018-copy-external-images.md`.
 - **Against real services.** `S3Storage` works end to end on a local
   SeaweedFS (paste, reload, public link, .docx import, purge deleting the
   object): try it on Tigris (`region: "auto"`), and `BunnyStorage` on a
   storage zone. See `docs/local-setup.md` for the variables in development.
+- **External images beyond imports.** Those of an import are copied by the
+  server (`Padocs.Files.Fetch`, ADR 0018), not an image pasted by URL in
+  the editor, nor one inline in a paragraph (not a block). The same
+  guarded download would serve them.
 - **Bunny Storage sends the bytes through the application**, its API having
   no signed URLs: serve them by a pull zone with token authentication, when
   the images get many.
@@ -189,8 +181,7 @@ From the load tests (`loadtest/`, results in `docs/performance.md`), on 1 CPU an
 
 - **Images in the PDF.** They are links, not embedded. Those stored by
   `Padocs.Files` could be read from the storage and embedded; the others
-  would have to be downloaded, with the care that takes (only http(s), size
-  and time limits, no internal addresses).
+  downloaded through `Padocs.Files.Fetch`, guarded as for an import.
 - **Up-to-date server exports.** The PDF, Markdown and Typst read the saved
   snapshot, which can miss the last seconds of edits: ask the running
   DocServer for its state, or flush it first.

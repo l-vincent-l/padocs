@@ -135,4 +135,52 @@ defmodule PadocsWeb.FileControllerTest do
       assert Files.list_ids([document.id]) == []
     end
   end
+
+  describe "copy of an image on another site" do
+    setup do
+      # the site of the tests is on the loopback, which the guard refuses
+      Application.put_env(:padocs, Padocs.Files.Fetch,
+        allowed_address?: &(&1 == {127, 0, 0, 1} or Padocs.Files.Fetch.public_address?(&1))
+      )
+
+      on_exit(fn -> Application.delete_env(:padocs, Padocs.Files.Fetch) end)
+      %{site: Padocs.ImageSite.start()}
+    end
+
+    defp copy(conn, url) do
+      conn
+      |> put_req_header("content-type", "text/plain; charset=utf-8")
+      |> post(~p"/files/copy", url)
+    end
+
+    test "is stored for the import, without document", %{conn: conn, owner: owner, site: site} do
+      assert %{"id" => id, "url" => url} = conn |> copy("#{site}/plain.png") |> json_response(201)
+      assert url == "/files/#{id}"
+      assert {:ok, %{document_id: nil} = file} = Files.get_readable(id, owner)
+      assert Files.read(file) == {:ok, @png}
+    end
+
+    test "only an image", %{conn: conn, site: site} do
+      assert %{"error" => "unsupported_type"} =
+               conn |> copy("#{site}/page.html") |> json_response(415)
+    end
+
+    test "never from an internal address", %{conn: conn} do
+      for url <- ["http://169.254.169.254/latest/meta-data/", "http://10.0.0.1/a.png"] do
+        assert %{"error" => "forbidden_address"} =
+                 conn |> copy(url) |> json_response(422)
+      end
+
+      assert %{"error" => "invalid_url"} =
+               conn |> copy("file:///etc/passwd") |> json_response(422)
+    end
+
+    test "a site that fails", %{conn: conn, site: site} do
+      assert %{"error" => "http_404"} = conn |> copy("#{site}/missing") |> json_response(502)
+    end
+
+    test "not signed in", %{site: site} do
+      assert build_conn() |> copy("#{site}/plain.png") |> json_response(401)
+    end
+  end
 end

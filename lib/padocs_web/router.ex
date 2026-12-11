@@ -68,6 +68,7 @@ defmodule PadocsWeb.Router do
     pipe_through :files
 
     post "/files", FileController, :create
+    post "/files/copy", FileController, :copy
     post "/documents/:id/files", FileController, :create
     get "/files/:id", FileController, :show
   end

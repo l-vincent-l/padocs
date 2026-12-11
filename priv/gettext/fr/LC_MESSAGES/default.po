@@ -1226,3 +1226,17 @@ msgstr "Rechercher (Ctrl+K)"
 #, elixir-autogen, elixir-format
 msgid "Show more"
 msgstr "Voir plus"
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} external image copied"
+msgid_plural "%{count} external images copied"
+msgstr[0] "%{count} image externe copiée"
+msgstr[1] "%{count} images externes copiées"
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} external image not reachable, left as a link"
+msgid_plural "%{count} external images not reachable, left as links"
+msgstr[0] "%{count} image externe injoignable, laissée en lien"
+msgstr[1] "%{count} images externes injoignables, laissées en lien"

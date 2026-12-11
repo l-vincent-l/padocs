@@ -1,12 +1,14 @@
 // Converts a file's content to the Yjs state of a document, as the editor
 // (blocknote.tsx) stores it: BlockNote parses it into blocks, written into the
 // editor's XML fragment. A Word file is first converted to HTML by mammoth,
-// its images uploaded to the server.
+// its images uploaded to the server. The images linked on other sites are
+// copied by the server (copyImage), so that readers do not load them from
+// there.
 // Loaded on demand by the DocumentImport hook (document_import.js).
 import { BlockNoteEditor } from "@blocknote/core";
 import { blocksToYDoc } from "@blocknote/core/yjs";
 import * as Y from "yjs";
-import { uploadFile } from "./upload";
+import { copyImage, uploadFile } from "./upload";
 
 // The fragment the editor syncs (see withCollaboration in blocknote.tsx, and
 // Padocs.Document.Body on the server).
@@ -20,11 +22,20 @@ export type ImportFormat = "markdown" | "html" | "docx";
  * file are uploaded to the server, without document until the import
  * creates it: `fileIds` are theirs, `missingImages` counts those left out
  * (refused by the server, e.g. too large or of a type it does not take).
+ * The images on other sites are copied the same way: `copiedImages` counts
+ * those copied, `uncopiedImages` those left as links (not reachable, not
+ * an image…).
  */
 export async function toYjsState(
   content: string | ArrayBuffer,
   format: ImportFormat,
-): Promise<{ state: Uint8Array; fileIds: string[]; missingImages: number }> {
+): Promise<{
+  state: Uint8Array;
+  fileIds: string[];
+  missingImages: number;
+  copiedImages: number;
+  uncopiedImages: number;
+}> {
   // Not mounted: only its schema and parsers are used.
   const editor = BlockNoteEditor.create();
   let fileIds: string[] = [];
@@ -41,10 +52,71 @@ export async function toYjsState(
     blocks = await editor.tryParseMarkdownToBlocks(content as string);
   }
 
+  const copied = await copyExternalImages(blocks);
+  fileIds = fileIds.concat(copied.fileIds);
+
   const ydoc = blocksToYDoc(editor, blocks, FRAGMENT);
   const state = Y.encodeStateAsUpdate(ydoc);
   ydoc.destroy();
-  return { state, fileIds, missingImages };
+  return {
+    state,
+    fileIds,
+    missingImages,
+    copiedImages: copied.copied,
+    uncopiedImages: copied.uncopied,
+  };
+}
+
+// Images copied at once
+const COPY_CONCURRENCY = 4;
+
+type Block = { type: string; props?: Record<string, unknown>; children?: Block[] };
+
+// Points the image blocks of `blocks` (and their children) linking to
+// another site to their copy on the server; one not copied keeps its link.
+// A URL found several times is copied once.
+async function copyExternalImages(
+  blocks: Block[],
+): Promise<{ fileIds: string[]; copied: number; uncopied: number }> {
+  const images: Block[] = [];
+  const walk = (list: Block[]) =>
+    list.forEach((block) => {
+      const url = block.props?.url;
+      if (block.type === "image" && typeof url === "string" && /^https?:\/\//i.test(url)) {
+        images.push(block);
+      }
+      walk(block.children ?? []);
+    });
+  walk(blocks);
+
+  const urls = [...new Set(images.map((block) => block.props!.url as string))];
+  const copies = new Map<string, { id: string; url: string } | null>();
+  let next = 0;
+
+  const worker = async () => {
+    while (next < urls.length) {
+      const url = urls[next++];
+      try {
+        copies.set(url, await copyImage(url));
+      } catch (error) {
+        console.warn(`image ${url} not copied`, error);
+        copies.set(url, null);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(COPY_CONCURRENCY, urls.length) }, worker));
+
+  for (const block of images) {
+    const copy = copies.get(block.props!.url as string);
+    if (copy) block.props!.url = copy.url;
+  }
+
+  const done = [...copies.values()];
+  return {
+    fileIds: done.filter((copy) => copy !== null).map((copy) => copy!.id),
+    copied: done.filter((copy) => copy !== null).length,
+    uncopied: done.filter((copy) => copy === null).length,
+  };
 }
 
 // The HTML of a Word file, its images uploaded to the server and linked by
