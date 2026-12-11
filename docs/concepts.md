@@ -138,7 +138,8 @@ is wrong:
   its folding (`Ctrl+\`) are kept in the browser.
 - **The search** (the magnifier, at the top of the sidebar) looks through the
   titles, the text and the tags of the documents the user can read, with the
-  same filters as the sidebar's lists.
+  same filters as the sidebar's lists (up to 50 last-updated documents when
+  browsing "My documents" or "Shared with me").
 
 ## Importing
 

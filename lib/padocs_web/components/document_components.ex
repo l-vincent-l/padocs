@@ -42,7 +42,7 @@ defmodule PadocsWeb.DocumentComponents do
           if(@document.title, do: "text-base-content", else: "text-base-content/50")
         ]}>
           <.link
-            navigate={~p"/documents/#{@document.id}"}
+            patch={~p"/documents/#{@document.id}"}
             class="no-underline outline-none after:absolute after:inset-0"
           >
             {@document.title || gettext("Untitled")}

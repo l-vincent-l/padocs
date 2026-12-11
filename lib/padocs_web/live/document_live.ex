@@ -540,7 +540,10 @@ defmodule PadocsWeb.DocumentLive do
                   {scope_empty_text(@sidebar_scope)}
                 </li>
                 <li
-                  :for={document <- sidebar_documents(assigns)}
+                  :for={
+                    document <-
+                      sidebar_documents(@sidebar_scope, @recent_ids, @scope_ids, @documents, @trash)
+                  }
                   id={"sidebar-#{document.id}"}
                   class="w-full min-w-0"
                 >
@@ -1319,13 +1322,13 @@ defmodule PadocsWeb.DocumentLive do
   # others were deleted or are no longer readable), the last updated of the
   # user's own or of those shared with them (see load_scope/1), or their
   # trash.
-  defp sidebar_documents(%{sidebar_scope: :recent, recent_ids: ids, documents: documents}),
-    do: for(id <- ids, document = documents[id], do: document)
+  defp sidebar_documents(:recent, recent_ids, _scope_ids, documents, _trash),
+    do: for(id <- recent_ids, document = documents[id], do: document)
 
-  defp sidebar_documents(%{sidebar_scope: :trash, trash: trash}), do: trash
+  defp sidebar_documents(:trash, _recent_ids, _scope_ids, _documents, trash), do: trash
 
-  defp sidebar_documents(%{scope_ids: ids, documents: documents}) do
-    for(id <- ids, document = documents[id], do: document)
+  defp sidebar_documents(_scope, _recent_ids, scope_ids, documents, _trash) do
+    for(id <- scope_ids, document = documents[id], do: document)
     |> Enum.sort_by(& &1.updated_at, {:desc, DateTime})
   end
 
@@ -2959,14 +2962,14 @@ defmodule PadocsWeb.DocumentLive do
   def handle_event("show_version", %{"id" => id}, socket) when is_integer(id) do
     %{document: document, current_user: user, versions: versions} = socket.assigns
 
-    case {versions[id], Document.version_state(document.id, id, user)} do
-      {%{} = version, {:ok, state}} ->
-        {:noreply,
-         socket
-         |> assign(viewed_version: version)
-         |> push_event("show_version", %{state: Base.encode64(state)})}
-
-      {_, {:error, :forbidden}} ->
+    with {:ok, version} <- Map.fetch(versions, id),
+         {:ok, state} <- Document.version_state(document.id, id, user) do
+      {:noreply,
+       socket
+       |> assign(viewed_version: version)
+       |> push_event("show_version", %{state: Base.encode64(state)})}
+    else
+      {:error, :forbidden} ->
         {:noreply, put_flash(socket, :error, gettext("You can no longer read this document"))}
 
       _ ->

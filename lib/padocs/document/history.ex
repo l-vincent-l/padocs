@@ -255,14 +255,20 @@ defmodule Padocs.Document.History do
   `update_id` was applied, or `nil` if it has no such update.
   """
   def state_at(id, update_id) do
-    if Repo.exists?(from u in Update, where: u.id == ^update_id and u.document_id == ^id) do
+    rows =
       from(u in Update,
         where: u.document_id == ^id and u.id <= ^update_id,
         order_by: u.id,
-        select: u.data
+        select: {u.id, u.data}
       )
       |> Repo.all()
-      |> merge_state()
+
+    case List.last(rows) do
+      {^update_id, _data} ->
+        rows |> Enum.map(&elem(&1, 1)) |> merge_state()
+
+      _ ->
+        nil
     end
   end
 

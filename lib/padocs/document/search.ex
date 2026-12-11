@@ -240,12 +240,16 @@ defmodule Padocs.Document.Search do
   stems.
   """
   def analyze(text) do
-    words = for [word] <- Regex.scan(~r/[\p{L}\p{N}]+/u, text), do: String.downcase(word)
+    words =
+      for [word] <- Regex.scan(~r/[\p{L}\p{N}]+/u, text),
+          word = String.downcase(word),
+          byte_size(word) <= @max_word_bytes,
+          do: word
 
     # each word stemmed once: a body repeats most of its words
     stems = words |> Enum.uniq() |> Map.new(&{&1, stem(&1)})
 
-    for word <- words, byte_size(word) <= @max_word_bytes, do: stems[word]
+    for word <- words, do: stems[word]
   end
 
   @doc "The stem of a lowercase `word` (see `analyze/1`)."
