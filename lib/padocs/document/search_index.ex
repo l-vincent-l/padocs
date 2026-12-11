@@ -25,6 +25,10 @@ defmodule Padocs.Document.SearchIndex do
 
   alias Padocs.Document.Search
 
+  # Maximum documents prepared and committed per indexing cycle, keeping RAM
+  # bounded even when thousands of documents change or are purged at once.
+  @batch_size 100
+
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
@@ -77,39 +81,66 @@ defmodule Padocs.Document.SearchIndex do
 
   @impl true
   def handle_info(:update, state) do
-    {_result, state} = update(%{state | timer: nil})
+    {_result, state} = update_batch(%{state | timer: nil})
     {:noreply, state}
   end
 
   @impl true
   def handle_call(:sync, _from, state) do
     if state.timer, do: Process.cancel_timer(state.timer)
-    {result, state} = update(%{state | timer: nil})
+    {result, state} = sync_all(%{state | timer: nil})
     {:reply, result, state}
   end
 
-  defp update(state) do
+  defp sync_all(state) do
     if Enum.empty?(state.pending) do
       {:ok, state}
     else
-      ids = MapSet.to_list(state.pending)
+      case index_next_batch(state) do
+        {:ok, state} -> sync_all(state)
+        error -> error
+      end
+    end
+  end
 
-      result =
-        try do
-          Search.index_documents(ids)
-        rescue
-          error -> {:error, error}
-        end
+  defp update_batch(state) do
+    if Enum.empty?(state.pending) do
+      {:ok, state}
+    else
+      case index_next_batch(state) do
+        {:ok, state} ->
+          timer =
+            if Enum.empty?(state.pending),
+              do: nil,
+              else: Process.send_after(self(), :update, 0)
 
-      case result do
-        :ok ->
-          {:ok, %{state | pending: MapSet.new()}}
+          {:ok, %{state | timer: timer}}
 
         error ->
-          Logger.warning("Search index not updated, tried again later: #{inspect(error)}")
-          timer = Process.send_after(self(), :update, state.interval_ms)
-          {:error, %{state | timer: timer}}
+          error
       end
+    end
+  end
+
+  defp index_next_batch(state) do
+    batch = Enum.take(state.pending, @batch_size)
+
+    result =
+      try do
+        Search.index_documents(batch)
+      rescue
+        error -> {:error, error}
+      end
+
+    case result do
+      :ok ->
+        pending = MapSet.difference(state.pending, MapSet.new(batch))
+        {:ok, %{state | pending: pending}}
+
+      error ->
+        Logger.warning("Search index not updated, tried again later: #{inspect(error)}")
+        timer = Process.send_after(self(), :update, state.interval_ms)
+        {:error, %{state | timer: timer}}
     end
   end
 end

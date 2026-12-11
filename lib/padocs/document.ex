@@ -464,16 +464,22 @@ defmodule Padocs.Document do
   # inherit the change; not those in the trash, which keep no role (ranks/1
   # ignores the trash).
   defp broadcast_member_changed(document_id, user_id) do
-    ids =
-      Repo.all(
-        from d in Document,
-          where: d.id in ^subtree_ids(document_id) and is_nil(d.deleted_at),
-          select: d.id
-      )
+    case subtree_ids(document_id) do
+      [] ->
+        :ok
 
-    ranks = user_ranks(user_id, ids)
-    for id <- ids, do: broadcast_role(id, user_id, role(ranks[id]))
-    :ok
+      subtree ->
+        ids =
+          Repo.all(
+            from d in Document,
+              where: d.id in ^subtree and is_nil(d.deleted_at),
+              select: d.id
+          )
+
+        ranks = user_ranks(user_id, ids)
+        for id <- ids, do: broadcast_role(id, user_id, role(ranks[id]))
+        :ok
+    end
   end
 
   defp broadcast_role(document_id, user_id, role) do

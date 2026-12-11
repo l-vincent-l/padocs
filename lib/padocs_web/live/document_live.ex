@@ -2469,40 +2469,45 @@ defmodule PadocsWeb.DocumentLive do
 
   def handle_info(
         {:document_updated, document_id, at, title},
-        %{assigns: %{document: %{id: document_id}}} = socket
+        %{assigns: %{document: %{id: document_id} = document}} = socket
       ) do
+    updated_at = latest_time(document.updated_at, at)
+
     {:noreply,
      socket
      |> assign(last_update: latest_time(socket.assigns.last_update, at))
-     |> put_saved_title(title)}
+     |> put_saved_title(title, updated_at)}
   end
 
   def handle_info({:document_updated, _document_id, _at, _title}, socket), do: {:noreply, socket}
 
-  # Renamed on another page (or this one, then already shown). The input keeps
-  # what this user is typing: LiveView does not patch a focused input. Ignore
-  # stale broadcasts arriving after a newer rename already committed, and still
-  # record `at` when the title matches so an older delayed broadcast cannot win.
+  # Renamed on another page (or this one, then already shown). Re-read the
+  # committed document as the single source of truth so delayed renames and
+  # automatic dated titles on body saves can never overwrite each other out of
+  # order. The input keeps what this user is typing when focused.
   def handle_info(
-        {:document_renamed, document_id, title, at},
+        {:document_renamed, document_id, _title, _at},
         %{assigns: %{document: %{id: document_id} = document}} = socket
       ) do
-    cond do
-      stale_update?(at, document.updated_at) ->
+    case Document.get_document(document_id, socket.assigns.current_user) do
+      {:ok, fresh} ->
+        last_update = latest_time(socket.assigns.last_update, fresh.updated_at)
+
+        if fresh.title == document.title do
+          {:noreply,
+           assign(socket,
+             document: %{document | updated_at: fresh.updated_at},
+             last_update: last_update
+           )}
+        else
+          {:noreply,
+           socket
+           |> assign(last_update: last_update)
+           |> put_title(%{document | title: fresh.title, updated_at: fresh.updated_at})}
+        end
+
+      {:error, _} ->
         {:noreply, socket}
-
-      title == document.title ->
-        {:noreply,
-         assign(socket,
-           document: %{document | updated_at: at},
-           last_update: latest_time(socket.assigns.last_update, at)
-         )}
-
-      true ->
-        {:noreply,
-         socket
-         |> assign(last_update: latest_time(socket.assigns.last_update, at))
-         |> put_title(%{document | title: title, updated_at: at})}
     end
   end
 
@@ -2615,13 +2620,13 @@ defmodule PadocsWeb.DocumentLive do
 
   # Shows the title given by the save to an untitled document. A title being
   # typed is kept: the saved one may predate it.
-  defp put_saved_title(socket, title) do
+  defp put_saved_title(socket, title, updated_at) do
     shown = socket.assigns.title_form[:title].value
 
     if (shown == nil or String.trim(shown) == "") and title != socket.assigns.document.title do
-      put_title(socket, %{socket.assigns.document | title: title})
+      put_title(socket, %{socket.assigns.document | title: title, updated_at: updated_at})
     else
-      socket
+      assign(socket, document: %{socket.assigns.document | updated_at: updated_at})
     end
   end
 
@@ -3409,11 +3414,6 @@ defmodule PadocsWeb.DocumentLive do
 
   defp megabytes(bytes) when is_integer(bytes) and bytes > 0, do: div(bytes, 1_000_000)
   defp megabytes(_bytes), do: 2
-
-  defp stale_update?(%DateTime{} = at, %DateTime{} = current),
-    do: DateTime.compare(at, current) == :lt
-
-  defp stale_update?(_at, _current), do: false
 
   defp latest_time(%DateTime{} = current, %DateTime{} = at) do
     if DateTime.compare(at, current) == :lt, do: current, else: at

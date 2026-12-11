@@ -162,12 +162,16 @@ defmodule Padocs.Document.UpdateWriter do
     {kept, dropped}
   end
 
+  # Subdivides failing batches via binary splitting so a large backlog recovers
+  # in batched writes after an outage rather than 1 write per row, while still
+  # isolating poison rows and stopping at the first transient failure to
+  # preserve per-document ordering.
   defp do_isolate([], _insert_fun, dropped), do: {[], dropped}
 
-  defp do_isolate([row | rest], insert_fun, dropped) do
+  defp do_isolate([row], insert_fun, dropped) do
     try do
       insert_fun.([row])
-      do_isolate(rest, insert_fun, dropped)
+      {[], dropped}
     rescue
       error ->
         if permanent_row_error?(error) do
@@ -176,17 +180,47 @@ defmodule Padocs.Document.UpdateWriter do
               Exception.format(:error, error, __STACKTRACE__)
           )
 
-          do_isolate(rest, insert_fun, dropped + 1)
+          {[], dropped + 1}
         else
-          # Stop at the first transient failure so later updates for the same
-          # document are never written out of order (and avoid per-row DB calls
-          # during an outage).
           Logger.error(
-            "Keeping #{length(rest) + 1} document updates after transient failure on #{inspect(row.document_id)}: " <>
+            "Keeping 1 document update after transient failure on #{inspect(row.document_id)}: " <>
               Exception.format(:error, error, __STACKTRACE__)
           )
 
-          {[row | rest], dropped}
+          {[row], dropped}
+        end
+    end
+  end
+
+  defp do_isolate(rows, insert_fun, dropped) when length(rows) > @chunk_size do
+    {chunk, rest} = Enum.split(rows, @chunk_size)
+
+    case do_isolate(chunk, insert_fun, dropped) do
+      {[], dropped} -> do_isolate(rest, insert_fun, dropped)
+      {kept_chunk, dropped} -> {kept_chunk ++ rest, dropped}
+    end
+  end
+
+  defp do_isolate(rows, insert_fun, dropped) do
+    try do
+      insert_fun.(rows)
+      {[], dropped}
+    rescue
+      error ->
+        if permanent_row_error?(error) do
+          {left, right} = Enum.split(rows, div(length(rows), 2))
+
+          case do_isolate(left, insert_fun, dropped) do
+            {[], dropped} -> do_isolate(right, insert_fun, dropped)
+            {kept_left, dropped} -> {kept_left ++ right, dropped}
+          end
+        else
+          Logger.error(
+            "Keeping #{length(rows)} document updates after transient failure: " <>
+              Exception.format(:error, error, __STACKTRACE__)
+          )
+
+          {rows, dropped}
         end
     end
   end
