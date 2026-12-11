@@ -35,7 +35,7 @@ defmodule Padocs.Document.Sharing do
                  conflict_target: [:document_id, :user_id]
                )
 
-               {:ok, Enum.find(members(document.id), &(&1.user_id == user.id))}
+               {:ok, member_by_user(document.id, user.id)}
              end
            end) do
       Queries.broadcast_member_changed(document_id, member.user_id)
@@ -91,8 +91,7 @@ defmodule Padocs.Document.Sharing do
                 set: [role: role]
               )
 
-            member = Enum.find(members(document.id), &(&1.id == membership.id))
-            {:ok, {membership, member}}
+            {:ok, {membership, member_by_id(membership.id)}}
           else
             _ -> {:error, :not_found}
           end
@@ -273,6 +272,24 @@ defmodule Padocs.Document.Sharing do
         join: u in assoc(m, :user),
         where: m.document_id == ^document_id,
         order_by: u.email,
+        select: %{id: m.id, user_id: u.id, email: u.email, role: m.role}
+    )
+  end
+
+  defp member_by_user(document_id, user_id) do
+    Repo.one!(
+      from m in Membership,
+        join: u in assoc(m, :user),
+        where: m.document_id == ^document_id and m.user_id == ^user_id,
+        select: %{id: m.id, user_id: u.id, email: u.email, role: m.role}
+    )
+  end
+
+  defp member_by_id(membership_id) do
+    Repo.one!(
+      from m in Membership,
+        join: u in assoc(m, :user),
+        where: m.id == ^membership_id,
         select: %{id: m.id, user_id: u.id, email: u.email, role: m.role}
     )
   end
