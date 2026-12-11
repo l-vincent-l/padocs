@@ -65,31 +65,44 @@ defmodule PadocsWeb.FileController do
   # A file's bytes never change: it is cached, but only by the browser, as
   # its access may be withdrawn. Shown as an image, never run as a page.
   defp send_stored(conn, file) do
-    case Files.serve(file) do
-      {:path, path} ->
-        conn |> put_image_headers(file) |> send_file(200, path)
+    etag = ~s("#{file.id}")
 
-      :read ->
-        case Files.read(file) do
-          {:ok, data} ->
-            conn |> put_image_headers(file) |> send_resp(200, data)
-
-          {:error, _reason} ->
+    if etag in get_req_header(conn, "if-none-match") do
+      conn
+      |> put_image_headers(file, etag)
+      |> send_resp(:not_modified, "")
+    else
+      case Files.serve(file) do
+        {:path, path} ->
+          if File.regular?(path) do
+            conn |> put_image_headers(file, etag) |> send_file(200, path)
+          else
             conn |> put_status(:service_unavailable) |> text(gettext("File unavailable"))
-        end
+          end
 
-      {:url, url} ->
-        conn
-        # shorter than the signed URL's validity
-        |> put_resp_header("cache-control", "private, max-age=240")
-        |> redirect(external: url)
+        :read ->
+          case Files.read(file) do
+            {:ok, data} ->
+              conn |> put_image_headers(file, etag) |> send_resp(200, data)
+
+            {:error, _reason} ->
+              conn |> put_status(:service_unavailable) |> text(gettext("File unavailable"))
+          end
+
+        {:url, url} ->
+          conn
+          # shorter than the signed URL's validity
+          |> put_resp_header("cache-control", "private, max-age=240")
+          |> redirect(external: url)
+      end
     end
   end
 
-  defp put_image_headers(conn, file) do
+  defp put_image_headers(conn, file, etag) do
     conn
     |> put_resp_content_type(file.content_type, nil)
-    |> put_resp_header("cache-control", "private, max-age=86400")
+    |> put_resp_header("etag", etag)
+    |> put_resp_header("cache-control", "private, max-age=86400, immutable")
     |> put_resp_header("x-content-type-options", "nosniff")
     |> put_resp_header("content-security-policy", "default-src 'none'; sandbox")
   end

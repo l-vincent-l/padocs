@@ -54,9 +54,6 @@ defmodule PadocsWeb.Router do
       ] do
       live "/p/:token", PublicDocumentLive, :show
     end
-
-    # A document as a file: PDF, Markdown or Typst (see ExportController)
-    get "/documents/:id/export/:format", ExportController, :show
   end
 
   # The health check of the hosts (see HealthController): no session, no HTML.
@@ -70,6 +67,8 @@ defmodule PadocsWeb.Router do
     post "/files", FileController, :create
     post "/documents/:id/files", FileController, :create
     get "/files/:id", FileController, :show
+    # A document as a file: PDF, Markdown or Typst (see ExportController)
+    get "/documents/:id/export/:format", ExportController, :show
   end
 
   scope "/", PadocsWeb do

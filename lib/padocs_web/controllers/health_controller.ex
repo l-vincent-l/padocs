@@ -12,5 +12,7 @@ defmodule PadocsWeb.HealthController do
       {:ok, _} -> send_resp(conn, 200, "ok")
       {:error, _} -> send_resp(conn, 503, "database unavailable")
     end
+  rescue
+    _ -> send_resp(conn, 503, "database unavailable")
   end
 end

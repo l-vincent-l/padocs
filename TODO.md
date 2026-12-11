@@ -437,15 +437,14 @@ and GitHub alike.
   letter of the email, and the editor's cursor color (`myColor` in
   `blocknote.tsx`) is random per load and does not match the header avatar:
   derive a stable color per user and align avatar and cursor colors.
-- **Sign-in page simplification, duplicate email ID and header spacing.**
+- **Sign-in page simplification and header spacing.**
   `/sign-in` stacks two separate email inputs (`#password-sign-in` and
-  `#magic-link`) that both render `@form[:email]`, producing duplicate DOM
-  `id`s: fix the duplicate IDs and simplify the layout (one email field or
-  tabs for password vs. sign-in link). Also use a non-breaking space before
-  `?` in French ("Pas encore de compte ?") so it does not wrap onto an
-  orphan line, hide the redundant "Sign in" link in the navbar on `/sign-in`,
-  and give the unauthenticated mobile header breathing room between the logo
-  and "Sign in".
+  `#magic-link`): simplify the layout (one email field or tabs for password
+  vs. sign-in link). Also use a non-breaking space before `?` in French
+  ("Pas encore de compte ?") so it does not wrap onto an orphan line, hide
+  the redundant "Sign in" link in the navbar on `/sign-in`, and give the
+  unauthenticated mobile header breathing room between the logo and
+  "Sign in".
 - **Share modal public link and "(you)" label.** In `#share-modal`, the public
   URL input and its three action buttons share one row, truncating the URL;
   in inherited accesses, `(you)` has no leading space and disappears when a

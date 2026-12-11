@@ -81,7 +81,29 @@ defmodule PadocsWeb.FileControllerTest do
     {:ok, file} = Files.upload(owner, document.id, @png)
     {:ok, _token} = Document.enable_public_link(owner, document.id)
 
-    assert build_conn() |> get(~p"/files/#{file.id}") |> response(200) == @png
+    conn = build_conn() |> get(~p"/files/#{file.id}")
+    assert response(conn, 200) == @png
+    assert [etag] = get_resp_header(conn, "etag")
+    assert get_resp_header(conn, "cache-control") == ["private, max-age=86400, immutable"]
+
+    not_modified =
+      build_conn()
+      |> put_req_header("if-none-match", etag)
+      |> get(~p"/files/#{file.id}")
+
+    assert response(not_modified, 304) == ""
+  end
+
+  test "returns 503 when a local file is missing on disk", %{
+    conn: conn,
+    owner: owner,
+    document: document
+  } do
+    {:ok, file} = Files.upload(owner, document.id, @png)
+    {:path, path} = Files.serve(file)
+    File.rm!(path)
+
+    assert conn |> get(~p"/files/#{file.id}") |> response(503)
   end
 
   describe "from a Bunny Storage zone" do

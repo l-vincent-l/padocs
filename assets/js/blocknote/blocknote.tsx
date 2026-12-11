@@ -213,16 +213,18 @@ export function mountEditor(
   );
   const statusEl = el.querySelector<HTMLElement>("[data-sync-status]");
   const stopSyncStatus = statusEl ? watchSyncStatus(statusEl, provider) : () => {};
-  // Not for a public link: the copy would outlive the link.
+  // Not for a public link: the copy would outlive the link. Scoped by userId
+  // so another account on the same browser does not read a cached copy.
   const persistence = publicToken
     ? null
-    : new IndexeddbPersistence(`document:${documentId}`, ydoc);
+    : new IndexeddbPersistence(`document:${userId}:${documentId}`, ydoc);
   const fragment = ydoc.getXmlFragment(FRAGMENT);
+  const editable = el.dataset.editable !== "false";
   // The comments are kept in the document itself, synced along with it.
   const threadStore = new YjsThreadStore(
     userId,
     ydoc.getMap("threads"),
-    new DefaultThreadStoreAuth(userId, "editor"),
+    new DefaultThreadStoreAuth(userId, editable && !publicToken ? "editor" : "comment"),
   );
 
   // Replaces the loading skeleton with the editor once the content is there:
@@ -259,7 +261,6 @@ export function mountEditor(
   // A click in the empty space under the document (the rest of `el`) edits it,
   // as if at its end: in its last block, or in a new paragraph after it when
   // that block has no text (e.g. an image).
-  const editable = el.dataset.editable !== "false";
   const editAtEnd = (event: MouseEvent) => {
     if (!editor || !editable || editorNode.hidden) return;
     if (event.target !== el && event.target !== editorNode) return;

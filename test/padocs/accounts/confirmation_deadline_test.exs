@@ -1,5 +1,5 @@
 defmodule Padocs.Accounts.ConfirmationDeadlineTest do
-  use Padocs.DataCase, async: true
+  use Padocs.DataCase
 
   alias Padocs.{Accounts, Fixtures}
 

@@ -20,8 +20,10 @@ if System.get_env("PHX_SERVER") do
   config :padocs, PadocsWeb.Endpoint, server: true
 end
 
-config :padocs, PadocsWeb.Endpoint,
-  http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+if config_env() != :test do
+  config :padocs, PadocsWeb.Endpoint,
+    http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+end
 
 # The public host name: PHX_HOST, or the host name the platform gives the
 # application: on Fly.io <app>.fly.dev, from the FLY_APP_NAME that Fly sets in
@@ -50,19 +52,21 @@ auth_url =
     do: "https://#{public_host}/auth",
     else: "http://localhost:#{System.get_env("PORT", "4000")}/auth"
 
-config :padocs, :github,
-  client_id: System.get_env("GITHUB_CLIENT_ID"),
-  client_secret: System.get_env("GITHUB_CLIENT_SECRET"),
-  redirect_uri: auth_url
+if config_env() != :test do
+  config :padocs, :github,
+    client_id: System.get_env("GITHUB_CLIENT_ID"),
+    client_secret: System.get_env("GITHUB_CLIENT_SECRET"),
+    redirect_uri: auth_url
 
-# GITLAB_URL, for a self-hosted instance, must be one trusted to verify its
-# users' email addresses as gitlab.com does: whoever runs it could otherwise
-# sign in to any account here.
-config :padocs, :gitlab,
-  base_url: System.get_env("GITLAB_URL", "https://gitlab.com"),
-  client_id: System.get_env("GITLAB_CLIENT_ID"),
-  client_secret: System.get_env("GITLAB_CLIENT_SECRET"),
-  redirect_uri: auth_url
+  # GITLAB_URL, for a self-hosted instance, must be one trusted to verify its
+  # users' email addresses as gitlab.com does: whoever runs it could otherwise
+  # sign in to any account here.
+  config :padocs, :gitlab,
+    base_url: System.get_env("GITLAB_URL", "https://gitlab.com"),
+    client_id: System.get_env("GITLAB_CLIENT_ID"),
+    client_secret: System.get_env("GITLAB_CLIENT_SECRET"),
+    redirect_uri: auth_url
+end
 
 # The files of the documents, their images (see Padocs.Files): in an S3
 # bucket when FILES_S3_BUCKET is set, e.g. on Tigris (`fly storage create`

@@ -1,5 +1,5 @@
 defmodule PadocsWeb.ErrorJSONTest do
-  use PadocsWeb.ConnCase, async: true
+  use ExUnit.Case, async: true
 
   test "renders 404" do
     assert PadocsWeb.ErrorJSON.render("404.json", %{}) == %{errors: %{detail: "Not Found"}}

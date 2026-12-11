@@ -1,6 +1,6 @@
 # 0020. Search with SQLite's FTS5, in the database
 
-- **Status**: Proposed
+- **Status**: Accepted
 - **Date**: 2026-12-08
 
 ## Context

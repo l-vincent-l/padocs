@@ -1,6 +1,6 @@
 defmodule PadocsWeb.Presence do
   use Phoenix.Presence,
-    otp_app: :y_phoenix,
+    otp_app: :padocs,
     pubsub_server: Padocs.PubSub
 
   @impl Phoenix.Presence

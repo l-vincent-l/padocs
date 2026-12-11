@@ -28,11 +28,15 @@ defmodule PadocsWeb.ExportControllerTest do
   end
 
   test "a PDF, named after the title", %{conn: conn, document: document} do
-    conn = get(conn, ~p"/documents/#{document.id}/export/pdf")
+    conn =
+      conn
+      |> put_req_header("accept", "application/pdf")
+      |> get(~p"/documents/#{document.id}/export/pdf")
 
     assert "%PDF" <> _ = response(conn, 200)
     assert [content_type] = get_resp_header(conn, "content-type")
     assert content_type =~ "application/pdf"
+    assert get_resp_header(conn, "cache-control") == ["private, no-store"]
     assert [disposition] = get_resp_header(conn, "content-disposition")
     assert disposition =~ "attachment"
     assert URI.decode(disposition) =~ ~s|filename="Rapport 2026 final.pdf"|

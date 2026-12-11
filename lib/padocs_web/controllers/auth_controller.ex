@@ -201,7 +201,12 @@ defmodule PadocsWeb.AuthController do
   # The page of a link sent by email, whose button posts to `action`.
   defp link_page(conn, token, context, title, action) do
     if user = Accounts.get_user_by_link_token(token, context) do
-      render(conn, :email_link, title: title, email: user.email, action: action)
+      render(conn, :email_link,
+        title: title,
+        email: user.email,
+        action: action,
+        remember_me: context == "login"
+      )
     else
       invalid_link(conn)
     end

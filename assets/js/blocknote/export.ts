@@ -63,10 +63,13 @@ export async function exportDocument(
     const exporter = new Exporter(editor.schema, docxDefaultSchemaMappings as any, {
       resolveFileUrl,
     });
+    const lang = document.documentElement.lang;
+    const locale = lang && lang.startsWith("en") ? "en-US" : "fr-FR";
+
     blob = await exporter.toBlob(editor.document, {
       sectionOptions: {},
       documentOptions: {},
-      locale: "fr-FR",
+      locale,
     });
   } else {
     const { ODTExporter, odtDefaultSchemaMappings } = await import(

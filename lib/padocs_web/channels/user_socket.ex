@@ -4,7 +4,6 @@ defmodule PadocsWeb.UserSocket do
   ## Channels
 
   channel "y_doc_room:*", PadocsWeb.YDocRoomChannel
-  channel "y_doc_room_memory_save:*", PadocsWeb.YDocRoomChannel
   channel "y_doc_public:*", PadocsWeb.YDocRoomChannel
 
   # The signed-in user, from the session, or `nil` for anyone opening a
