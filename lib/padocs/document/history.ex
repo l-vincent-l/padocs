@@ -251,10 +251,10 @@ defmodule Padocs.Document.History do
   end
 
   @doc """
-  The full Yjs state of the document of `id` once the update of
-  `update_id` was applied, or `nil` if it has no such update.
+  The raw Yjs update binaries of the document of `id` up to `update_id`
+  inclusive, in order, or `nil` if it has no such update.
   """
-  def state_at(id, update_id) do
+  def updates_through(id, update_id) do
     rows =
       from(u in Update,
         where: u.document_id == ^id and u.id <= ^update_id,
@@ -264,11 +264,24 @@ defmodule Padocs.Document.History do
       |> Repo.all()
 
     case List.last(rows) do
-      {^update_id, _data} ->
-        rows |> Enum.map(&elem(&1, 1)) |> merge_state()
+      {^update_id, _data} -> Enum.map(rows, &elem(&1, 1))
+      _ -> nil
+    end
+  end
 
-      _ ->
-        nil
+  @doc """
+  Replays `updates` into a single garbage-collected Yjs state binary.
+  """
+  def replay_updates(updates), do: merge_state(updates)
+
+  @doc """
+  The full Yjs state of the document of `id` once the update of
+  `update_id` was applied, or `nil` if it has no such update.
+  """
+  def state_at(id, update_id) do
+    case updates_through(id, update_id) do
+      nil -> nil
+      updates -> replay_updates(updates)
     end
   end
 

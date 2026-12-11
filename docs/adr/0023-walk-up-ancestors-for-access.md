@@ -40,11 +40,16 @@ when `ranks/1` or `list_own_documents/2` ran.
   - `last_opened/1` checks `user.last_document_id` via `get_document/2` first,
     falling back to `readable_by/1` only when it is unset or no longer
     readable.
-- **Keep read-only authorization outside `BEGIN IMMEDIATE`.**
-  `authorized_read/4` checks `get_document/2` and `Policy.can?/2` without
-  starting a write transaction, used by `list_versions/2`, `version_state/3`,
-  `list_members/2`, `list_inherited_accesses/2`, and `public_link_token/2`.
-  `authorized/4` remains transactional for mutations.
+- **Keep read-only authorization off `BEGIN IMMEDIATE`, with snapshot isolation.**
+  `authorized_read/4` runs `get_document/2`, `Policy.can?/2`, and the follow-up
+  reads inside a `mode: :deferred` read-only transaction (supported by both
+  `ecto_sqlite3` and `ecto_hrana`), giving a consistent MVCC snapshot without
+  acquiring SQLite's write lock. `list_versions/2`, `list_members/2`, and
+  `list_inherited_accesses/2` use it; `version_state/3` reads the update rows
+  in `authorized_read/4` and replays them in the `Yex` NIF after the read
+  transaction closes; `public_link_token/2` checks the role and reads
+  `public_token` in a single atomic query. `authorized/4` remains an
+  `IMMEDIATE` write transaction for mutations.
 - **Index the hot access and listing paths.**
   Add indexes on `memberships(user_id)`, `documents(owner_id, updated_at)`,
   and `documents(parent_id, position)`.

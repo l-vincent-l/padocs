@@ -2299,9 +2299,11 @@ defmodule PadocsWeb.DocumentLive do
   end
 
   # Going from one document to another is a live patch: the same process
-  # leaves the previous document and opens the next one.
+  # leaves the previous document and opens the next one. Patching to the
+  # document already open still closes the search modal (e.g. clicking the
+  # current document in the search results).
   def handle_params(%{"id" => id}, _uri, %{assigns: %{document: %{id: id}}} = socket),
-    do: {:noreply, socket}
+    do: {:noreply, close_search(socket)}
 
   def handle_params(%{"id" => id}, _uri, socket) do
     case Document.get_document(id, socket.assigns.current_user) do

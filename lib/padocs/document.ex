@@ -249,11 +249,11 @@ defmodule Padocs.Document do
 
   # Selects `{document, rank}` for the document bound as `:document`, walking up
   # its ancestors rather than listing all documents `user` can read.
-  defp role_up(query, user) do
+  defp role_up(query, user, fields \\ @fields) do
     select(
       query,
       [document: d],
-      {struct(d, @fields),
+      {struct(d, ^fields),
        fragment(
          """
          (
@@ -496,11 +496,17 @@ defmodule Padocs.Document do
   # Runs `fun` if `user` may do `action` on the document of `id`, in the same
   # write transaction as the reading of their role.
   defp authorized(id, user, action, fun) do
-    Repo.transact(fn -> authorized_read(id, user, action, fun) end)
+    Repo.transact(fn -> check_authorized(id, user, action, fun) end)
   end
 
-  # Same without acquiring SQLite's write lock, for read-only operations.
+  # Same in a deferred read-only transaction: SQLite and libSQL give a
+  # consistent snapshot across the role check and `fun`'s reads without
+  # acquiring SQLite's write lock.
   defp authorized_read(id, user, action, fun) do
+    Repo.transact(fn -> check_authorized(id, user, action, fun) end, mode: :deferred)
+  end
+
+  defp check_authorized(id, user, action, fun) do
     case get_document(id, user) do
       {:ok, document} ->
         if Policy.can?(document.role, action), do: fun.(document), else: {:error, :forbidden}
@@ -987,12 +993,15 @@ defmodule Padocs.Document do
   `{:error, :forbidden}`.
   """
   def version_state(id, version_id, user) do
-    authorized_read(id, user, :read, fn document ->
-      case History.state_at(document.id, version_id) do
-        nil -> {:error, :not_found}
-        state -> {:ok, state}
-      end
-    end)
+    with {:ok, updates} <-
+           authorized_read(id, user, :read, fn document ->
+             case History.updates_through(document.id, version_id) do
+               nil -> {:error, :not_found}
+               updates -> {:ok, updates}
+             end
+           end) do
+      {:ok, History.replay_updates(updates)}
+    end
   end
 
   ## Trash
@@ -1296,9 +1305,16 @@ defmodule Padocs.Document do
   `{:ok, token}`, or `{:error, :forbidden}` unless `user` may share it.
   """
   def public_link_token(user, id) do
-    authorized_read(id, user, :share, fn document ->
-      {:ok, Repo.one(from d in Document, where: d.id == ^document.id, select: d.public_token)}
-    end)
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         {%Document{public_token: token}, rank} when is_integer(rank) <-
+           from(d in Document, as: :document, where: d.id == ^id and is_nil(d.deleted_at))
+           |> role_up(user, [:public_token])
+           |> Repo.one(),
+         true <- Policy.can?(role(rank), :share) do
+      {:ok, token}
+    else
+      _ -> {:error, :forbidden}
+    end
   end
 
   @doc """
