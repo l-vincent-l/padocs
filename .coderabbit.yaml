@@ -1,0 +1,85 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+language: "fr-FR"
+
+reviews:
+  profile: "chill"
+  high_level_summary: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "main"
+
+  path_filters:
+    - "!priv/static/**"
+    - "!priv/gettext/**/*.pot"
+    - "!assets/package-lock.json"
+    - "!mix.lock"
+    - "!docs/images/**"
+    - "!test/fixtures/**"
+
+  path_instructions:
+    - path: "lib/padocs/**/*.ex"
+      instructions: |
+        - Vérifier le respect des idiomes Elixir et Ecto : pattern matching,
+          tuples `{:ok, _} | {:error, _}`, pas de `String.to_atom/1` sur entrée
+          utilisateur, pas d'accès `struct[:field]`, changesets purs (aucun
+          appel `Repo` dans un changeset).
+        - `Padocs.SqliteRepo` utilise `mode: :immediate` par défaut pour les
+          transactions (SQLite et libSQL / `ecto_hrana`) : signaler toute
+          lecture pure, requête lente ou appel NIF (`Yex`, `Typst`) exécuté
+          inutilement sous verrou d'écriture, ainsi que les effets de bord
+          (PubSub, `SearchIndex.changed/1`) déclenchés avant le commit.
+        - Signaler les risques TOCTOU, les requêtes N+1 et les listes vides non
+          court-circuitées (coûteuses en HTTP sur `ecto_hrana`).
+        - Respecter les choix d'architecture documentés dans `docs/adr/` (un
+          seul nœud, SQLite/libSQL, FTS5, `UpdateWriter`).
+
+    - path: "lib/y_phoenix/**/*.ex"
+      instructions: |
+        - Vérifier la robustesse OTP : gestion propre des exits
+          `:noproc`/`:shutdown` sur `GenServer.call`, arrêt propre via
+          `trap_exit` et `terminate/2`, pas de dérive de compteurs manuels
+          (préférer la vérité terrain), timers tagués par référence pour
+          ignorer les messages périmés, et jamais de `Logger.log/2` sur un
+          tuple brut.
+
+    - path: "lib/padocs_web/**/*.ex"
+      instructions: |
+        - Vérifier les idiomes Phoenix 1.8 et LiveView 1.2 : routes vérifiées
+          `~p`, `<Layouts.app>`, `<.form>` / `to_form`, `<.icon>`, `phx-update="ignore"`
+          sur les hooks gérant leur propre DOM, zéro `raw/1` non justifié.
+        - Ne jamais passer la map complète `assigns` à un helper dans `~H`
+          (casse le change tracking LiveView) ; éviter les fuites mémoire
+          d'assigns non vidés ou non bornés.
+        - Vérifier les contrôles d'autorisation côté serveur sur chaque
+          `handle_event/3`, `handle_params/3` et action de contrôleur, ainsi
+          que la validation des paramètres reçus du client.
+        - Padocs utilise volontairement daisyUI v5 avec un thème personnalisé
+          dans `assets/css/app.css` : ne pas demander son retrait.
+
+    - path: "priv/sqlite_repo/migrations/**/*.exs"
+      instructions: |
+        - Vérifier la compatibilité SQLite et libSQL (`ecto_hrana`), la
+          présence des clauses `on_delete` adaptées sur les clés étrangères et
+          des index correspondant aux colonnes filtrées/jointes dans les
+          requêtes.
+
+    - path: "test/**/*.exs"
+      instructions: |
+        - Interdire `Process.sleep/1` et `Process.alive?/1` (utiliser
+          `Process.monitor/1`, `:sys.get_state/1`, `start_supervised!/1`).
+        - Préférer `element/2` et `has_element?/2` aux assertions sur du HTML
+          brut dans les tests LiveView.
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
+      - "docs/adr/**/*.md"
