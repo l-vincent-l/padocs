@@ -282,4 +282,21 @@ defmodule PadocsWeb.YDocRoomChannelTest do
 
     assert saved_text(socket, document) == "hello"
   end
+
+  test "ignores unknown events and stale delayed_shutdown messages", %{
+    owner: owner,
+    document: document
+  } do
+    {:ok, _reply, socket} = join_as(owner, document.id)
+
+    push(socket, "unknown_event", %{"bad" => true})
+    push(socket, "yjs", %{"not" => "binary"})
+    _ = :sys.get_state(socket.channel_pid)
+
+    send(socket.assigns.doc_pid, {:delayed_shutdown, make_ref()})
+    _ = :sys.get_state(socket.assigns.doc_pid)
+
+    push_edit(socket, "still alive")
+    assert saved_text(socket, document) == "still alive"
+  end
 end

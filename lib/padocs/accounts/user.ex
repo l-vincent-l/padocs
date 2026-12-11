@@ -27,30 +27,23 @@ defmodule Padocs.Accounts.User do
 
   @doc "The users whose email address is `email`, whatever its case."
   def by_email_query(email) do
-    from u in __MODULE__, where: fragment("lower(?)", u.email) == ^String.downcase(email)
+    normalized = email |> String.trim() |> String.downcase()
+    from u in __MODULE__, where: u.email == ^normalized
   end
 
   @doc "A new account, or a change of its email address."
   def email_changeset(user, attrs) do
     user
     |> cast(attrs, [:email])
-    |> update_change(:email, &String.trim/1)
+    |> update_change(:email, &(&1 |> String.trim() |> String.downcase()))
     |> validate_required([:email])
     |> validate_format(:email, ~r/^[^@,;\s]+@[^@,;\s]+$/,
       message: dgettext_noop("errors", "is not a valid address")
     )
     |> validate_length(:email, max: 160)
-    |> validate_unique_email()
-    |> unique_constraint(:email, name: "users_unique_email_index")
-  end
-
-  defp validate_unique_email(changeset) do
-    with email when is_binary(email) <- get_change(changeset, :email),
-         true <- Padocs.SqliteRepo.exists?(by_email_query(email)) do
-      add_error(changeset, :email, dgettext_noop("errors", "an account already has this address"))
-    else
-      _ -> changeset
-    end
+    |> unique_constraint(:email,
+      message: dgettext_noop("errors", "an account already has this address")
+    )
   end
 
   @doc """

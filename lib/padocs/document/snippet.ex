@@ -108,12 +108,12 @@ defmodule Padocs.Document.Snippet do
   # The fragment holding the most different stems, the first such one:
   # `{from, to, matches}`, byte positions in the text.
   defp fragment(text, matches) do
-    {from, _count} =
+    {from, min_end, _count} =
       matches
       # enough to choose from, in a body that repeats them
       |> Enum.take(@anchors)
       |> Enum.with_index()
-      |> Enum.map(fn {{start, _length, _stem}, i} ->
+      |> Enum.map(fn {{start, length, _stem}, i} ->
         count =
           matches
           |> Enum.drop(i)
@@ -121,12 +121,12 @@ defmodule Padocs.Document.Snippet do
           |> Enum.uniq_by(&elem(&1, 2))
           |> length()
 
-        {start, count}
+        {start, start + length, count}
       end)
-      |> Enum.max_by(&elem(&1, 1))
-      |> then(fn {start, count} -> {cut_start(text, start), count} end)
+      |> Enum.max_by(&elem(&1, 2))
+      |> then(fn {start, anchor_end, count} -> {cut_start(text, start), anchor_end, count} end)
 
-    to = cut_end(text, from)
+    to = cut_end(text, from, min_end)
     {from, to, for({s, l, _} <- matches, s >= from and s + l <= to, do: {s, l})}
   end
 
@@ -141,23 +141,42 @@ defmodule Padocs.Document.Snippet do
     end
   end
 
-  defp cut_end(text, from) when from + @length >= byte_size(text), do: byte_size(text)
+  defp cut_end(text, from, _min_end) when from + @length >= byte_size(text), do: byte_size(text)
 
-  defp cut_end(text, from) do
-    case :binary.matches(binary_part(text, from, @length), [" ", "\n", "\t"]) do
+  defp cut_end(text, from, min_end) do
+    # Only cut after the anchor word: a long unspaced token right after it must
+    # not pull `to` before `min_end` and drop the match.
+    spaces =
+      binary_part(text, from, @length)
+      |> :binary.matches([" ", "\n", "\t"])
+      |> Enum.filter(fn {pos, _} -> from + pos >= min_end end)
+
+    case spaces do
       [] ->
-        from + @length +
-          next_space(binary_part(text, from + @length, byte_size(text) - from - @length))
+        # Keep the anchor word intact, and only extend to the next space if it
+        # stays within a bounded tail window (so a huge unspaced token after
+        # the match cannot bloat the snippet).
+        limit = min(max(from + @length, min_end), byte_size(text))
+        bounded_next_space(text, limit, min_end)
 
       spaces ->
         from + (spaces |> List.last() |> elem(0))
     end
   end
 
-  defp next_space(rest) do
-    case :binary.match(rest, [" ", "\n", "\t"]) do
-      {position, 1} -> position
-      :nomatch -> byte_size(rest)
+  defp bounded_next_space(text, limit, min_end) do
+    remaining = byte_size(text) - limit
+
+    if remaining <= @max_word_bytes do
+      case :binary.match(binary_part(text, limit, remaining), [" ", "\n", "\t"]) do
+        {position, 1} -> limit + position
+        :nomatch -> byte_size(text)
+      end
+    else
+      case :binary.match(binary_part(text, limit, @max_word_bytes), [" ", "\n", "\t"]) do
+        {position, 1} -> limit + position
+        :nomatch -> min_end
+      end
     end
   end
 

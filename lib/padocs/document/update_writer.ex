@@ -33,6 +33,7 @@ defmodule Padocs.Document.UpdateWriter do
   # SQLite allows 32,766 parameters per statement, 4 per row
   @chunk_size 1_000
   @slow_ms 200
+  @max_retries 5
 
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
@@ -59,8 +60,18 @@ defmodule Padocs.Document.UpdateWriter do
     # to write what is left on shutdown
     Process.flag(:trap_exit, true)
     interval = Keyword.get(opts, :interval_ms, 1_000)
+    max_retries = Keyword.get(opts, :max_retries, @max_retries)
+    insert_fun = Keyword.get(opts, :insert_fun, &Repo.insert_all(Update, &1))
     schedule(interval)
-    {:ok, %{interval: interval, pending: []}}
+
+    {:ok,
+     %{
+       interval: interval,
+       max_retries: max_retries,
+       insert_fun: insert_fun,
+       retries: 0,
+       pending: []
+     }}
   end
 
   @impl true
@@ -71,19 +82,20 @@ defmodule Padocs.Document.UpdateWriter do
 
   @impl true
   def handle_call(:sync, _from, state) do
-    state = write(state)
-    {:reply, if(state.pending == [], do: :ok, else: :error), state}
+    {status, state} = write(state)
+    {:reply, status, state}
   end
 
   @impl true
   def handle_info(:write, state) do
+    {_status, state} = write(state)
     schedule(state.interval)
-    {:noreply, write(state)}
+    {:noreply, state}
   end
 
   @impl true
   def terminate(_reason, state) do
-    state = write(state)
+    {_status, state} = write(state)
 
     if state.pending != [] do
       Logger.error("#{length(state.pending)} document updates not saved on stopping")
@@ -92,17 +104,37 @@ defmodule Padocs.Document.UpdateWriter do
 
   defp schedule(interval), do: Process.send_after(self(), :write, interval)
 
-  defp write(%{pending: []} = state), do: state
+  defp write(%{pending: []} = state), do: {:ok, state}
 
   defp write(state) do
     rows = Enum.reverse(state.pending)
     start = System.monotonic_time()
-    left = insert(rows)
+    left = insert(rows, state.insert_fun)
+
+    {status, left, dropped, retries} =
+      cond do
+        left == [] ->
+          {:ok, [], 0, 0}
+
+        state.retries + 1 >= state.max_retries ->
+          # Isolate poison rows so one persistently invalid update cannot wedge
+          # every other document forever, while preserving rows that fail for
+          # transient DB/lock reasons (ADR 0009).
+          {kept, dropped} = isolate_and_write(left, state.insert_fun)
+          status = if(kept == [] and dropped == 0, do: :ok, else: :error)
+          {status, kept, dropped, 0}
+
+        true ->
+          {:error, left, 0, state.retries + 1}
+      end
+
     duration = System.monotonic_time() - start
+    failed = length(left) + dropped
+    written = length(rows) - failed
 
     :telemetry.execute(
       [:padocs, :update_writer, :stop],
-      %{duration: duration, rows: length(rows) - length(left), failed: length(left)},
+      %{duration: duration, rows: written, failed: failed},
       %{}
     )
 
@@ -117,19 +149,105 @@ defmodule Padocs.Document.UpdateWriter do
       )
     end
 
-    %{state | pending: Enum.reverse(left)}
+    {status, %{state | pending: Enum.reverse(left), retries: retries}}
+  end
+
+  defp isolate_and_write(rows, insert_fun) do
+    {kept, dropped} = do_isolate(rows, insert_fun, 0)
+
+    if dropped > 0 do
+      Logger.error("Dropped #{dropped} unwriteable document updates")
+    end
+
+    {kept, dropped}
+  end
+
+  # Subdivides failing batches via binary splitting so a large backlog recovers
+  # in batched writes after an outage rather than 1 write per row, while still
+  # isolating poison rows and stopping at the first transient failure to
+  # preserve per-document ordering.
+  defp do_isolate([], _insert_fun, dropped), do: {[], dropped}
+
+  defp do_isolate([row], insert_fun, dropped) do
+    try do
+      insert_fun.([row])
+      {[], dropped}
+    rescue
+      error ->
+        if permanent_row_error?(error) do
+          Logger.error(
+            "Dropping document update for #{inspect(row.document_id)} after repeated failures: " <>
+              Exception.format(:error, error, __STACKTRACE__)
+          )
+
+          {[], dropped + 1}
+        else
+          Logger.error(
+            "Keeping 1 document update after transient failure on #{inspect(row.document_id)}: " <>
+              Exception.format(:error, error, __STACKTRACE__)
+          )
+
+          {[row], dropped}
+        end
+    end
+  end
+
+  defp do_isolate(rows, insert_fun, dropped) when length(rows) > @chunk_size do
+    {chunk, rest} = Enum.split(rows, @chunk_size)
+
+    case do_isolate(chunk, insert_fun, dropped) do
+      {[], dropped} -> do_isolate(rest, insert_fun, dropped)
+      {kept_chunk, dropped} -> {kept_chunk ++ rest, dropped}
+    end
+  end
+
+  defp do_isolate(rows, insert_fun, dropped) do
+    try do
+      insert_fun.(rows)
+      {[], dropped}
+    rescue
+      error ->
+        if permanent_row_error?(error) do
+          {left, right} = Enum.split(rows, div(length(rows), 2))
+
+          case do_isolate(left, insert_fun, dropped) do
+            {[], dropped} -> do_isolate(right, insert_fun, dropped)
+            {kept_left, dropped} -> {kept_left ++ right, dropped}
+          end
+        else
+          Logger.error(
+            "Keeping #{length(rows)} document updates after transient failure: " <>
+              Exception.format(:error, error, __STACKTRACE__)
+          )
+
+          {rows, dropped}
+        end
+    end
+  end
+
+  # Only permanent schema/constraint violations justify dropping an update;
+  # lock, connection, ETS/repo-restart, or storage outages must keep the row
+  # for retry (ADR 0009).
+  defp permanent_row_error?(%Ecto.ConstraintError{}), do: true
+  defp permanent_row_error?(%Ecto.ChangeError{}), do: true
+
+  defp permanent_row_error?(error) do
+    message = error |> Exception.message() |> String.downcase()
+
+    String.contains?(message, "constraint failed") or
+      String.contains?(message, "datatype mismatch")
   end
 
   # The rows not written, in order: those of the chunk that failed and after,
   # less those of documents deleted meanwhile.
-  defp insert([]), do: []
+  defp insert([], _insert_fun), do: []
 
-  defp insert(rows) do
+  defp insert(rows, insert_fun) do
     rows
     |> Enum.chunk_every(@chunk_size)
     |> Enum.reduce_while(0, fn chunk, written ->
       try do
-        Repo.insert_all(Update, chunk)
+        insert_fun.(chunk)
         {:cont, written + length(chunk)}
       rescue
         error ->
@@ -146,7 +264,7 @@ defmodule Padocs.Document.UpdateWriter do
       kept = if left == [], do: [], else: existing(left)
 
       # fewer: those of deleted documents made it fail, tried again without
-      if length(kept) < length(left), do: insert(kept), else: kept
+      if length(kept) < length(left), do: insert(kept, insert_fun), else: kept
     end)
   end
 

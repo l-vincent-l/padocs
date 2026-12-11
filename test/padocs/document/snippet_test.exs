@@ -51,4 +51,13 @@ defmodule Padocs.Document.SnippetTest do
     assert [{:text, "…" <> _}, {:match, "chat"}, {:text, " et le "}, {:match, "chien"}, _] =
              Snippet.segments(text, [{"chat", :word}, {"chien", :word}])
   end
+
+  test "keeps the matched word and bounds length when followed by a long unspaced token" do
+    text = "Avant le mot chat/" <> String.duplicate("x", 10_000) <> " fin"
+    segments = Snippet.segments(text, [{"chat", :word}])
+
+    assert {:match, "chat"} in segments
+    total_bytes = Enum.reduce(segments, 0, fn {_, s}, acc -> acc + byte_size(s) end)
+    assert total_bytes < 250
+  end
 end

@@ -28,7 +28,7 @@ defmodule Padocs.Document.Search do
   import Ecto.Query
 
   alias Padocs.Document
-  alias Padocs.Document.{SearchDocument, Snippet}
+  alias Padocs.Document.{SearchDocument, Snippet, TagDocument}
   alias Padocs.SqliteRepo, as: Repo
 
   @limit 20
@@ -79,8 +79,14 @@ defmodule Padocs.Document.Search do
   defp tagged(query, nil), do: query
 
   defp tagged(query, tag_id) do
-    tagged = from t in "documents_tags", where: t.tag_id == ^tag_id, select: t.document_id
-    where(query, [s], s.document_id in subquery(tagged))
+    case Ecto.UUID.cast(tag_id) do
+      {:ok, tag_id} ->
+        tagged = from t in TagDocument, where: t.tag_id == ^tag_id, select: t.document_id
+        where(query, [s], s.document_id in subquery(tagged))
+
+      :error ->
+        where(query, false)
+    end
   end
 
   ## The query
@@ -109,8 +115,12 @@ defmodule Padocs.Document.Search do
         prefix = prefix(List.last(parts), List.last(included))
         phrases = Enum.map(included, fn {_, stems, _} -> phrase(stems) end)
 
+        # In FTS5, NOT binds tighter than OR: parenthesize the disjunction so
+        # `a b -c` parses as `(a OR b) NOT c`, not `a OR (b NOT c)`.
+        included_match = "(" <> Enum.join(phrases ++ prefix_match(prefix), " OR ") <> ")"
+
         match =
-          Enum.join(phrases ++ prefix_match(prefix), " OR ") <>
+          included_match <>
             Enum.map_join(excluded, fn {_, stems, _} -> " NOT " <> phrase(stems) end)
 
         words = for {_, stems, _} <- included, stem <- stems, do: {stem, :word}
@@ -143,24 +153,38 @@ defmodule Padocs.Document.Search do
   those deleted for good are only removed from the index. `:ok`, or
   `{:error, reason}`.
   """
+  def index_documents([]), do: :ok
+
   def index_documents(ids) do
-    documents =
-      for {document, text} <- Document.list_documents_with_text(ids) do
-        {document, text, stems(document.title || ""), stems(text)}
+    # Prepare texts and stems outside the write transaction (chunked to stay
+    # well under SQLite's parameter limit), then commit all chunks atomically
+    # in one transaction (ADR 0020).
+    chunks =
+      for chunk <- Enum.chunk_every(ids, @chunk_size) do
+        documents =
+          for {document, text} <- Document.list_documents_with_text(chunk) do
+            {document, text, stems(document.title || ""), stems(text)}
+          end
+
+        found = for {document, _, _, _} <- documents, do: document.id
+        {chunk, documents, chunk -- found}
       end
 
-    found = for {document, _, _, _} <- documents, do: document.id
-
-    # analyzed before the transaction, which holds the database's lock
     Repo.transact(fn ->
-      # the stems of the indexed documents, then the rows of those deleted
-      Repo.query!(
-        "DELETE FROM search_index WHERE rowid IN (SELECT id FROM search_documents WHERE document_id IN (SELECT value FROM json_each(?)))",
-        [Jason.encode!(ids)]
-      )
+      for {chunk, documents, missing} <- chunks do
+        # the stems of the indexed documents, then the rows of those deleted
+        Repo.query!(
+          "DELETE FROM search_index WHERE rowid IN (SELECT id FROM search_documents WHERE document_id IN (SELECT value FROM json_each(?)))",
+          [Jason.encode!(chunk)]
+        )
 
-      Repo.delete_all(from s in SearchDocument, where: s.document_id in ^(ids -- found))
-      add(documents)
+        if missing != [] do
+          Repo.delete_all(from s in SearchDocument, where: s.document_id in ^missing)
+        end
+
+        add(documents)
+      end
+
       {:ok, ids}
     end)
     |> case do

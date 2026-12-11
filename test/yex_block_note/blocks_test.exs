@@ -74,5 +74,41 @@ defmodule YexBlockNote.BlocksTest do
       assert [%{type: "table", content: %{rows: [[[%{text: "A"}], [%{text: "B"}]]]}}] =
                YexBlockNote.to_blocks(fragment)
     end
+
+    test "clamps heading levels to 1..6 and ignores stray text inside tables" do
+      levels =
+        for %{props: %{"level" => level}} <-
+              fragment_with([
+                {"heading", "Low", [], %{"level" => 0}},
+                {"heading", "Neg", [], %{"level" => -3}},
+                {"heading", "High", [], %{"level" => 99}}
+              ])
+              |> YexBlockNote.to_blocks(),
+            do: level
+
+      assert levels == [1, 1, 6]
+
+      fragment = new_fragment()
+
+      Yex.XmlFragment.push(
+        fragment,
+        Yex.XmlElementPrelim.new("blockGroup", [
+          Yex.XmlElementPrelim.new("blockContainer", [
+            Yex.XmlElementPrelim.new("table", [
+              Yex.XmlTextPrelim.from("stray"),
+              Yex.XmlElementPrelim.new("tableRow", [
+                Yex.XmlTextPrelim.from("stray"),
+                Yex.XmlElementPrelim.new("tableCell", [
+                  Yex.XmlElementPrelim.new("tableParagraph", [Yex.XmlTextPrelim.from("OK")])
+                ])
+              ])
+            ])
+          ])
+        ])
+      )
+
+      assert [%{type: "table", content: %{rows: [[[%{text: "OK"}]]]}}] =
+               YexBlockNote.to_blocks(fragment)
+    end
   end
 end

@@ -86,10 +86,11 @@ defmodule PadocsWeb.AuthControllerTest do
   describe "password" do
     test "signs in with the right password only, whatever the case of the address", %{conn: conn} do
       user = Fixtures.register_user("Person@example.com")
+      assert user.email == "person@example.com"
 
       conn =
         post(conn, ~p"/sign-in", %{
-          "user" => %{"email" => "person@EXAMPLE.com", "password" => Fixtures.password()}
+          "user" => %{"email" => "  person@EXAMPLE.com  ", "password" => Fixtures.password()}
         })
 
       assert signed_in_user(conn).id == user.id

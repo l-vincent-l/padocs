@@ -99,27 +99,39 @@ defmodule Padocs.Document.YPersistence do
       is_nil(document) ->
         :ok
 
-      # A sub-document needs its parent: an empty parent is kept.
-      blank?(document.title) and Body.empty?(doc) and not Document.has_children?(document_id) ->
-        timed(:delete, document_id, fn -> Document.delete_document(document_id) end)
+      # A sub-document needs its parent: an empty parent is kept, and a
+      # document already in the trash stays in the trash. Re-checked atomically
+      # inside `delete_empty_document/1` so a concurrent trash/rename/child
+      # cannot be wiped.
+      is_nil(document.deleted_at) and blank?(document.title) and Body.empty?(doc) and
+          not Document.has_children?(document_id) ->
+        case timed(:delete, document_id, fn -> Document.delete_empty_document(document_id) end) do
+          :deleted ->
+            Phoenix.PubSub.broadcast(
+              Padocs.PubSub,
+              documents_topic(),
+              {:document_deleted, document_id}
+            )
 
-        Phoenix.PubSub.broadcast(
-          Padocs.PubSub,
-          documents_topic(),
-          {:document_deleted, document_id}
-        )
+          :skipped ->
+            save_on_unbind(state, document_id, doc)
+        end
 
       true ->
-        state = flush(state, document_id, doc, true)
-
-        # Its updates written before folding them; if that fails, they are
-        # written later, and folded the next time.
-        if state.appended > 0 and timed(:sync, document_id, &UpdateWriter.sync/0) == :ok do
-          compact(document_id)
-        end
+        save_on_unbind(state, document_id, doc)
     end
 
     :ok
+  end
+
+  defp save_on_unbind(state, document_id, doc) do
+    state = flush(state, document_id, doc, true)
+
+    # Its updates written before folding them; if that fails, they are
+    # written later, and folded the next time.
+    if state.appended > 0 and timed(:sync, document_id, &UpdateWriter.sync/0) == :ok do
+      compact(document_id)
+    end
   end
 
   @impl true

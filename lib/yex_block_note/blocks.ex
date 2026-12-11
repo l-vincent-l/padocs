@@ -52,24 +52,26 @@ defmodule YexBlockNote.Blocks do
 
   # BlockNote stores the level as a number, which y_ex reads as a float (or an
   # integer before y_ex 0.13); older documents may hold it as text.
-  defp level(level) when is_integer(level), do: level
-  defp level(level) when is_float(level), do: trunc(level)
+  defp level(level) when is_integer(level), do: clamp_level(level)
+  defp level(level) when is_float(level), do: level |> trunc() |> clamp_level()
 
   defp level(level) when is_binary(level) do
     case Integer.parse(level) do
-      {level, _rest} -> level
+      {level, _rest} -> clamp_level(level)
       :error -> 1
     end
   end
 
   defp level(_level), do: 1
 
+  defp clamp_level(level), do: level |> max(1) |> min(6)
+
   # The rows of a table; each cell holds its text in tableParagraphs, joined
   # with a space.
   defp content("table", table) do
     rows =
-      for row <- Yex.XmlElement.children(table) do
-        for cell <- Yex.XmlElement.children(row) do
+      for %Yex.XmlElement{} = row <- Yex.XmlElement.children(table) do
+        for %Yex.XmlElement{} = cell <- Yex.XmlElement.children(row) do
           cell
           |> Yex.XmlElement.children()
           |> Enum.map(&inline/1)

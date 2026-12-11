@@ -18,6 +18,10 @@ defmodule PadocsWeb.DocumentLive do
   # The entries of an archive read at most, beyond its documents and images
   @max_archive_entries 20_000
 
+  # Bounded retries if reloading a renamed document hits a transient DB pool rejection
+  @max_rename_reload_retries 3
+  @rename_reload_retry_ms 200
+
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} full_width sidebar>
@@ -2260,6 +2264,7 @@ defmodule PadocsWeb.DocumentLive do
        # the empty documents left, deleted a few seconds later (see YPersistence)
        body_empty?: false,
        deleting: MapSet.new(),
+       deleting_tokens: %{},
        # the archive being imported: the id and the parent's of each of its
        # documents not created yet, by key (see "import_archive_plan")
        archive_plan: %{}
@@ -2341,6 +2346,8 @@ defmodule PadocsWeb.DocumentLive do
         else: close_search(socket)
 
     socket
+    |> update(:deleting, &MapSet.delete(&1, document.id))
+    |> update(:deleting_tokens, &Map.delete(&1, document.id))
     |> assign(
       ancestors: ancestors,
       expanded:
@@ -2440,8 +2447,12 @@ defmodule PadocsWeb.DocumentLive do
       not connected?(socket) or Enum.all?(viewers(document.id), &(&1.id == user.id))
 
     if empty? and blank?(document.title) and alone? and not Document.has_children?(document.id) do
-      Process.send_after(self(), {:forget_deleting, document.id}, :timer.seconds(15))
-      update(socket, :deleting, &MapSet.put(&1, document.id))
+      token = make_ref()
+      Process.send_after(self(), {:forget_deleting, document.id, token}, :timer.seconds(15))
+
+      socket
+      |> update(:deleting, &MapSet.put(&1, document.id))
+      |> update(:deleting_tokens, &Map.put(&1, document.id, token))
     else
       socket
     end
@@ -2449,38 +2460,63 @@ defmodule PadocsWeb.DocumentLive do
 
   defp blank?(title), do: is_nil(title) or String.trim(title) == ""
 
-  def handle_info({:forget_deleting, document_id}, socket),
-    do: {:noreply, update(socket, :deleting, &MapSet.delete(&1, document_id))}
-
-  def handle_info({:document_updated, document_id, at, title}, socket) do
-    if socket.assigns.document.id == document_id do
-      {:noreply, socket |> assign(last_update: at) |> put_saved_title(title)}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  # Renamed on another page (or this one, then already shown). The input keeps
-  # what this user is typing: LiveView does not patch a focused input.
-  def handle_info({:document_renamed, document_id, title, at}, socket) do
-    document = socket.assigns.document
-
-    if document.id == document_id and title != document.title do
+  def handle_info({:forget_deleting, document_id, token}, socket) do
+    if Map.get(socket.assigns.deleting_tokens, document_id) == token do
       {:noreply,
-       socket |> assign(last_update: at) |> put_title(%{document | title: title, updated_at: at})}
+       socket
+       |> update(:deleting, &MapSet.delete(&1, document_id))
+       |> update(:deleting_tokens, &Map.delete(&1, document_id))}
     else
       {:noreply, socket}
     end
   end
+
+  def handle_info(
+        {:document_updated, document_id, at, title},
+        %{assigns: %{document: %{id: document_id} = document}} = socket
+      ) do
+    updated_at = latest_time(document.updated_at, at)
+
+    {:noreply,
+     socket
+     |> assign(last_update: latest_time(socket.assigns.last_update, at))
+     |> put_saved_title(title, updated_at)}
+  end
+
+  def handle_info({:document_updated, _document_id, _at, _title}, socket), do: {:noreply, socket}
+
+  # Renamed on another page (or this one, then already shown). Re-read the
+  # committed document as the single source of truth so delayed renames and
+  # automatic dated titles on body saves can never overwrite each other out of
+  # order. The input keeps what this user is typing when focused.
+  def handle_info(
+        {:document_renamed, document_id, _title, at},
+        %{assigns: %{document: %{id: document_id}}} = socket
+      ) do
+    {:noreply, reload_renamed_document(socket, document_id, at, @max_rename_reload_retries)}
+  end
+
+  def handle_info({:document_renamed, _document_id, _title, _at}, socket), do: {:noreply, socket}
+
+  def handle_info(
+        {:reload_renamed_document, document_id, at, retries_left},
+        %{assigns: %{document: %{id: document_id}}} = socket
+      ) do
+    {:noreply, reload_renamed_document(socket, document_id, at, retries_left)}
+  end
+
+  def handle_info({:reload_renamed_document, _document_id, _at, _retries_left}, socket),
+    do: {:noreply, socket}
 
   # Tags added or removed, on this page or another.
-  def handle_info({:document_tags_changed, document_id}, socket) do
-    if socket.assigns.document.id == document_id do
-      {:noreply, put_tags(socket, Document.list_tags(document_id))}
-    else
-      {:noreply, socket}
-    end
+  def handle_info(
+        {:document_tags_changed, document_id},
+        %{assigns: %{document: %{id: document_id}}} = socket
+      ) do
+    {:noreply, put_tags(socket, Document.list_tags(document_id))}
   end
+
+  def handle_info({:document_tags_changed, _document_id}, socket), do: {:noreply, socket}
 
   # A document put in the trash, or an empty one left and deleted (see
   # YPersistence): the latter is open nowhere, so an open one went to the
@@ -2490,9 +2526,10 @@ defmodule PadocsWeb.DocumentLive do
       socket
       |> update(:documents, &Map.delete(&1, document_id))
       |> update(:deleting, &MapSet.delete(&1, document_id))
+      |> update(:deleting_tokens, &Map.delete(&1, document_id))
       |> reload_trash()
 
-    if socket.assigns.document.id == document_id do
+    if match?(%{id: ^document_id}, socket.assigns.document) do
       socket =
         if Phoenix.Flash.get(socket.assigns.flash, :info),
           do: socket,
@@ -2578,13 +2615,13 @@ defmodule PadocsWeb.DocumentLive do
 
   # Shows the title given by the save to an untitled document. A title being
   # typed is kept: the saved one may predate it.
-  defp put_saved_title(socket, title) do
+  defp put_saved_title(socket, title, updated_at) do
     shown = socket.assigns.title_form[:title].value
 
     if (shown == nil or String.trim(shown) == "") and title != socket.assigns.document.title do
-      put_title(socket, %{socket.assigns.document | title: title})
+      put_title(socket, %{socket.assigns.document | title: title, updated_at: updated_at})
     else
-      socket
+      assign(socket, document: %{socket.assigns.document | updated_at: updated_at})
     end
   end
 
@@ -3372,4 +3409,56 @@ defmodule PadocsWeb.DocumentLive do
 
   defp megabytes(bytes) when is_integer(bytes) and bytes > 0, do: div(bytes, 1_000_000)
   defp megabytes(_bytes), do: 2
+
+  defp reload_renamed_document(
+         %{assigns: %{document: %{id: document_id} = document}} = socket,
+         document_id,
+         at,
+         retries_left
+       ) do
+    case Document.get_document(document_id, socket.assigns.current_user) do
+      {:ok, fresh} ->
+        last_update =
+          socket.assigns.last_update
+          |> latest_time(fresh.updated_at)
+          |> latest_time(at)
+
+        updated_at =
+          document.updated_at
+          |> latest_time(fresh.updated_at)
+          |> latest_time(at)
+
+        if fresh.title == document.title do
+          assign(socket,
+            document: %{document | updated_at: updated_at},
+            last_update: last_update
+          )
+        else
+          socket
+          |> assign(last_update: last_update)
+          |> put_title(%{document | title: fresh.title, updated_at: updated_at})
+        end
+
+      {:error, _} ->
+        socket
+    end
+  rescue
+    DBConnection.ConnectionError ->
+      if retries_left > 0 do
+        Process.send_after(
+          self(),
+          {:reload_renamed_document, document_id, at, retries_left - 1},
+          @rename_reload_retry_ms
+        )
+      end
+
+      socket
+  end
+
+  defp latest_time(%DateTime{} = current, %DateTime{} = at) do
+    if DateTime.compare(at, current) == :lt, do: current, else: at
+  end
+
+  defp latest_time(current, nil), do: current
+  defp latest_time(_current, at), do: at
 end

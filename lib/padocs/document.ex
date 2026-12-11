@@ -464,16 +464,22 @@ defmodule Padocs.Document do
   # inherit the change; not those in the trash, which keep no role (ranks/1
   # ignores the trash).
   defp broadcast_member_changed(document_id, user_id) do
-    ids =
-      Repo.all(
-        from d in Document,
-          where: d.id in ^subtree_ids(document_id) and is_nil(d.deleted_at),
-          select: d.id
-      )
+    case subtree_ids(document_id) do
+      [] ->
+        :ok
 
-    ranks = user_ranks(user_id, ids)
-    for id <- ids, do: broadcast_role(id, user_id, role(ranks[id]))
-    :ok
+      subtree ->
+        ids =
+          Repo.all(
+            from d in Document,
+              where: d.id in ^subtree and is_nil(d.deleted_at),
+              select: d.id
+          )
+
+        ranks = user_ranks(user_id, ids)
+        for id <- ids, do: broadcast_role(id, user_id, role(ranks[id]))
+        :ok
+    end
   end
 
   defp broadcast_role(document_id, user_id, role) do
@@ -486,6 +492,8 @@ defmodule Padocs.Document do
 
   # The best rank of the user of `user_id` on each of the documents of `ids`
   # they can access.
+  defp user_ranks(_user_id, []), do: %{}
+
   defp user_ranks(user_id, ids) do
     Repo.all(
       from a in subquery(ranks(%User{id: user_id})),
@@ -668,37 +676,58 @@ defmodule Padocs.Document do
   Documents at the root have no order (`{:error, :forbidden}`).
   """
   def place_document(id, sibling_id, place, user) when place in [:before, :after] do
-    with {:ok, sibling} <- get_document(sibling_id, user),
-         {:ok, document} <- get_document(id, user),
-         parent_id when not is_nil(parent_id) <- sibling.parent_id,
-         false <- sibling.id == document.id do
-      index =
-        parent_id
-        |> children_ids()
-        |> List.delete(document.id)
-        |> Enum.find_index(&(&1 == sibling.id))
-        |> Kernel.+(if place == :before, do: 0, else: 1)
+    result =
+      Repo.transact(fn ->
+        with {:ok, sibling} <- get_document(sibling_id, user),
+             {:ok, document} <- get_document(id, user),
+             parent_id when not is_nil(parent_id) <- sibling.parent_id,
+             false <- sibling.id == document.id do
+          if document.parent_id == parent_id do
+            reorder_document_in_tx(document, parent_id, sibling.id, place, user)
+          else
+            move_document_in_tx(document, parent_id, user, {:sibling, sibling.id, place})
+          end
+        else
+          {:error, _} -> {:error, :not_found}
+          _ -> {:error, :forbidden}
+        end
+      end)
 
-      if document.parent_id == parent_id,
-        do: reorder_document(document, index, user),
-        else: move_document(document.id, parent_id, user, index)
-    else
-      {:error, _} -> {:error, :not_found}
-      _ -> {:error, :forbidden}
+    case result do
+      {:ok, {:reordered, document, parent_id, ids}} ->
+        broadcast_children(parent_id, ids)
+        {:ok, document}
+
+      {:ok, {:moved, document, changes, children}} ->
+        broadcast_move(document, changes, children)
+        {:ok, document}
+
+      error ->
+        error
     end
   end
 
-  defp reorder_document(document, index, user) do
-    parent_id = document.parent_id
+  defp sibling_index(parent_id, document_id, sibling_id, place) do
+    others = parent_id |> children_ids() |> List.delete(document_id)
 
-    result =
-      authorized(parent_id, user, :write, fn _parent ->
-        {:ok, put_position(parent_id, document.id, index)}
-      end)
+    case Enum.find_index(others, &(&1 == sibling_id)) do
+      nil -> {:error, :not_found}
+      pos -> {:ok, pos + if(place == :before, do: 0, else: 1), others}
+    end
+  end
 
-    with {:ok, ids} <- result do
-      broadcast_children(parent_id, ids)
-      {:ok, %{document | position: Enum.find_index(ids, &(&1 == document.id))}}
+  defp reorder_document_in_tx(document, parent_id, sibling_id, place, user) do
+    with {:ok, parent} <- get_document(parent_id, user),
+         true <- Policy.can?(parent.role, :write),
+         {:ok, index, others} <- sibling_index(parent_id, document.id, sibling_id, place) do
+      ids = put_position(parent_id, document.id, index, others)
+
+      {:ok,
+       {:reordered, %{document | position: Enum.find_index(ids, &(&1 == document.id))}, parent_id,
+        ids}}
+    else
+      {:error, :not_found} -> {:error, :not_found}
+      _ -> {:error, :forbidden}
     end
   end
 
@@ -720,10 +749,10 @@ defmodule Padocs.Document do
   # Puts the document of `id` at `index` among the sub-documents of the
   # document of `parent_id` (at their end for `nil`), and numbers them again
   # from 0. Their ids, in order. Documents at the root have no order.
-  defp put_position(nil, _id, _index), do: []
+  defp put_position(nil, _id, _index, _others), do: []
 
-  defp put_position(parent_id, id, index) do
-    others = parent_id |> children_ids() |> List.delete(id)
+  defp put_position(parent_id, id, index, others) do
+    others = others || parent_id |> children_ids() |> List.delete(id)
     ids = List.insert_at(others, min(max(index || length(others), 0), length(others)), id)
 
     for chunk <- ids |> Enum.with_index() |> Enum.chunk_every(500) do
@@ -734,8 +763,8 @@ defmodule Padocs.Document do
       in_params = Enum.map(chunk, &elem(&1, 0))
 
       Repo.query!(
-        "UPDATE documents SET position = CASE id #{cases} END WHERE id IN (#{placeholders})",
-        case_params ++ in_params
+        "UPDATE documents SET position = CASE id #{cases} END WHERE parent_id = ? AND id IN (#{placeholders})",
+        case_params ++ [parent_id | in_params]
       )
     end
 
@@ -772,45 +801,64 @@ defmodule Padocs.Document do
   def move_document(id, parent_id, user, position \\ nil) do
     result =
       authorized(id, user, :share, fn document ->
-        ids = subtree_ids(document.id)
-
-        with {:ok, parent_id} <- destination(document, parent_id, ids, user) do
-          # Only the users with a role on the old or new parent can see theirs
-          # change, on the documents moved.
-          users = parent_users(document.parent_id) ++ parent_users(parent_id)
-          users = Enum.uniq(users)
-          before = Map.new(users, &{&1, user_ranks(&1, ids)})
-
-          Repo.update_all(from(d in Document, where: d.id == ^document.id),
-            set: [parent_id: parent_id]
-          )
-
-          children = put_position(parent_id, document.id, position)
-
-          changes =
-            for user_id <- users,
-                now = user_ranks(user_id, ids),
-                id <- ids,
-                now[id] != before[user_id][id],
-                do: {id, user_id, role(now[id])}
-
-          position = Enum.find_index(children, &(&1 == document.id))
-          {:ok, {%{document | parent_id: parent_id, position: position}, changes, children}}
-        end
+        move_document_in_tx(document, parent_id, user, position)
       end)
 
-    with {:ok, {document, changes, children}} <- result do
-      for {id, user_id, role} <- changes, do: broadcast_role(id, user_id, role)
-      broadcast_children(document.parent_id, children)
-
-      Phoenix.PubSub.broadcast(
-        Padocs.PubSub,
-        YPersistence.documents_topic(),
-        {:document_moved, document.id, document.parent_id}
-      )
-
+    with {:ok, {:moved, document, changes, children}} <- result do
+      broadcast_move(document, changes, children)
       {:ok, document}
     end
+  end
+
+  defp move_document_in_tx(document, parent_id, user, position) do
+    if Policy.can?(document.role, :share) do
+      ids = subtree_ids(document.id)
+
+      with {:ok, parent_id} <- destination(document, parent_id, ids, user),
+           {:ok, index, others} <- resolve_position(parent_id, document.id, position) do
+        # Only the users with a role on the old or new parent can see theirs
+        # change, on the live documents moved.
+        live_ids =
+          Repo.all(from d in Document, where: d.id in ^ids and is_nil(d.deleted_at), select: d.id)
+
+        users = Enum.uniq(parent_users(document.parent_id) ++ parent_users(parent_id))
+        before = Map.new(users, &{&1, user_ranks(&1, live_ids)})
+
+        Repo.update_all(from(d in Document, where: d.id == ^document.id),
+          set: [parent_id: parent_id]
+        )
+
+        children = put_position(parent_id, document.id, index, others)
+
+        changes =
+          for user_id <- users,
+              now = user_ranks(user_id, live_ids),
+              id <- live_ids,
+              now[id] != before[user_id][id],
+              do: {id, user_id, role(now[id])}
+
+        position = Enum.find_index(children, &(&1 == document.id))
+        {:ok, {:moved, %{document | parent_id: parent_id, position: position}, changes, children}}
+      end
+    else
+      {:error, :forbidden}
+    end
+  end
+
+  defp resolve_position(parent_id, document_id, {:sibling, sibling_id, place}),
+    do: sibling_index(parent_id, document_id, sibling_id, place)
+
+  defp resolve_position(_parent_id, _document_id, position), do: {:ok, position, nil}
+
+  defp broadcast_move(document, changes, children) do
+    for {id, user_id, role} <- changes, do: broadcast_role(id, user_id, role)
+    broadcast_children(document.parent_id, children)
+
+    Phoenix.PubSub.broadcast(
+      Padocs.PubSub,
+      YPersistence.documents_topic(),
+      {:document_moved, document.id, document.parent_id}
+    )
   end
 
   defp destination(%Document{owner_id: owner_id}, nil, _ids, %{id: owner_id}), do: {:ok, nil}
@@ -904,9 +952,12 @@ defmodule Padocs.Document do
         )
 
         Files.attach(user, file_ids, document.id)
-        SearchIndex.changed(document.id)
         {:ok, %{document | snapshot_update_id: update.id}}
       end
+    end)
+    |> tap(fn
+      {:ok, document} -> SearchIndex.changed(document.id)
+      _ -> :ok
     end)
   end
 
@@ -936,23 +987,28 @@ defmodule Padocs.Document do
     if String.length(title) > @max_title_length do
       {:error, :too_long}
     else
-      authorized(id, user, :write, fn document ->
-        now = DateTime.utc_now()
+      result =
+        authorized(id, user, :write, fn document ->
+          now = DateTime.utc_now()
 
-        Repo.update_all(from(d in Document, where: d.id == ^id),
-          set: [title: title, updated_at: now]
-        )
+          Repo.update_all(from(d in Document, where: d.id == ^id),
+            set: [title: title, updated_at: now]
+          )
 
+          {:ok, %{document | title: title, updated_at: now}}
+        end)
+
+      with {:ok, document} <- result do
         SearchIndex.changed(id)
 
         Phoenix.PubSub.broadcast(
           Padocs.PubSub,
           YPersistence.topic(id),
-          {:document_renamed, id, title, now}
+          {:document_renamed, id, title, document.updated_at}
         )
 
-        {:ok, %{document | title: title, updated_at: now}}
-      end)
+        {:ok, document}
+      end
     end
   end
 
@@ -961,19 +1017,69 @@ defmodule Padocs.Document do
   files (`ON DELETE CASCADE`), then the bytes of those files.
   """
   def delete_document(id) do
-    {:ok, file_ids} =
+    {:ok, deleted} = Repo.transact(fn -> delete_document_in_tx(id) end)
+    finalize_delete(deleted)
+  end
+
+  @doc """
+  Deletes the document of `id` for good only if it is still active (not in the
+  trash), has a blank title, and has no sub-documents, re-checked atomically
+  under the write lock (for `Padocs.Document.YPersistence.unbind/3`). Returns
+  `:deleted` or `:skipped`.
+  """
+  def delete_empty_document(id) do
+    result =
       Repo.transact(fn ->
-        file_ids = id |> subtree_ids() |> Files.list_ids()
-        Repo.delete_all(from d in Document, where: d.id == ^id)
-        delete_unused_tags()
-        {:ok, file_ids}
+        row =
+          Repo.one(
+            from d in Document,
+              as: :document,
+              where:
+                d.id == ^id and
+                  is_nil(d.deleted_at) and
+                  not exists(from c in Document, where: c.parent_id == parent_as(:document).id),
+              select: {:found, d.title}
+          )
+
+        case row do
+          {:found, title} when is_nil(title) ->
+            {:ok, deleted} = delete_document_in_tx(id)
+            {:ok, {:deleted, deleted}}
+
+          {:found, title} when is_binary(title) ->
+            if String.trim(title) == "" do
+              {:ok, deleted} = delete_document_in_tx(id)
+              {:ok, {:deleted, deleted}}
+            else
+              {:ok, :skipped}
+            end
+
+          nil ->
+            {:ok, :skipped}
+        end
       end)
 
-    Files.delete_stored(file_ids)
+    case result do
+      {:ok, {:deleted, deleted}} ->
+        finalize_delete(deleted)
+        :deleted
 
-    # Its sub-documents, gone with it, nobody can read any more: they are
-    # never found again, even if left in the index.
-    SearchIndex.changed(id)
+      {:ok, :skipped} ->
+        :skipped
+    end
+  end
+
+  defp delete_document_in_tx(id) do
+    ids = subtree_ids(id)
+    file_ids = Files.list_ids(ids)
+    Repo.delete_all(from d in Document, where: d.id == ^id)
+    delete_unused_tags()
+    {:ok, {ids, file_ids}}
+  end
+
+  defp finalize_delete({ids, file_ids}) do
+    Files.delete_stored(file_ids)
+    Enum.each(ids, &SearchIndex.changed/1)
     :ok
   end
 
@@ -1081,20 +1187,27 @@ defmodule Padocs.Document do
   document not in their trash.
   """
   def restore_document(id, user) do
-    with {:ok, document} <- in_trash(id, user) do
-      ids = subtree_ids(document.id)
+    result =
+      Repo.transact(fn ->
+        with {:ok, document} <- in_trash(id, user) do
+          ids = subtree_ids(document.id)
 
-      {_, restored} =
-        Repo.update_all(
-          from(d in Document,
-            where: d.id in ^ids and d.deleted_at == ^document.deleted_at,
-            select: d.id
-          ),
-          set: [deleted_at: nil, deleted_by_id: nil]
-        )
+          {_, restored} =
+            Repo.update_all(
+              from(d in Document,
+                where: d.id in ^ids and d.deleted_at == ^document.deleted_at,
+                select: d.id
+              ),
+              set: [deleted_at: nil, deleted_by_id: nil]
+            )
 
+          {:ok, {%{document | deleted_at: nil}, restored}}
+        end
+      end)
+
+    with {:ok, {document, restored}} <- result do
       for id <- restored, do: broadcast_access_reloaded(id)
-      {:ok, %{document | deleted_at: nil}}
+      {:ok, document}
     end
   end
 
@@ -1103,21 +1216,56 @@ defmodule Padocs.Document do
   sub-documents. `:ok`, or `{:error, :not_found}`.
   """
   def purge_document(id, user) do
-    with {:ok, document} <- in_trash(id, user), do: delete_document(document.id)
+    result =
+      Repo.transact(fn ->
+        with {:ok, document} <- in_trash(id, user) do
+          delete_document_in_tx(document.id)
+        end
+      end)
+
+    with {:ok, deleted} <- result do
+      finalize_delete(deleted)
+    end
   end
 
   @doc "Deletes for good the documents of `user`'s trash."
   def empty_trash(user) do
-    for document <- list_trash(user), do: delete_document(document.id)
+    for document <- list_trash(user), do: purge_document(document.id, user)
     :ok
   end
 
+  # Checks ownership by walking up only `id`'s ancestors (`O(depth)`) rather
+  # than recomputing `ranks/1` across the entire tree under the write lock.
   defp in_trash(id, user) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          %Document{} = document <-
-           trash(user)
-           |> where([document: d], d.id == ^id)
-           |> select([document: d], struct(d, @fields))
+           from(d in Document,
+             as: :document,
+             left_join: p in Document,
+             on: p.id == d.parent_id,
+             where:
+               d.id == ^id and
+                 not is_nil(d.deleted_at) and
+                 is_nil(p.deleted_at) and
+                 fragment(
+                   """
+                   EXISTS (
+                     WITH RECURSIVE up(id, parent_id, owner_id) AS (
+                       SELECT ?, ?, ?
+                       UNION ALL
+                       SELECT a.id, a.parent_id, a.owner_id
+                       FROM documents AS a JOIN up ON a.id = up.parent_id
+                     )
+                     SELECT 1 FROM up WHERE up.owner_id = ?
+                   )
+                   """,
+                   d.id,
+                   d.parent_id,
+                   d.owner_id,
+                   ^user.id
+                 ),
+             select: struct(d, @fields)
+           )
            |> Repo.one() do
       {:ok, document}
     else
@@ -1269,34 +1417,56 @@ defmodule Padocs.Document do
   `"editor"` or `"viewer"`. Returns the member as listed by `list_members/2`.
   """
   def change_member_role(owner, membership_id, role) do
-    with {:ok, membership_id} <- Ecto.UUID.cast(membership_id),
-         {:ok, role} when not is_nil(role) <-
-           Ecto.Type.cast(Membership.__schema__(:type, :role), role),
-         %Membership{} = membership <- Repo.get(Membership, membership_id),
-         {:ok, member} <-
-           authorized(membership.document_id, owner, :share, fn document ->
-             membership |> Changeset.change(role: role) |> Repo.update!()
-             {:ok, Enum.find(members(document.id), &(&1.id == membership.id))}
-           end) do
+    result =
+      with {:ok, membership_id} <- Ecto.UUID.cast(membership_id),
+           {:ok, role} when not is_nil(role) <-
+             Ecto.Type.cast(Membership.__schema__(:type, :role), role) do
+        Repo.transact(fn ->
+          with %Membership{} = membership <- Repo.get(Membership, membership_id),
+               {:ok, document} <- get_document(membership.document_id, owner),
+               true <- Policy.can?(document.role, :share) do
+            {1, _} =
+              Repo.update_all(from(m in Membership, where: m.id == ^membership.id),
+                set: [role: role]
+              )
+
+            member = Enum.find(members(document.id), &(&1.id == membership.id))
+            {:ok, {membership, member}}
+          else
+            _ -> {:error, :not_found}
+          end
+        end)
+      else
+        _ -> {:error, :not_found}
+      end
+
+    with {:ok, {membership, member}} <- result do
       broadcast_member_changed(membership.document_id, membership.user_id)
       {:ok, member}
-    else
-      _ -> {:error, :not_found}
     end
   end
 
   @doc "Removes a member of a document that `owner` owns."
   def remove_member(owner, membership_id) do
-    with {:ok, membership_id} <- Ecto.UUID.cast(membership_id),
-         %Membership{} = membership <- Repo.get(Membership, membership_id),
-         {:ok, _} <-
-           authorized(membership.document_id, owner, :share, fn _document ->
-             {:ok, Repo.delete!(membership)}
-           end) do
+    result =
+      with {:ok, membership_id} <- Ecto.UUID.cast(membership_id) do
+        Repo.transact(fn ->
+          with %Membership{} = membership <- Repo.get(Membership, membership_id),
+               {:ok, document} <- get_document(membership.document_id, owner),
+               true <- Policy.can?(document.role, :share) do
+            Repo.delete_all(from m in Membership, where: m.id == ^membership.id)
+            {:ok, membership}
+          else
+            _ -> {:error, :not_found}
+          end
+        end)
+      else
+        _ -> {:error, :not_found}
+      end
+
+    with {:ok, membership} <- result do
       broadcast_member_changed(membership.document_id, membership.user_id)
       :ok
-    else
-      _ -> {:error, :not_found}
     end
   end
 

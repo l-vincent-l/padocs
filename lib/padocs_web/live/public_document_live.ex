@@ -14,6 +14,9 @@ defmodule PadocsWeb.PublicDocumentLive do
   alias Padocs.Document
   alias Padocs.Document.YPersistence
 
+  @max_reload_retries 3
+  @reload_retry_ms 200
+
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} full_width>
@@ -113,8 +116,16 @@ defmodule PadocsWeb.PublicDocumentLive do
   defp member?(_document, nil), do: false
   defp member?(document, user), do: match?({:ok, _}, Document.get_document(document.id, user))
 
-  defp unavailable(socket),
-    do: assign(socket, document: nil, token: nil, page_title: gettext("Link unavailable"))
+  defp unavailable(socket) do
+    if connected?(socket) and is_map(socket.assigns[:document]) do
+      id = socket.assigns.document.id
+      Phoenix.PubSub.unsubscribe(Padocs.PubSub, YPersistence.topic(id))
+      Phoenix.PubSub.unsubscribe(Padocs.PubSub, Document.members_topic(id))
+      Phoenix.PubSub.unsubscribe(Padocs.PubSub, YPersistence.documents_topic())
+    end
+
+    assign(socket, document: nil, token: nil, page_title: gettext("Link unavailable"))
+  end
 
   # The names of the comments' authors: not their email addresses, which
   # the public does not see.
@@ -134,32 +145,52 @@ defmodule PadocsWeb.PublicDocumentLive do
 
   # Put in the trash, or deleted while empty.
   def handle_info({:access_reloaded, id}, %{assigns: %{document: %{id: id}}} = socket) do
-    case Document.get_public_document(socket.assigns.token) do
-      {:ok, _document} -> {:noreply, socket}
-      {:error, :not_found} -> {:noreply, unavailable(socket)}
-    end
+    {:noreply, reload_public_document(socket, id, socket.assigns.token, @max_reload_retries)}
   end
 
   def handle_info({:document_deleted, id}, %{assigns: %{document: %{id: id}}} = socket),
     do: {:noreply, unavailable(socket)}
 
   def handle_info(
-        {:document_updated, id, _at, title},
+        {event, id, _at, _title},
         %{assigns: %{document: %{id: id}}} = socket
-      ),
-      do: {:noreply, put_title(socket, title)}
+      )
+      when event in [:document_updated, :document_renamed] do
+    # Re-read the document as the single source of truth so delayed renames and
+    # automatic dated titles on body saves can never overwrite each other out of order.
+    {:noreply, reload_public_document(socket, id, socket.assigns.token, @max_reload_retries)}
+  end
 
   def handle_info(
-        {:document_renamed, id, title, _at},
-        %{assigns: %{document: %{id: id}}} = socket
-      ),
-      do: {:noreply, put_title(socket, title)}
+        {:reload_public_document, id, token, retries_left},
+        %{assigns: %{document: %{id: id}, token: token}} = socket
+      ) do
+    {:noreply, reload_public_document(socket, id, token, retries_left)}
+  end
 
   def handle_info(_msg, socket), do: {:noreply, socket}
 
-  defp put_title(socket, title) do
+  defp reload_public_document(socket, id, token, retries_left) do
+    case Document.get_public_document(token) do
+      {:ok, document} -> put_title(socket, document.title, document.updated_at)
+      {:error, :not_found} -> unavailable(socket)
+    end
+  rescue
+    DBConnection.ConnectionError ->
+      if retries_left > 0 do
+        Process.send_after(
+          self(),
+          {:reload_public_document, id, token, retries_left - 1},
+          @reload_retry_ms
+        )
+      end
+
+      socket
+  end
+
+  defp put_title(socket, title, at) do
     assign(socket,
-      document: %{socket.assigns.document | title: title},
+      document: %{socket.assigns.document | title: title, updated_at: at},
       page_title: title || gettext("Untitled")
     )
   end

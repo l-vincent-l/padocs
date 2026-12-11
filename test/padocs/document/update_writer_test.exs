@@ -101,4 +101,116 @@ defmodule Padocs.Document.UpdateWriterTest do
 
     assert texts(first) == ["a"]
   end
+
+  test "isolates a poison row after max_retries so other documents are still saved", %{
+    first: first,
+    second: second
+  } do
+    writer =
+      start_supervised!(
+        {UpdateWriter, name: nil, interval_ms: :timer.hours(1), max_retries: 2},
+        id: :poison_writer
+      )
+
+    now = DateTime.utc_now()
+    # nil data violates NOT NULL even though the document exists
+    UpdateWriter.append(writer, first.id, nil, now, now)
+    append(writer, second, "kept")
+
+    log =
+      capture_log(fn ->
+        assert UpdateWriter.sync(writer) == :error
+        # Isolating drops the poison row and writes the valid one, but still
+        # reports :error because one update was lost.
+        assert UpdateWriter.sync(writer) == :error
+        # Nothing pending left: subsequent sync succeeds.
+        assert UpdateWriter.sync(writer) == :ok
+      end)
+
+    assert log =~ "Dropped 1 unwriteable document updates"
+    assert texts(second) == ["kept"]
+  end
+
+  test "keeps valid updates for retry across transient database outages", %{
+    first: first
+  } do
+    flag = :atomics.new(1, [])
+    :atomics.put(flag, 1, 1)
+
+    insert_fun = fn rows ->
+      if :atomics.get(flag, 1) == 1 do
+        raise DBConnection.ConnectionError, message: "database busy"
+      else
+        Repo.insert_all(Update, rows)
+      end
+    end
+
+    writer =
+      start_supervised!(
+        {UpdateWriter,
+         name: nil, interval_ms: :timer.hours(1), max_retries: 2, insert_fun: insert_fun},
+        id: :transient_writer
+      )
+
+    append(writer, first, "survives outage")
+
+    capture_log(fn ->
+      assert UpdateWriter.sync(writer) == :error
+      # Even after hitting max_retries, transient DB errors keep rows pending.
+      assert UpdateWriter.sync(writer) == :error
+    end)
+
+    assert texts(first) == []
+
+    :atomics.put(flag, 1, 0)
+    assert UpdateWriter.sync(writer) == :ok
+    assert texts(first) == ["survives outage"]
+  end
+
+  test "stops isolation on the first transient failure after subdivision and keeps the suffix in order",
+       %{first: first} do
+    calls = :atomics.new(1, [])
+
+    insert_fun = fn rows ->
+      case :atomics.add_get(calls, 1, 1) do
+        # Batch attempts 1 & 2 fail transiently, triggering isolation.
+        n when n in [1, 2] ->
+          raise DBConnection.ConnectionError, message: "database busy"
+
+        # Isolation attempt on the 2-row chunk fails permanently to force binary subdivision.
+        3 ->
+          raise %Exqlite.Error{message: "FOREIGN KEY constraint failed"}
+
+        # The subdivided left single-row attempt fails transiently; the right suffix
+        # must stay queued and not be attempted until recovery.
+        4 ->
+          assert length(rows) == 1
+          raise DBConnection.ConnectionError, message: "database busy"
+
+        _ ->
+          Repo.insert_all(Update, rows)
+      end
+    end
+
+    writer =
+      start_supervised!(
+        {UpdateWriter,
+         name: nil, interval_ms: :timer.hours(1), max_retries: 2, insert_fun: insert_fun},
+        id: :ordered_transient_writer
+      )
+
+    append(writer, first, "first")
+    append(writer, first, "second")
+
+    capture_log(fn ->
+      assert UpdateWriter.sync(writer) == :error
+      # Isolation subdivides, hits transient error on "first", and stops without writing "second".
+      assert UpdateWriter.sync(writer) == :error
+    end)
+
+    assert texts(first) == []
+
+    assert UpdateWriter.sync(writer) == :ok
+    assert texts(first) == ["first", "second"]
+  end
 end
