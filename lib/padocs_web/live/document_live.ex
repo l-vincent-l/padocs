@@ -22,8 +22,6 @@ defmodule PadocsWeb.DocumentLive do
   @rename_reload_retry_ms 200
 
   def render(assigns) do
-    assigns = assign(assigns, :children, SidebarComponents.children(assigns.documents))
-
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} full_width sidebar>
       <link phx-track-static rel="stylesheet" href={~p"/assets/js/blocknote.css"} />
@@ -95,7 +93,7 @@ defmodule PadocsWeb.DocumentLive do
                   document={@document}
                   ancestors={@ancestors}
                   documents={@documents}
-                  children={@children}
+                  children={SidebarComponents.children(@documents)}
                   can_edit?={@can_edit?}
                   history_open?={@history_open?}
                 />
@@ -241,7 +239,7 @@ defmodule PadocsWeb.DocumentLive do
             document={@document}
             ancestors={@ancestors}
             documents={@documents}
-            children={@children}
+            children={SidebarComponents.children(@documents)}
             loaded={@loaded}
             expanded={@expanded}
             user_id={@current_user.id}
