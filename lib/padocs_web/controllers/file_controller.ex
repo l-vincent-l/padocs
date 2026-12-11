@@ -102,16 +102,44 @@ defmodule PadocsWeb.FileController do
   end
 
   # RFC 9110 §13.1.2: If-None-Match is a comma-separated list of entity-tags
-  # (weak comparison applies to GET/HEAD) or `*`.
+  # (weak comparison applies to GET/HEAD) or `*`. Commas inside quoted
+  # opaque-tags are part of the tag and must not split it.
   defp etag_matches?(conn, etag) do
     conn
     |> get_req_header("if-none-match")
-    |> Enum.flat_map(&String.split(&1, ",", trim: true))
-    |> Enum.any?(fn raw ->
-      candidate = String.trim(raw)
+    |> Enum.flat_map(&split_etags/1)
+    |> Enum.any?(fn candidate ->
       candidate == "*" or candidate == etag or candidate == "W/#{etag}"
     end)
   end
+
+  defp split_etags(header), do: split_etags(header, false, "", [])
+
+  defp split_etags(<<>>, _in_quotes, current, acc) do
+    acc =
+      case String.trim(current) do
+        "" -> acc
+        trimmed -> [trimmed | acc]
+      end
+
+    Enum.reverse(acc)
+  end
+
+  defp split_etags(<<"\"", rest::binary>>, in_quotes, current, acc),
+    do: split_etags(rest, not in_quotes, current <> "\"", acc)
+
+  defp split_etags(<<",", rest::binary>>, false, current, acc) do
+    acc =
+      case String.trim(current) do
+        "" -> acc
+        trimmed -> [trimmed | acc]
+      end
+
+    split_etags(rest, false, "", acc)
+  end
+
+  defp split_etags(<<byte, rest::binary>>, in_quotes, current, acc),
+    do: split_etags(rest, in_quotes, <<current::binary, byte>>, acc)
 
   defp put_image_headers(conn, file, etag) do
     conn

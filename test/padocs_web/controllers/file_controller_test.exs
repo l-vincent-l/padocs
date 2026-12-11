@@ -106,6 +106,13 @@ defmodule PadocsWeb.FileControllerTest do
       |> get(~p"/files/#{file.id}")
 
     assert response(wildcard_match, 304) == ""
+
+    quoted_comma_star =
+      build_conn()
+      |> put_req_header("if-none-match", ~s("a,*,b"))
+      |> get(~p"/files/#{file.id}")
+
+    assert response(quoted_comma_star, 200) == @png
   end
 
   test "returns 503 when a local file is missing on disk", %{
