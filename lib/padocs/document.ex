@@ -486,6 +486,8 @@ defmodule Padocs.Document do
 
   # The best rank of the user of `user_id` on each of the documents of `ids`
   # they can access.
+  defp user_ranks(_user_id, []), do: %{}
+
   defp user_ranks(user_id, ids) do
     Repo.all(
       from a in subquery(ranks(%User{id: user_id})),
@@ -673,12 +675,11 @@ defmodule Padocs.Document do
         with {:ok, sibling} <- get_document(sibling_id, user),
              {:ok, document} <- get_document(id, user),
              parent_id when not is_nil(parent_id) <- sibling.parent_id,
-             false <- sibling.id == document.id,
-             {:ok, index, others} <- sibling_index(parent_id, document.id, sibling.id, place) do
+             false <- sibling.id == document.id do
           if document.parent_id == parent_id do
-            reorder_document_in_tx(document, parent_id, index, others, user)
+            reorder_document_in_tx(document, parent_id, sibling.id, place, user)
           else
-            move_document_in_tx(document, parent_id, user, index, others)
+            move_document_in_tx(document, parent_id, user, {:sibling, sibling.id, place})
           end
         else
           {:error, _} -> {:error, :not_found}
@@ -709,15 +710,17 @@ defmodule Padocs.Document do
     end
   end
 
-  defp reorder_document_in_tx(document, parent_id, index, others, user) do
+  defp reorder_document_in_tx(document, parent_id, sibling_id, place, user) do
     with {:ok, parent} <- get_document(parent_id, user),
-         true <- Policy.can?(parent.role, :write) do
+         true <- Policy.can?(parent.role, :write),
+         {:ok, index, others} <- sibling_index(parent_id, document.id, sibling_id, place) do
       ids = put_position(parent_id, document.id, index, others)
 
       {:ok,
        {:reordered, %{document | position: Enum.find_index(ids, &(&1 == document.id))}, parent_id,
         ids}}
     else
+      {:error, :not_found} -> {:error, :not_found}
       _ -> {:error, :forbidden}
     end
   end
@@ -801,11 +804,12 @@ defmodule Padocs.Document do
     end
   end
 
-  defp move_document_in_tx(document, parent_id, user, position, others \\ nil) do
+  defp move_document_in_tx(document, parent_id, user, position) do
     if Policy.can?(document.role, :share) do
       ids = subtree_ids(document.id)
 
-      with {:ok, parent_id} <- destination(document, parent_id, ids, user) do
+      with {:ok, parent_id} <- destination(document, parent_id, ids, user),
+           {:ok, index, others} <- resolve_position(parent_id, document.id, position) do
         # Only the users with a role on the old or new parent can see theirs
         # change, on the live documents moved.
         live_ids =
@@ -818,7 +822,7 @@ defmodule Padocs.Document do
           set: [parent_id: parent_id]
         )
 
-        children = put_position(parent_id, document.id, position, others)
+        children = put_position(parent_id, document.id, index, others)
 
         changes =
           for user_id <- users,
@@ -834,6 +838,11 @@ defmodule Padocs.Document do
       {:error, :forbidden}
     end
   end
+
+  defp resolve_position(parent_id, document_id, {:sibling, sibling_id, place}),
+    do: sibling_index(parent_id, document_id, sibling_id, place)
+
+  defp resolve_position(_parent_id, _document_id, position), do: {:ok, position, nil}
 
   defp broadcast_move(document, changes, children) do
     for {id, user_id, role} <- changes, do: broadcast_role(id, user_id, role)

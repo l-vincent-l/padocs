@@ -152,18 +152,16 @@ defmodule PadocsWeb.PublicDocumentLive do
     do: {:noreply, unavailable(socket)}
 
   def handle_info(
-        {:document_updated, id, _at, title},
-        %{assigns: %{document: %{id: id} = document}} = socket
-      ),
-      do: {:noreply, put_title(socket, title, document.updated_at)}
-
-  def handle_info(
-        {:document_renamed, id, title, at},
-        %{assigns: %{document: %{id: id} = document}} = socket
-      ) do
-    if stale_update?(at, document.updated_at),
-      do: {:noreply, socket},
-      else: {:noreply, put_title(socket, title, at)}
+        {event, id, _at, _title},
+        %{assigns: %{document: %{id: id}}} = socket
+      )
+      when event in [:document_updated, :document_renamed] do
+    # Re-read the document as the single source of truth so delayed renames and
+    # automatic dated titles on body saves can never overwrite each other out of order.
+    case Document.get_public_document(socket.assigns.token) do
+      {:ok, document} -> {:noreply, put_title(socket, document.title, document.updated_at)}
+      {:error, :not_found} -> {:noreply, unavailable(socket)}
+    end
   end
 
   def handle_info(_msg, socket), do: {:noreply, socket}
@@ -174,9 +172,4 @@ defmodule PadocsWeb.PublicDocumentLive do
       page_title: title || gettext("Untitled")
     )
   end
-
-  defp stale_update?(%DateTime{} = at, %DateTime{} = current),
-    do: DateTime.compare(at, current) == :lt
-
-  defp stale_update?(_at, _current), do: false
 end

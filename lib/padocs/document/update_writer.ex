@@ -192,9 +192,10 @@ defmodule Padocs.Document.UpdateWriter do
   end
 
   # Only permanent schema/constraint violations justify dropping an update;
-  # lock, connection, or storage outages must keep the row for retry (ADR 0009).
+  # lock, connection, ETS/repo-restart, or storage outages must keep the row
+  # for retry (ADR 0009).
   defp permanent_row_error?(%Ecto.ConstraintError{}), do: true
-  defp permanent_row_error?(%ArgumentError{}), do: true
+  defp permanent_row_error?(%Ecto.ChangeError{}), do: true
 
   defp permanent_row_error?(error) do
     message = error |> Exception.message() |> String.downcase()

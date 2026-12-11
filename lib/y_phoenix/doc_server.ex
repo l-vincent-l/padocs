@@ -352,8 +352,17 @@ defmodule YPhoenix.DocServer do
   def handle_info(msg, state) do
     case state.assigns.access.handle_info(msg, state.assigns.access_state) do
       {:ok, access_state} ->
-        state = assign(state, :access_state, access_state)
-        {:noreply, assign(state, :clients, update_permissions(state))}
+        state =
+          state
+          |> assign(:access_state, access_state)
+          |> then(&assign(&1, :clients, update_permissions(&1)))
+
+        state =
+          if active_users?(state),
+            do: state,
+            else: (state.assigns.shutdown_timer_ref && state) || schedule_shutdown(state)
+
+        {:noreply, state}
 
       :ignore ->
         {:noreply, state}

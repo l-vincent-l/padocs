@@ -156,34 +156,35 @@ defmodule Padocs.Document.Search do
   def index_documents([]), do: :ok
 
   def index_documents(ids) do
-    ids
-    |> Enum.chunk_every(@chunk_size)
-    |> Enum.reduce_while(:ok, fn chunk, :ok ->
-      case index_chunk(chunk) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
-  end
+    # Prepare texts and stems outside the write transaction (chunked to stay
+    # well under SQLite's parameter limit), then commit all chunks atomically
+    # in one transaction (ADR 0020).
+    chunks =
+      for chunk <- Enum.chunk_every(ids, @chunk_size) do
+        documents =
+          for {document, text} <- Document.list_documents_with_text(chunk) do
+            {document, text, stems(document.title || ""), stems(text)}
+          end
 
-  defp index_chunk(ids) do
-    documents =
-      for {document, text} <- Document.list_documents_with_text(ids) do
-        {document, text, stems(document.title || ""), stems(text)}
+        found = for {document, _, _, _} <- documents, do: document.id
+        {chunk, documents, chunk -- found}
       end
 
-    found = for {document, _, _, _} <- documents, do: document.id
-
-    # analyzed before the transaction, which holds the database's lock
     Repo.transact(fn ->
-      # the stems of the indexed documents, then the rows of those deleted
-      Repo.query!(
-        "DELETE FROM search_index WHERE rowid IN (SELECT id FROM search_documents WHERE document_id IN (SELECT value FROM json_each(?)))",
-        [Jason.encode!(ids)]
-      )
+      for {chunk, documents, missing} <- chunks do
+        # the stems of the indexed documents, then the rows of those deleted
+        Repo.query!(
+          "DELETE FROM search_index WHERE rowid IN (SELECT id FROM search_documents WHERE document_id IN (SELECT value FROM json_each(?)))",
+          [Jason.encode!(chunk)]
+        )
 
-      Repo.delete_all(from s in SearchDocument, where: s.document_id in ^(ids -- found))
-      add(documents)
+        if missing != [] do
+          Repo.delete_all(from s in SearchDocument, where: s.document_id in ^missing)
+        end
+
+        add(documents)
+      end
+
       {:ok, ids}
     end)
     |> case do

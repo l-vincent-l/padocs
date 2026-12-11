@@ -2260,6 +2260,7 @@ defmodule PadocsWeb.DocumentLive do
        # the empty documents left, deleted a few seconds later (see YPersistence)
        body_empty?: false,
        deleting: MapSet.new(),
+       deleting_tokens: %{},
        # the archive being imported: the id and the parent's of each of its
        # documents not created yet, by key (see "import_archive_plan")
        archive_plan: %{}
@@ -2342,6 +2343,7 @@ defmodule PadocsWeb.DocumentLive do
 
     socket
     |> update(:deleting, &MapSet.delete(&1, document.id))
+    |> update(:deleting_tokens, &Map.delete(&1, document.id))
     |> assign(
       ancestors: ancestors,
       expanded:
@@ -2441,8 +2443,12 @@ defmodule PadocsWeb.DocumentLive do
       not connected?(socket) or Enum.all?(viewers(document.id), &(&1.id == user.id))
 
     if empty? and blank?(document.title) and alone? and not Document.has_children?(document.id) do
-      Process.send_after(self(), {:forget_deleting, document.id}, :timer.seconds(15))
-      update(socket, :deleting, &MapSet.put(&1, document.id))
+      token = make_ref()
+      Process.send_after(self(), {:forget_deleting, document.id, token}, :timer.seconds(15))
+
+      socket
+      |> update(:deleting, &MapSet.put(&1, document.id))
+      |> update(:deleting_tokens, &Map.put(&1, document.id, token))
     else
       socket
     end
@@ -2450,30 +2456,53 @@ defmodule PadocsWeb.DocumentLive do
 
   defp blank?(title), do: is_nil(title) or String.trim(title) == ""
 
-  def handle_info({:forget_deleting, document_id}, socket),
-    do: {:noreply, update(socket, :deleting, &MapSet.delete(&1, document_id))}
+  def handle_info({:forget_deleting, document_id, token}, socket) do
+    if Map.get(socket.assigns.deleting_tokens, document_id) == token do
+      {:noreply,
+       socket
+       |> update(:deleting, &MapSet.delete(&1, document_id))
+       |> update(:deleting_tokens, &Map.delete(&1, document_id))}
+    else
+      {:noreply, socket}
+    end
+  end
 
   def handle_info(
         {:document_updated, document_id, at, title},
         %{assigns: %{document: %{id: document_id}}} = socket
       ) do
-    {:noreply, socket |> assign(last_update: at) |> put_saved_title(title)}
+    {:noreply,
+     socket
+     |> assign(last_update: latest_time(socket.assigns.last_update, at))
+     |> put_saved_title(title)}
   end
 
   def handle_info({:document_updated, _document_id, _at, _title}, socket), do: {:noreply, socket}
 
   # Renamed on another page (or this one, then already shown). The input keeps
   # what this user is typing: LiveView does not patch a focused input. Ignore
-  # stale broadcasts arriving after a newer rename already committed.
+  # stale broadcasts arriving after a newer rename already committed, and still
+  # record `at` when the title matches so an older delayed broadcast cannot win.
   def handle_info(
         {:document_renamed, document_id, title, at},
         %{assigns: %{document: %{id: document_id} = document}} = socket
       ) do
-    if stale_update?(at, document.updated_at) or title == document.title do
-      {:noreply, socket}
-    else
-      {:noreply,
-       socket |> assign(last_update: at) |> put_title(%{document | title: title, updated_at: at})}
+    cond do
+      stale_update?(at, document.updated_at) ->
+        {:noreply, socket}
+
+      title == document.title ->
+        {:noreply,
+         assign(socket,
+           document: %{document | updated_at: at},
+           last_update: latest_time(socket.assigns.last_update, at)
+         )}
+
+      true ->
+        {:noreply,
+         socket
+         |> assign(last_update: latest_time(socket.assigns.last_update, at))
+         |> put_title(%{document | title: title, updated_at: at})}
     end
   end
 
@@ -2497,6 +2526,7 @@ defmodule PadocsWeb.DocumentLive do
       socket
       |> update(:documents, &Map.delete(&1, document_id))
       |> update(:deleting, &MapSet.delete(&1, document_id))
+      |> update(:deleting_tokens, &Map.delete(&1, document_id))
       |> reload_trash()
 
     if match?(%{id: ^document_id}, socket.assigns.document) do
@@ -3384,4 +3414,10 @@ defmodule PadocsWeb.DocumentLive do
     do: DateTime.compare(at, current) == :lt
 
   defp stale_update?(_at, _current), do: false
+
+  defp latest_time(%DateTime{} = current, %DateTime{} = at) do
+    if DateTime.compare(at, current) == :lt, do: current, else: at
+  end
+
+  defp latest_time(_current, at), do: at
 end
