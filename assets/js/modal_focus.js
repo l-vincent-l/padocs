@@ -12,6 +12,8 @@ const FOCUSABLE = [
 export const ModalFocus = {
   mounted() {
     this.previousFocus = document.activeElement
+    if (this.el.getAttribute("aria-modal") !== "true") return
+
     this.onKeyDown = event => {
       if (event.key !== "Tab") return
 
@@ -38,7 +40,7 @@ export const ModalFocus = {
   },
 
   destroyed() {
-    this.el.removeEventListener("keydown", this.onKeyDown)
+    if (this.onKeyDown) this.el.removeEventListener("keydown", this.onKeyDown)
     if (
       this.previousFocus instanceof HTMLElement &&
       this.previousFocus.isConnected &&

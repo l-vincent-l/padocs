@@ -418,6 +418,16 @@
     padding-inline: 0 !important;
   }
 
+  :root,
+  [data-theme="light"],
+  [data-theme="dark"] {
+    --color-base-100: #fff;
+    --color-base-200: #f5f5f5;
+    --color-base-300: #e5e5e5;
+    --color-base-content: #000;
+    --color-document: #000;
+  }
+
   body {
     background: #fff !important;
     color: #000 !important;
