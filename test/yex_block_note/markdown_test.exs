@@ -154,5 +154,24 @@ defmodule YexBlockNote.MarkdownTest do
       assert YexBlockNote.Markdown.to_markdown(blocks) ==
                "###### Deep\n\n`` `code` `` [Wiki \\[en\\]](https://example.com/Elixir_%28lang%29) [`a[b]`](https://example.com/code) [\\`a\\[b\\]\\`](https://example.com/plain)"
     end
+
+    test "normalizes line breaks inside inline code so backticks never open a fenced block" do
+      blocks = [
+        %{
+          type: "paragraph",
+          props: %{},
+          content: [%{text: "a\n``b", styles: %{"code" => true}}],
+          children: []
+        },
+        %{
+          type: "paragraph",
+          props: %{},
+          content: [%{text: "after", styles: %{}}],
+          children: []
+        }
+      ]
+
+      assert YexBlockNote.Markdown.to_markdown(blocks) == "```a ``b```\n\nafter"
+    end
   end
 end

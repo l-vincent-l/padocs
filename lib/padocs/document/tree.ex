@@ -265,9 +265,7 @@ defmodule Padocs.Document.Tree do
 
   defp move_document_in_tx(document, parent_id, user, position) do
     if Policy.can?(document.role, :share) do
-      ids = Queries.subtree_ids(document.id)
-
-      with {:ok, parent_id} <- destination(document, parent_id, ids, user),
+      with {:ok, parent_id} <- destination(document, parent_id, user),
            {:ok, index, others} <- resolve_position(parent_id, document.id, position) do
         # Only the users whose inherited rank from the parent changes can see
         # their effective role change on the live documents moved.
@@ -317,12 +315,12 @@ defmodule Padocs.Document.Tree do
     )
   end
 
-  defp destination(%Document{owner_id: owner_id}, nil, _ids, %{id: owner_id}), do: {:ok, nil}
-  defp destination(_document, nil, _ids, _user), do: {:error, :forbidden}
+  defp destination(%Document{owner_id: owner_id}, nil, %{id: owner_id}), do: {:ok, nil}
+  defp destination(_document, nil, _user), do: {:error, :forbidden}
 
-  defp destination(_document, parent_id, ids, user) do
+  defp destination(%Document{id: id}, parent_id, user) do
     with {:ok, parent_id} <- Ecto.UUID.cast(parent_id),
-         false <- parent_id in ids,
+         false <- ancestor_of?(id, parent_id),
          {:ok, parent} <- Queries.get_document(parent_id, user),
          true <- Policy.can?(parent.role, :write) do
       {:ok, parent_id}
@@ -330,6 +328,26 @@ defmodule Padocs.Document.Tree do
       true -> {:error, :cycle}
       _ -> {:error, :forbidden}
     end
+  end
+
+  defp ancestor_of?(id, id), do: true
+
+  defp ancestor_of?(document_id, target_id) do
+    first =
+      from d in Document,
+        where: d.id == ^target_id,
+        select: %{id: d.id, parent_id: d.parent_id}
+
+    next =
+      from d in Document,
+        join: a in "ancestors",
+        on: d.id == a.parent_id,
+        select: %{id: d.id, parent_id: d.parent_id}
+
+    from(a in "ancestors", where: a.id == ^document_id)
+    |> recursive_ctes(true)
+    |> with_cte("ancestors", as: ^union_all(first, ^next))
+    |> Repo.exists?()
   end
 
   # The numeric rank of each user with a role on the document of `id`,

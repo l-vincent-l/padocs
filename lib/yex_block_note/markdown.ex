@@ -194,6 +194,10 @@ defmodule YexBlockNote.Markdown do
   defp clamp_level(_), do: 1
 
   defp inline_code(text) do
+    # CommonMark normalizes line endings to spaces inside inline code spans;
+    # doing it before adding fences prevents a newline followed by `` from
+    # becoming a fenced code block that swallows following paragraphs.
+    text = String.replace(text, ~r/\r\n|\r|\n/, " ")
     ticks = String.duplicate("`", max_backticks(text) + 1)
 
     if String.starts_with?(text, "`") or String.ends_with?(text, "`") do

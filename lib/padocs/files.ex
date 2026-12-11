@@ -274,20 +274,9 @@ defmodule Padocs.Files do
         set: [deleting_at: now]
       )
 
-    case delete_stored_ids(reserved) do
-      [] ->
-        0
-
-      deleted ->
-        {count, _} =
-          Repo.delete_all(
-            from(f in StoredFile,
-              where: f.id in ^deleted and not is_nil(f.deleting_at)
-            )
-          )
-
-        count
-    end
+    reserved
+    |> delete_stored_ids()
+    |> delete_reserved_rows(nil)
   end
 
   @doc "The ids of the files of the documents of `document_ids`."
@@ -374,32 +363,48 @@ defmodule Padocs.Files do
       # Reserve files before touching remote storage so failed deletions keep
       # `deleting_at` set and are retried by `delete_pending/1` without
       # resetting `files_checked_at` (which would starve other documents).
-      {_count, reserved} =
-        Repo.update_all(
-          from(f in StoredFile,
-            where: f.id in ^unused and f.document_id == ^id and is_nil(f.deleting_at),
-            select: f.id
-          ),
-          set: [deleting_at: now]
-        )
-
-      case delete_stored_ids(reserved) do
-        [] ->
-          0
-
-        ids ->
-          {count, _} =
-            Repo.delete_all(
+      reserved =
+        unused
+        |> Enum.chunk_every(500)
+        |> Enum.flat_map(fn chunk ->
+          {_count, ids} =
+            Repo.update_all(
               from(f in StoredFile,
-                where: f.id in ^ids and f.document_id == ^id and not is_nil(f.deleting_at)
-              )
+                where: f.id in ^chunk and f.document_id == ^id and is_nil(f.deleting_at),
+                select: f.id
+              ),
+              set: [deleting_at: now]
             )
 
-          count
-      end
+          ids
+        end)
+
+      reserved
+      |> delete_stored_ids()
+      |> delete_reserved_rows(id)
     else
       _ -> 0
     end
+  end
+
+  defp delete_reserved_rows([], _document_id), do: 0
+
+  defp delete_reserved_rows(ids, document_id) do
+    ids
+    |> Enum.chunk_every(500)
+    |> Enum.reduce(0, fn chunk, total ->
+      query =
+        if document_id do
+          from(f in StoredFile,
+            where: f.id in ^chunk and f.document_id == ^document_id and not is_nil(f.deleting_at)
+          )
+        else
+          from(f in StoredFile, where: f.id in ^chunk and not is_nil(f.deleting_at))
+        end
+
+      {count, _} = Repo.delete_all(query)
+      total + count
+    end)
   end
 
   # In the log of another document: the raw updates, which keep even what

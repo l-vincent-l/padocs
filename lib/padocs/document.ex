@@ -250,13 +250,21 @@ defmodule Padocs.Document do
   uncompacted updates in one deferred read transaction, then merges outside it.
   """
   def get_document_with_content(id, user) do
-    fields = [:snapshot, :snapshot_update_id | Queries.listed_fields()]
-
     result =
       Repo.transact(
         fn ->
-          with {:ok, document} <- Queries.get_document(id, user, fields) do
+          with {:ok, document} <- Queries.get_document(id, user),
+               {snapshot, snapshot_update_id} <-
+                 Repo.one(
+                   from d in Document,
+                     where: d.id == ^document.id,
+                     select: {d.snapshot, d.snapshot_update_id}
+                 ) do
+            document = %{document | snapshot: snapshot, snapshot_update_id: snapshot_update_id}
             {:ok, {document, History.tail_updates(document)}}
+          else
+            nil -> {:error, :not_found}
+            error -> error
           end
         end,
         mode: :deferred
