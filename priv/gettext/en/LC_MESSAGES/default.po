@@ -11,13 +11,13 @@ msgstr ""
 "Language: en\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "%m/%d %H:%M"
 msgstr ""
 
 #: lib/padocs_web/components/document_components.ex
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #: lib/padocs_web/live/preferences_live.ex
 #, elixir-autogen, elixir-format
 msgid "%m/%d/%Y"
@@ -34,6 +34,7 @@ msgid "%m/%d/%Y %H:%M:%S"
 msgstr ""
 
 #: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "%m/%d/%Y at %H:%M"
 msgstr ""
@@ -48,7 +49,7 @@ msgstr ""
 msgid "%{email} is now an editor"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "(you)"
 msgstr ""
@@ -63,12 +64,12 @@ msgstr ""
 msgid "Actions"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Actions of the document"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Add a tag"
 msgstr ""
@@ -95,7 +96,7 @@ msgstr[1] ""
 msgid "Anonymous reader"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Anyone with this link reads the document, without an account, but not its sub-documents."
 msgstr ""
@@ -105,7 +106,7 @@ msgstr ""
 msgid "Attempting to reconnect"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Back to the document"
 msgstr ""
@@ -125,18 +126,18 @@ msgstr ""
 msgid "Click this link to reset your password:"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #: lib/padocs_web/live/search_modal.ex
 #, elixir-autogen, elixir-format
 msgid "Close"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Close the history"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Close the menu"
 msgstr ""
@@ -147,22 +148,22 @@ msgstr ""
 msgid "Confirm your email address"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Copied"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Copy"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Create a link"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Creating…"
 msgstr ""
@@ -197,12 +198,12 @@ msgstr ""
 msgid "Deleted on %{at} UTC"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Disable"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Disable the public link? The people who have it will no longer read the document."
 msgstr ""
@@ -219,17 +220,17 @@ msgid "Document shared with %{email}"
 msgstr ""
 
 #: lib/padocs_web/components/document_components.ex
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Documents with the tag “%{tag}”"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Drag to resize, double-click for the default width"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Editor"
 msgstr ""
@@ -249,12 +250,12 @@ msgstr ""
 msgid "Empty the trash"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Export as"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Export…"
 msgstr ""
@@ -269,12 +270,12 @@ msgstr ""
 msgid "File unavailable"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Fold the menu"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Fold the menu (Ctrl+\\)"
 msgstr ""
@@ -284,7 +285,7 @@ msgstr ""
 msgid "Forgot your password?"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Given by the parent documents: they are changed from these documents."
 msgstr ""
@@ -294,12 +295,12 @@ msgstr ""
 msgid "Hello, %{email}! Click this link to sign in:"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "History"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "History…"
 msgstr ""
@@ -319,22 +320,22 @@ msgstr ""
 msgid "Incorrect email or password"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Inherited accesses"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Inherited from “%{title}”"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Invite"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Inviting…"
 msgstr ""
@@ -365,7 +366,7 @@ msgstr ""
 msgid "Link unavailable"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #: lib/padocs_web/live/public_document_live.ex
 #, elixir-autogen, elixir-format
 msgid "Loading the document"
@@ -376,12 +377,13 @@ msgstr ""
 msgid "Member"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Move to the root"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Move to…"
 msgstr ""
@@ -396,32 +398,33 @@ msgstr ""
 msgid "Need an account?"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "New document"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "New link"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "New sub-document"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "New sub-document of “%{title}”"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "New tag"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "No access of its own to this document."
 msgstr ""
@@ -436,12 +439,12 @@ msgstr ""
 msgid "No document shared with you"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "No edit saved yet."
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "No other document to put it in."
 msgstr ""
@@ -451,12 +454,12 @@ msgstr ""
 msgid "No result"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Not shared yet."
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Offline — your edits are kept on this device"
 msgstr ""
@@ -466,7 +469,7 @@ msgstr ""
 msgid "Open the menu"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Owner"
 msgstr ""
@@ -481,7 +484,7 @@ msgstr ""
 msgid "Password confirmation"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Public link"
 msgstr ""
@@ -496,12 +499,12 @@ msgstr ""
 msgid "Public link disabled"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Put in the trash"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Put this document and its sub-documents in the trash?"
 msgstr ""
@@ -526,12 +529,12 @@ msgstr ""
 msgid "Remember me"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Remove %{email}"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Remove the access of %{email}?"
 msgstr ""
@@ -541,7 +544,7 @@ msgstr ""
 msgid "Remove the filter “%{filter}”"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Remove the tag “%{tag}”"
 msgstr ""
@@ -551,12 +554,12 @@ msgstr ""
 msgid "Remove “%{filter}”"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Replace the content of the document with this version? The edits made since stay in the history."
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Replace with a new link: the current one will stop working"
 msgstr ""
@@ -572,18 +575,18 @@ msgstr ""
 msgid "Reset your password"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #: lib/padocs_web/live/search_modal.ex
 #, elixir-autogen, elixir-format
 msgid "Restore"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Restore this version"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #: lib/padocs_web/live/search_modal.ex
 #, elixir-autogen, elixir-format
 msgid "Restore “%{title}”"
@@ -594,17 +597,18 @@ msgstr ""
 msgid "Results"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Role of %{email}"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Root"
 msgstr ""
 
 #: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #: lib/padocs_web/live/search_modal.ex
 #, elixir-autogen, elixir-format
 msgid "Search"
@@ -630,12 +634,12 @@ msgstr ""
 msgid "Send a reset link"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Share this document"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Share, move, export…"
 msgstr ""
@@ -645,7 +649,7 @@ msgstr ""
 msgid "Shared with me"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Share…"
 msgstr ""
@@ -693,17 +697,18 @@ msgstr ""
 msgid "Something went wrong!"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Sub-documents of “%{title}”"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Synced"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Syncing…"
 msgstr ""
@@ -713,12 +718,12 @@ msgstr ""
 msgid "System theme"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "The current link will stop working. Create a new link?"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "The edits, by minute, then by hour, day and week as they age (UTC)."
 msgstr ""
@@ -734,7 +739,7 @@ msgstr ""
 msgid "The link is invalid or it has expired."
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "The person must already have an account."
 msgstr ""
@@ -749,7 +754,7 @@ msgstr ""
 msgid "The search is not available"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "The server does not answer, trying again soon"
 msgstr ""
@@ -789,12 +794,12 @@ msgstr ""
 msgid "This version was merged with a more recent one"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "To let people without an account read this document, read only."
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Today"
 msgstr ""
@@ -804,12 +809,12 @@ msgstr ""
 msgid "Trash"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Unfold the menu"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Unfold the menu (Ctrl+\\)"
 msgstr ""
@@ -822,13 +827,16 @@ msgstr ""
 #: lib/padocs/document/export.ex
 #: lib/padocs_web/components/document_components.ex
 #: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #: lib/padocs_web/live/public_document_live.ex
 #: lib/padocs_web/live/search_modal.ex
 #, elixir-autogen, elixir-format
 msgid "Untitled"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Version of %{at} UTC"
 msgstr ""
@@ -843,7 +851,7 @@ msgstr ""
 msgid "Version restored"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Viewer"
 msgstr ""
@@ -853,12 +861,12 @@ msgstr ""
 msgid "We can't find the internet"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Width of the menu"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "Yesterday"
 msgstr ""
@@ -949,7 +957,7 @@ msgstr ""
 msgid "Your sign-in link"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "address@example.com"
 msgstr ""
@@ -964,22 +972,22 @@ msgstr ""
 msgid "or"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "read only"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "the latest"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "via %{title}"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "via a parent document"
 msgstr ""
@@ -1027,7 +1035,7 @@ msgstr ""
 msgid "“%{title}” restored"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
 msgid "“%{title}” will take the accesses of its new parent."
 msgstr ""
@@ -1138,12 +1146,12 @@ msgstr ""
 msgid "Tags:"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Empty: being deleted"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Empty: deleted when you leave it"
 msgstr ""
@@ -1153,27 +1161,28 @@ msgstr ""
 msgid "See the trash"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Sub-documents"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Remove from the page"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Manage the trash"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Path to the document"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Show the tree on the page"
 msgstr ""
@@ -1192,37 +1201,38 @@ msgid_plural "“%{name}”: %{count} documents imported"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "An Obsidian vault, a Logseq graph…"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Import"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Import a folder…"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Import files…"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Markdown, HTML, text, Word or zip"
 msgstr ""
 
 #: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Search (Ctrl+K)"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Show more"
 msgstr ""
