@@ -28,10 +28,13 @@ What limits each one now:
   messages grow as the square of the VUs.
 - **Readers of a busy document**: joining slows down first; each join and
   leave sends a presence diff to everyone in the document.
-- **Several documents**: on SQLite, memory rather than the database; the
-  updates of all the documents are written by `Padocs.Document.UpdateWriter`
-  in one `INSERT` a second. libSQL ran in a container next to the
-  application, without the network latency of Bunny Database.
+- **Several documents**: on SQLite, the pool of 3 connections
+  (`queue_target: 50 ms`) drops requests during bursts of reconnects,
+  compactions and FTS5 indexing before memory runs out; the updates of all the
+  documents are written by `Padocs.Document.UpdateWriter` in one `INSERT` a
+  second. On libSQL (running in a container next to the application, without
+  the network latency of Bunny Database), joining slows down near the CPU and
+  512 MB memory limits with zero errors.
 - **Search**: a search alone takes 10.4 ms mean / 14.0 ms p95 with FTS5 and
   the `memberships(user_id)` index (down from 15.5 ms / 22.1 ms); under load,
   the SQLite pool of 3 connections (`queue_target: 50 ms`) drops requests

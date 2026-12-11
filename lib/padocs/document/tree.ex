@@ -282,7 +282,6 @@ defmodule Padocs.Document.Tree do
         changes =
           move_role_changes(
             document.id,
-            ids,
             affected_users,
             old_parent_ranks,
             new_parent_ranks
@@ -345,35 +344,37 @@ defmodule Padocs.Document.Tree do
   end
 
   # Computes `{document_id, user_id, new_role}` for every live document in the
-  # moved subtree whose effective role changes for an affected user, in O(1)
-  # queries rather than 2 full-tree CTEs per user.
-  defp move_role_changes(_root_id, _ids, [], _old_ranks, _new_ranks), do: []
+  # moved subtree whose effective role changes for an affected user, joining
+  # memberships directly against the subtree CTE so only `affected_users` is
+  # chunked (avoiding a doc-chunks × user-chunks query product under the write
+  # lock).
+  defp move_role_changes(_root_id, [], _old_ranks, _new_ranks), do: []
 
-  defp move_role_changes(root_id, ids, affected_users, old_parent_ranks, new_parent_ranks) do
-    # Chunked to stay well under SQLite's 32,766 parameter limit even on huge
-    # subtrees or documents shared with many users.
+  defp move_role_changes(root_id, affected_users, old_parent_ranks, new_parent_ranks) do
+    live_subtree = live_subtree_cte(root_id)
+
     live_nodes =
-      ids
-      |> Enum.chunk_every(500)
-      |> Enum.flat_map(fn chunk ->
-        Repo.all(
-          from d in Document,
-            where: d.id in ^chunk and is_nil(d.deleted_at),
-            select: {d.id, d.parent_id, d.owner_id}
-        )
-      end)
-
-    live_ids = Enum.map(live_nodes, &elem(&1, 0))
+      from(d in Document,
+        join: s in "live_subtree",
+        on: d.id == s.id,
+        select: {d.id, d.parent_id, d.owner_id}
+      )
+      |> recursive_ctes(true)
+      |> with_cte("live_subtree", as: ^live_subtree)
+      |> Repo.all()
 
     memberships =
-      for doc_chunk <- Enum.chunk_every(live_ids, 500),
-          user_chunk <- Enum.chunk_every(affected_users, 500),
+      for user_chunk <- Enum.chunk_every(affected_users, 500),
           {key, role} <-
-            Repo.all(
-              from m in Membership,
-                where: m.document_id in ^doc_chunk and m.user_id in ^user_chunk,
-                select: {{m.document_id, m.user_id}, m.role}
-            ),
+            from(m in Membership,
+              join: s in "live_subtree",
+              on: m.document_id == s.id,
+              where: m.user_id in ^user_chunk,
+              select: {{m.document_id, m.user_id}, m.role}
+            )
+            |> recursive_ctes(true)
+            |> with_cte("live_subtree", as: ^live_subtree)
+            |> Repo.all(),
           into: %{} do
         {key, Queries.rank(role)}
       end
@@ -457,5 +458,21 @@ defmodule Padocs.Document.Tree do
           end)
         end
     end
+  end
+
+  defp live_subtree_cte(root_id) do
+    first =
+      from d in Document,
+        where: d.id == ^root_id and is_nil(d.deleted_at),
+        select: %{id: d.id}
+
+    next =
+      from d in Document,
+        join: s in "live_subtree",
+        on: d.parent_id == s.id,
+        where: is_nil(d.deleted_at),
+        select: %{id: d.id}
+
+    union_all(first, ^next)
   end
 end
