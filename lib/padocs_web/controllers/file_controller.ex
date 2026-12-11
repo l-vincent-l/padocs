@@ -6,6 +6,9 @@ defmodule PadocsWeb.FileController do
       of a document the user can write (BlockNote's `uploadFile`);
     * `POST /files` - an image of a Word file being imported, before its
       document exists (see `Padocs.Document.import_document/4`);
+    * `POST /files/copy` - an image an imported file links to, on another
+      site, copied by the server (see `Padocs.Files.copy/3`): its URL as the
+      request's body;
     * `GET /files/:id` - a file, to whoever can read it: sent from the local
       folder or read from a Bunny Storage zone, or by a redirect to a signed
       URL of the S3 bucket.
@@ -31,6 +34,30 @@ defmodule PadocsWeb.FileController do
     end
   end
 
+  def copy(%{assigns: %{current_user: nil}} = conn, _params),
+    do: conn |> put_status(:unauthorized) |> json(%{error: "unauthorized"})
+
+  def copy(conn, _params) do
+    with {:ok, url, conn} <- read_url(conn),
+         {:ok, file} <- Files.copy(conn.assigns.current_user, url, fetch_options()) do
+      conn |> put_status(:created) |> json(%{id: file.id, url: Files.url(file.id)})
+    else
+      {:error, reason, conn} -> error(conn, reason)
+      {:error, reason} -> error(conn, reason)
+    end
+  end
+
+  defp read_url(conn) do
+    case read_body(conn, length: 4096) do
+      {:ok, url, conn} -> {:ok, url, conn}
+      {:more, _partial, conn} -> {:error, :invalid_url, conn}
+      {:error, _reason} -> {:error, :unreadable, conn}
+    end
+  end
+
+  # For the tests, which serve the images from the loopback
+  defp fetch_options, do: Application.get_env(:padocs, Padocs.Files.Fetch, [])
+
   # The body, at most one byte more than a file may have, to tell it is too
   # large.
   defp read_file(conn) do
@@ -49,11 +76,18 @@ defmodule PadocsWeb.FileController do
         :too_many_pending -> :too_many_requests
         :unsupported_type -> :unsupported_media_type
         :storage -> :service_unavailable
+        # the site of an image to copy
+        reason when reason in [:forbidden_address, :invalid_url] -> :unprocessable_entity
+        reason when reason in [:unreachable, :timeout, :too_many_redirects] -> :bad_gateway
+        {:http_status, _} -> :bad_gateway
         _ -> :bad_request
       end
 
-    conn |> put_status(status) |> json(%{error: to_string(reason)})
+    conn |> put_status(status) |> json(%{error: error_name(reason)})
   end
+
+  defp error_name({:http_status, status}), do: "http_#{status}"
+  defp error_name(reason), do: to_string(reason)
 
   def show(conn, %{"id" => id}) do
     case Files.get_readable(id, conn.assigns.current_user) do

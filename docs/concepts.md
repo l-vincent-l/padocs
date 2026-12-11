@@ -150,6 +150,14 @@ own parser: an imported document reads as if typed in the editor, and the
 server needs no converter of its own. The tab must stay open until the
 import ends.
 
+The images an imported file links to on other sites (`![](https://…)`,
+`<img src="https://…">`) are copied by the server, as images of the
+document: its readers do not load them from there, which would tell that
+site who reads it, and they stay when the site removes them. The server
+only reaches public addresses, never its own network, and takes images
+only, of 10 MB at most. One it cannot copy (unreachable, not an image)
+stays a link. The message closing the import counts both.
+
 An archive or a folder, such as an Obsidian vault, the export of a Notion
 workspace, a Logseq graph, or any folder of documents:
 

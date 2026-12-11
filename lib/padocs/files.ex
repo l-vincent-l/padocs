@@ -29,7 +29,7 @@ defmodule Padocs.Files do
 
   alias Padocs.Document
   alias Padocs.Document.{History, Policy, Update}
-  alias Padocs.Files.Metadata
+  alias Padocs.Files.{Fetch, Metadata}
   alias Padocs.Files.StoredFile
   alias Padocs.SqliteRepo, as: Repo
 
@@ -118,6 +118,18 @@ defmodule Padocs.Files do
         Logger.error("File #{file.id} not stored: #{inspect(reason)}")
         Repo.delete!(file)
         {:error, :storage}
+    end
+  end
+
+  @doc """
+  Copies the image at `url`, an external link of a file `user` imports,
+  without document until the import creates it (see `upload/3`), the
+  download guarded by `Padocs.Files.Fetch`. `{:ok, file}`, or
+  `{:error, reason}`: those of `upload/3` and of `Padocs.Files.Fetch.get/2`.
+  """
+  def copy(user, url, fetch_opts \\ []) do
+    with {:ok, data} <- Fetch.get(url, fetch_opts) do
+      upload(user, nil, data)
     end
   end
 

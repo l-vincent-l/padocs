@@ -1226,3 +1226,17 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Show more"
 msgstr ""
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} external image copied"
+msgid_plural "%{count} external images copied"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} external image not reachable, left as a link"
+msgid_plural "%{count} external images not reachable, left as links"
+msgstr[0] ""
+msgstr[1] ""

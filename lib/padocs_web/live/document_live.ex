@@ -2619,7 +2619,13 @@ defmodule PadocsWeb.DocumentLive do
       {:reply, %{id: document.id},
        socket
        |> list_new_document(%{document | role: :owner})
-       |> put_flash(:info, imported_message(title, params["missing_images"]))}
+       |> put_flash(
+         :info,
+         Enum.join(
+           [imported_message(title, params["missing_images"]) | copied_images_message(params)],
+           ", "
+         )
+       )}
     else
       _ ->
         # its images, uploaded beforehand, are of no use
@@ -2704,6 +2710,7 @@ defmodule PadocsWeb.DocumentLive do
         ),
         left_out > 0 &&
           ngettext("%{count} file left out", "%{count} files left out", left_out)
+        | copied_images_message(params)
       ]
       |> Enum.filter(& &1)
       |> Enum.join(", ")
@@ -3331,6 +3338,25 @@ defmodule PadocsWeb.DocumentLive do
       )
 
   defp imported_message(title, _missing), do: gettext("“%{title}” imported", title: title)
+
+  # What became of the images an import linked on other sites: copied by the
+  # server, or left as links.
+  defp copied_images_message(params) do
+    copied = integer(params["copied_images"])
+    uncopied = integer(params["uncopied_images"])
+
+    [
+      copied > 0 &&
+        ngettext("%{count} external image copied", "%{count} external images copied", copied),
+      uncopied > 0 &&
+        ngettext(
+          "%{count} external image not reachable, left as a link",
+          "%{count} external images not reachable, left as links",
+          uncopied
+        )
+    ]
+    |> Enum.filter(& &1)
+  end
 
   defp megabytes(bytes) when is_integer(bytes) and bytes > 0, do: div(bytes, 1_000_000)
   defp megabytes(_bytes), do: 2
