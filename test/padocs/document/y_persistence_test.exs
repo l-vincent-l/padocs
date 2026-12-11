@@ -203,6 +203,19 @@ defmodule Padocs.Document.YPersistenceTest do
 
       assert Document.get_document!(document.id).title == nil
     end
+
+    test "already in the trash is not permanently deleted on unbind", %{document: document} do
+      doc = Yex.Doc.new()
+      state = YPersistence.bind(%{}, document.id, doc)
+
+      owner = Padocs.SqliteRepo.get!(Padocs.Accounts.User, document.owner_id)
+      :ok = Document.trash_document(document.id, owner)
+
+      YPersistence.unbind(state, document.id, doc)
+
+      assert [%{id: id}] = Document.list_trash(owner)
+      assert id == document.id
+    end
   end
 
   test "flush broadcasts the save time and title on the document topic",

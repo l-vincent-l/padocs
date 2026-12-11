@@ -68,40 +68,39 @@ defmodule YPhoenix.DocServer do
 
     presence.subscribe(topic)
 
-    user_count = presence.list_users(topic) |> length()
-
     shutdown_delay_ms = Keyword.get(option, :shutdown_delay_ms, @shutdown_delay_ms)
+
+    state =
+      assign(state, %{
+        topic: topic,
+        updates_topic: Keyword.get(option, :updates_topic),
+        doc_name: doc_name,
+        endpoint: endpoint,
+        persistence: persistence,
+        presence: presence,
+        access: access,
+        access_state: access_state,
+        # channel pid => %{actor, permission, monitor_ref}
+        clients: %{},
+        origin_clients_map: %{},
+        persistance_state: persistance_state,
+        flush_interval_ms: flush_interval_ms,
+        shutdown_delay_ms: shutdown_delay_ms,
+        shutdown_timer_ref: nil,
+        shutdown_token: nil,
+        awareness_throttle_ms:
+          Keyword.get(option, :awareness_throttle_ms, @awareness_throttle_ms),
+        awareness_window_open: false,
+        awareness_pending_clients: MapSet.new(),
+        awareness_pending_origin: :unset,
+        awareness_flush_timer_ref: nil
+      })
 
     # Clients are tracked once authorized (see YPhoenix.Channel): started for
     # a client then refused, the DocServer stops as if they had left.
-    shutdown_timer_ref =
-      if user_count <= 0, do: Process.send_after(self(), :delayed_shutdown, shutdown_delay_ms)
+    state = if active_users?(state), do: state, else: schedule_shutdown(state)
 
-    {:ok,
-     state
-     |> assign(%{
-       topic: topic,
-       updates_topic: Keyword.get(option, :updates_topic),
-       doc_name: doc_name,
-       endpoint: endpoint,
-       persistence: persistence,
-       presence: presence,
-       access: access,
-       access_state: access_state,
-       # channel pid => %{actor, permission, monitor_ref}
-       clients: %{},
-       origin_clients_map: %{},
-       user_count: user_count,
-       persistance_state: persistance_state,
-       flush_interval_ms: flush_interval_ms,
-       shutdown_delay_ms: shutdown_delay_ms,
-       shutdown_timer_ref: shutdown_timer_ref,
-       awareness_throttle_ms: Keyword.get(option, :awareness_throttle_ms, @awareness_throttle_ms),
-       awareness_window_open: false,
-       awareness_pending_clients: MapSet.new(),
-       awareness_pending_origin: :unset,
-       awareness_flush_timer_ref: nil
-     })}
+    {:ok, state}
   end
 
   # Content loaded by `bind/3`: already persisted, and no client is connected
@@ -145,7 +144,7 @@ defmodule YPhoenix.DocServer do
     updated_clients = MapSet.new(added ++ updated ++ removed)
 
     state =
-      if origin do
+      if is_pid(origin) do
         monitor_and_update_origin_clients_map(state, origin, added, removed)
       else
         state
@@ -181,7 +180,7 @@ defmodule YPhoenix.DocServer do
          })}
       else
         error ->
-          Logger.log(:warning, error)
+          Logger.warning("Failed to encode awareness update: #{inspect(error)}")
           {:noreply, state}
       end
     end
@@ -198,34 +197,39 @@ defmodule YPhoenix.DocServer do
   defp monitor_and_update_origin_clients_map(state, origin, added, removed) do
     origin_clients_map = state.assigns[:origin_clients_map] || %{}
     entry = Map.get(origin_clients_map, origin)
-    # Monitor if not already monitored
-    ref =
-      case entry do
-        nil -> Process.monitor(origin)
-        %{monitor_ref: r} -> r
-      end
 
-    # Update client_ids
-    client_ids =
-      case entry do
-        nil ->
-          added
+    if is_nil(entry) and added == [] do
+      state
+    else
+      # Monitor if not already monitored
+      ref =
+        case entry do
+          nil -> Process.monitor(origin)
+          %{monitor_ref: r} -> r
+        end
 
-        %{client_ids: prev} ->
-          (added ++ prev) |> Enum.uniq() |> Enum.reject(&Enum.member?(removed, &1))
-      end
+      # Update client_ids
+      client_ids =
+        case entry do
+          nil ->
+            added
 
-    # Demonitor if no client_ids left
-    origin_clients_map =
-      if client_ids == [] do
-        Process.demonitor(ref, [:flush])
-        Map.delete(origin_clients_map, origin)
-      else
-        # Update map
-        Map.put(origin_clients_map, origin, %{monitor_ref: ref, client_ids: client_ids})
-      end
+          %{client_ids: prev} ->
+            (added ++ prev) |> Enum.uniq() |> Enum.reject(&Enum.member?(removed, &1))
+        end
 
-    assign(state, %{origin_clients_map: origin_clients_map})
+      # Demonitor if no client_ids left
+      origin_clients_map =
+        if client_ids == [] do
+          Process.demonitor(ref, [:flush])
+          Map.delete(origin_clients_map, origin)
+        else
+          # Update map
+          Map.put(origin_clients_map, origin, %{monitor_ref: ref, client_ids: client_ids})
+        end
+
+      assign(state, %{origin_clients_map: origin_clients_map})
+    end
   end
 
   @impl true
@@ -243,8 +247,12 @@ defmodule YPhoenix.DocServer do
 
         client = %{actor: actor, permission: permission, monitor_ref: ref}
 
-        {:reply, {:ok, permission},
-         assign(state, :clients, Map.put(state.assigns.clients, pid, client))}
+        state =
+          state
+          |> cancel_shutdown()
+          |> assign(:clients, Map.put(state.assigns.clients, pid, client))
+
+        {:reply, {:ok, permission}, state}
     end
   end
 
@@ -253,44 +261,34 @@ defmodule YPhoenix.DocServer do
     state = assign(state, :clients, Map.delete(state.assigns.clients, pid))
     origin_clients_map = state.assigns[:origin_clients_map] || %{}
 
-    case Map.get(origin_clients_map, pid) do
-      %{client_ids: ids} ->
-        Awareness.remove_states(state.awareness, ids)
-        origin_clients_map = Map.delete(origin_clients_map, pid)
-        {:noreply, assign(state, %{origin_clients_map: origin_clients_map})}
+    state =
+      case Map.get(origin_clients_map, pid) do
+        %{client_ids: ids} ->
+          Awareness.remove_states(state.awareness, ids)
+          origin_clients_map = Map.delete(origin_clients_map, pid)
+          assign(state, %{origin_clients_map: origin_clients_map})
 
-      _ ->
-        {:noreply, state}
-    end
+        _ ->
+          state
+      end
+
+    state =
+      if active_users?(state),
+        do: state,
+        else: (state.assigns.shutdown_timer_ref && state) || schedule_shutdown(state)
+
+    {:noreply, state}
   end
 
   def handle_info({presence, {:join, _presence}}, %{assigns: %{presence: presence}} = state) do
-    state = assign(state, :user_count, state.assigns.user_count + 1)
-    # Cancel shutdown timer if a user joins
-    if state.assigns.shutdown_timer_ref do
-      Process.cancel_timer(state.assigns.shutdown_timer_ref)
-    end
-
-    {:noreply, assign(state, :shutdown_timer_ref, nil)}
+    {:noreply, cancel_shutdown(state)}
   end
 
   def handle_info({presence, {:leave, _presence}}, %{assigns: %{presence: presence}} = state) do
-    user_count = state.assigns.user_count - 1
-    state = assign(state, :user_count, user_count)
-
-    # Cancel existing shutdown timer if present
-    if state.assigns.shutdown_timer_ref do
-      Process.cancel_timer(state.assigns.shutdown_timer_ref)
-    end
-
-    # Set new shutdown timer if no users remain
     state =
-      if user_count <= 0 do
-        ref = Process.send_after(self(), :delayed_shutdown, state.assigns.shutdown_delay_ms)
-        assign(state, :shutdown_timer_ref, ref)
-      else
-        assign(state, :shutdown_timer_ref, nil)
-      end
+      if active_users?(state),
+        do: cancel_shutdown(state),
+        else: schedule_shutdown(state)
 
     {:noreply, state}
   end
@@ -323,7 +321,7 @@ defmodule YPhoenix.DocServer do
           {:noreply, state}
         else
           error ->
-            Logger.log(:warning, error)
+            Logger.warning("Failed to encode awareness update: #{inspect(error)}")
             {:noreply, state}
         end
     end
@@ -341,13 +339,15 @@ defmodule YPhoenix.DocServer do
     {:noreply, assign(state, :persistance_state, persistance_state)}
   end
 
-  def handle_info(:delayed_shutdown, state) do
-    if state.assigns.user_count <= 0 do
-      {:stop, :shutdown, state}
+  def handle_info({:delayed_shutdown, token}, %{assigns: %{shutdown_token: token}} = state) do
+    if active_users?(state) do
+      {:noreply, cancel_shutdown(state)}
     else
-      {:noreply, assign(state, :shutdown_timer_ref, nil)}
+      {:stop, :shutdown, state}
     end
   end
+
+  def handle_info({:delayed_shutdown, _stale_token}, state), do: {:noreply, state}
 
   def handle_info(msg, state) do
     case state.assigns.access.handle_info(msg, state.assigns.access_state) do
@@ -362,6 +362,29 @@ defmodule YPhoenix.DocServer do
 
   # Tells the clients whose permission changed; those who lost access are
   # forgotten, their channel leaving.
+  defp active_users?(state) do
+    map_size(state.assigns.clients) > 0 or
+      state.assigns.presence.list_users(state.assigns.topic) != []
+  end
+
+  defp schedule_shutdown(state) do
+    state = cancel_shutdown(state)
+    token = make_ref()
+
+    ref =
+      Process.send_after(self(), {:delayed_shutdown, token}, state.assigns.shutdown_delay_ms)
+
+    assign(state, %{shutdown_timer_ref: ref, shutdown_token: token})
+  end
+
+  defp cancel_shutdown(state) do
+    if ref = state.assigns.shutdown_timer_ref do
+      Process.cancel_timer(ref)
+    end
+
+    assign(state, %{shutdown_timer_ref: nil, shutdown_token: nil})
+  end
+
   defp update_permissions(state) do
     for {pid, client} <- state.assigns.clients,
         permission = state.assigns.access.permission(state.assigns.access_state, client.actor),

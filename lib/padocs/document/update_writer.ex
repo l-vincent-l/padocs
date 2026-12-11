@@ -33,6 +33,7 @@ defmodule Padocs.Document.UpdateWriter do
   # SQLite allows 32,766 parameters per statement, 4 per row
   @chunk_size 1_000
   @slow_ms 200
+  @max_retries 5
 
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
@@ -59,8 +60,9 @@ defmodule Padocs.Document.UpdateWriter do
     # to write what is left on shutdown
     Process.flag(:trap_exit, true)
     interval = Keyword.get(opts, :interval_ms, 1_000)
+    max_retries = Keyword.get(opts, :max_retries, @max_retries)
     schedule(interval)
-    {:ok, %{interval: interval, pending: []}}
+    {:ok, %{interval: interval, max_retries: max_retries, retries: 0, pending: []}}
   end
 
   @impl true
@@ -77,8 +79,9 @@ defmodule Padocs.Document.UpdateWriter do
 
   @impl true
   def handle_info(:write, state) do
+    state = write(state)
     schedule(state.interval)
-    {:noreply, write(state)}
+    {:noreply, state}
   end
 
   @impl true
@@ -117,7 +120,45 @@ defmodule Padocs.Document.UpdateWriter do
       )
     end
 
-    %{state | pending: Enum.reverse(left)}
+    {left, retries} =
+      cond do
+        left == [] ->
+          {[], 0}
+
+        state.retries + 1 >= state.max_retries ->
+          # Isolate poison rows so one persistently failing update cannot wedge
+          # every other document forever.
+          {isolate_and_drop(left), 0}
+
+        true ->
+          {left, state.retries + 1}
+      end
+
+    %{state | pending: Enum.reverse(left), retries: retries}
+  end
+
+  defp isolate_and_drop(rows) do
+    dropped =
+      Enum.count(rows, fn row ->
+        try do
+          Repo.insert_all(Update, [row])
+          false
+        rescue
+          error ->
+            Logger.error(
+              "Dropping document update for #{inspect(row.document_id)} after repeated failures: " <>
+                Exception.format(:error, error, __STACKTRACE__)
+            )
+
+            true
+        end
+      end)
+
+    if dropped > 0 do
+      Logger.error("Dropped #{dropped} unwriteable document updates")
+    end
+
+    []
   end
 
   # The rows not written, in order: those of the chunk that failed and after,

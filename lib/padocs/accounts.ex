@@ -96,12 +96,20 @@ defmodule Padocs.Accounts do
   register resets the password instead.
   """
   def confirm_user(%User{id: user_id}, token) do
-    with {%User{id: ^user_id} = user, _token} <- get_by_link_token(token, "confirm"),
-         {:ok, {user, _expired}} <-
-           user |> User.confirm_changeset() |> update_user_and_delete_tokens(["confirm"]) do
-      {:ok, user}
-    else
-      _ -> :error
+    Repo.transact(fn ->
+      with {%User{id: ^user_id} = user, _token} <- get_by_link_token(token, "confirm"),
+           {:ok, {user, _expired}} <-
+             user
+             |> User.confirm_changeset()
+             |> update_user_and_delete_tokens_in_tx(["confirm"]) do
+        {:ok, user}
+      else
+        _ -> {:error, :invalid_token}
+      end
+    end)
+    |> case do
+      {:ok, user} -> {:ok, user}
+      {:error, _} -> :error
     end
   end
 
@@ -157,20 +165,24 @@ defmodule Padocs.Accounts do
   registration, or resets the password.
   """
   def login_user_by_magic_link(token) do
-    case get_by_link_token(token, "login") do
-      {%User{confirmed_at: nil, hashed_password: hash}, _token} when is_binary(hash) ->
-        {:error, :unconfirmed}
+    Repo.transact(fn ->
+      case get_by_link_token(token, "login") do
+        {%User{confirmed_at: nil, hashed_password: hash}, _token} when is_binary(hash) ->
+          {:error, :unconfirmed}
 
-      {%User{confirmed_at: nil} = user, _token} ->
-        user |> User.confirm_changeset() |> update_user_and_delete_tokens(:all)
+        {%User{confirmed_at: nil} = user, _token} ->
+          user |> User.confirm_changeset() |> update_user_and_delete_tokens_in_tx(:all)
 
-      {user, user_token} ->
-        Repo.delete!(user_token)
-        {:ok, {user, []}}
+        {user, user_token} ->
+          case Repo.delete_all(from t in UserToken, where: t.id == ^user_token.id) do
+            {1, _} -> {:ok, {user, []}}
+            _ -> {:error, :not_found}
+          end
 
-      nil ->
-        {:error, :not_found}
-    end
+        nil ->
+          {:error, :not_found}
+      end
+    end)
   end
 
   ## Password reset
@@ -197,16 +209,18 @@ defmodule Padocs.Accounts do
   signs out all their sessions: `{:ok, {user, expired_tokens}}`.
   """
   def reset_password(token, attrs) do
-    case get_by_link_token(token, "reset") do
-      {user, _token} ->
-        user
-        |> User.password_changeset(attrs)
-        |> Changeset.change(confirmed_at: user.confirmed_at || DateTime.utc_now())
-        |> update_user_and_delete_tokens(:all)
+    Repo.transact(fn ->
+      case get_by_link_token(token, "reset") do
+        {user, _token} ->
+          user
+          |> User.password_changeset(attrs)
+          |> Changeset.change(confirmed_at: user.confirmed_at || DateTime.utc_now())
+          |> update_user_and_delete_tokens_in_tx(:all)
 
-      nil ->
-        {:error, :not_found}
-    end
+        nil ->
+          {:error, :not_found}
+      end
+    end)
   end
 
   ## Sessions
@@ -225,16 +239,14 @@ defmodule Padocs.Accounts do
     :ok
   end
 
-  # Updates the user and deletes their tokens of `contexts`; the deleted
-  # tokens are returned, to disconnect their sessions.
-  defp update_user_and_delete_tokens(changeset, contexts) do
-    Repo.transact(fn ->
-      with {:ok, user} <- Repo.update(changeset) do
-        expired = Repo.all(UserToken.user_tokens_query(user, contexts))
-        Repo.delete_all(UserToken.user_tokens_query(user, contexts))
-        {:ok, {user, expired}}
-      end
-    end)
+  # Updates the user and deletes their tokens of `contexts` inside the current
+  # transaction; the deleted tokens are returned, to disconnect their sessions.
+  defp update_user_and_delete_tokens_in_tx(changeset, contexts) do
+    with {:ok, user} <- Repo.update(changeset) do
+      expired = Repo.all(UserToken.user_tokens_query(user, contexts))
+      Repo.delete_all(UserToken.user_tokens_query(user, contexts))
+      {:ok, {user, expired}}
+    end
   end
 
   ## GitHub and GitLab

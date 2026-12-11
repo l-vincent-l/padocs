@@ -99,8 +99,10 @@ defmodule Padocs.Document.YPersistence do
       is_nil(document) ->
         :ok
 
-      # A sub-document needs its parent: an empty parent is kept.
-      blank?(document.title) and Body.empty?(doc) and not Document.has_children?(document_id) ->
+      # A sub-document needs its parent: an empty parent is kept, and a
+      # document already in the trash stays in the trash.
+      is_nil(document.deleted_at) and blank?(document.title) and Body.empty?(doc) and
+          not Document.has_children?(document_id) ->
         timed(:delete, document_id, fn -> Document.delete_document(document_id) end)
 
         Phoenix.PubSub.broadcast(

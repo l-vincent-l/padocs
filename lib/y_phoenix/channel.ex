@@ -51,15 +51,23 @@ defmodule YPhoenix.Channel do
     end
   end
 
-  defp start_and_join(topic, doc_name, actor, opts) do
+  defp start_and_join(topic, doc_name, actor, opts, retries \\ 1) do
     with {:ok, docpid} <- start_doc_server(topic, doc_name, opts) do
-      case DocServer.join(docpid, actor) do
-        {:ok, permission} ->
-          Process.monitor(docpid)
-          {:ok, docpid, permission}
+      try do
+        case DocServer.join(docpid, actor) do
+          {:ok, permission} ->
+            Process.monitor(docpid)
+            {:ok, docpid, permission}
 
-        {:error, :unauthorized} ->
-          {:error, %{reason: "unauthorized"}}
+          {:error, :unauthorized} ->
+            {:error, %{reason: "unauthorized"}}
+        end
+      catch
+        :exit, {reason, _} when reason in [:noproc, :shutdown, :normal] and retries > 0 ->
+          start_and_join(topic, doc_name, actor, opts, retries - 1)
+
+        :exit, _reason ->
+          {:error, %{reason: "failed to join shareddoc"}}
       end
     end
   end
@@ -75,12 +83,20 @@ defmodule YPhoenix.Channel do
         :ok
 
       true ->
-        DocServer.process_message_v1(server, chunk, self())
-        |> handle_process_message_result(server)
+        try do
+          DocServer.process_message_v1(server, chunk, self())
+          |> handle_process_message_result(server)
+        catch
+          # The monitored :DOWN message will restart the DocServer and resync.
+          :exit, {reason, _} when reason in [:noproc, :shutdown, :normal] ->
+            :ok
+        end
     end
 
     {:noreply, socket}
   end
+
+  def handle_in(_event, _payload, socket), do: {:noreply, socket}
 
   # An awareness, or a query of the others'.
   defp awareness_message?(<<1, _::binary>>), do: true

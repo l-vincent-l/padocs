@@ -101,4 +101,29 @@ defmodule Padocs.Document.UpdateWriterTest do
 
     assert texts(first) == ["a"]
   end
+
+  test "isolates a poison row after max_retries so other documents are still saved", %{
+    first: first,
+    second: second
+  } do
+    writer =
+      start_supervised!(
+        {UpdateWriter, name: nil, interval_ms: :timer.hours(1), max_retries: 2},
+        id: :poison_writer
+      )
+
+    now = DateTime.utc_now()
+    # nil data violates NOT NULL even though the document exists
+    UpdateWriter.append(writer, first.id, nil, now, now)
+    append(writer, second, "kept")
+
+    log =
+      capture_log(fn ->
+        assert UpdateWriter.sync(writer) == :error
+        assert UpdateWriter.sync(writer) == :ok
+      end)
+
+    assert log =~ "Dropped 1 unwriteable document updates"
+    assert texts(second) == ["kept"]
+  end
 end

@@ -136,6 +136,38 @@ defmodule Padocs.Document.SearchIndexTest do
     assert search("tarte", user) == [document.id]
   end
 
+  test "excludes documents matching -word even with multiple OR terms", %{user: user} do
+    cat_and_bird = Fixtures.create_document!(user, %{title: "Chat et oiseau"})
+    dog_only = Fixtures.create_document!(user, %{title: "Chien fidèle"})
+    :ok = SearchIndex.sync()
+
+    found = search("chat chien -oiseau", user)
+    assert dog_only.id in found
+    refute cat_and_bird.id in found
+  end
+
+  test "deleting a document removes its sub-documents from search_documents too", %{
+    user: user,
+    document: parent
+  } do
+    {:ok, child} = Document.create_sub_document(parent.id, user)
+    {:ok, _} = Document.rename_document(child, user, "Sous-document unique")
+    :ok = SearchIndex.sync()
+
+    assert Padocs.SqliteRepo.get_by(Padocs.Document.SearchDocument, document_id: child.id)
+
+    :ok = Document.delete_document(parent.id)
+    :ok = SearchIndex.sync()
+
+    refute Padocs.SqliteRepo.get_by(Padocs.Document.SearchDocument, document_id: parent.id)
+    refute Padocs.SqliteRepo.get_by(Padocs.Document.SearchDocument, document_id: child.id)
+  end
+
+  test "invalid tag_id returns no results instead of crashing", %{user: user} do
+    :ok = SearchIndex.sync()
+    assert Search.search("tarte", user, "not-a-uuid") == []
+  end
+
   defp state(text) do
     doc = Yex.Doc.new()
     fragment = Yex.Doc.get_xml_fragment(doc, "document-store")

@@ -113,8 +113,16 @@ defmodule PadocsWeb.PublicDocumentLive do
   defp member?(_document, nil), do: false
   defp member?(document, user), do: match?({:ok, _}, Document.get_document(document.id, user))
 
-  defp unavailable(socket),
-    do: assign(socket, document: nil, token: nil, page_title: gettext("Link unavailable"))
+  defp unavailable(socket) do
+    if connected?(socket) and is_map(socket.assigns[:document]) do
+      id = socket.assigns.document.id
+      Phoenix.PubSub.unsubscribe(Padocs.PubSub, YPersistence.topic(id))
+      Phoenix.PubSub.unsubscribe(Padocs.PubSub, Document.members_topic(id))
+      Phoenix.PubSub.unsubscribe(Padocs.PubSub, YPersistence.documents_topic())
+    end
+
+    assign(socket, document: nil, token: nil, page_title: gettext("Link unavailable"))
+  end
 
   # The names of the comments' authors: not their email addresses, which
   # the public does not see.

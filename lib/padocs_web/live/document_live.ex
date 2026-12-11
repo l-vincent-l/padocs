@@ -2341,6 +2341,7 @@ defmodule PadocsWeb.DocumentLive do
         else: close_search(socket)
 
     socket
+    |> update(:deleting, &MapSet.delete(&1, document.id))
     |> assign(
       ancestors: ancestors,
       expanded:
@@ -2452,20 +2453,22 @@ defmodule PadocsWeb.DocumentLive do
   def handle_info({:forget_deleting, document_id}, socket),
     do: {:noreply, update(socket, :deleting, &MapSet.delete(&1, document_id))}
 
-  def handle_info({:document_updated, document_id, at, title}, socket) do
-    if socket.assigns.document.id == document_id do
-      {:noreply, socket |> assign(last_update: at) |> put_saved_title(title)}
-    else
-      {:noreply, socket}
-    end
+  def handle_info(
+        {:document_updated, document_id, at, title},
+        %{assigns: %{document: %{id: document_id}}} = socket
+      ) do
+    {:noreply, socket |> assign(last_update: at) |> put_saved_title(title)}
   end
+
+  def handle_info({:document_updated, _document_id, _at, _title}, socket), do: {:noreply, socket}
 
   # Renamed on another page (or this one, then already shown). The input keeps
   # what this user is typing: LiveView does not patch a focused input.
-  def handle_info({:document_renamed, document_id, title, at}, socket) do
-    document = socket.assigns.document
-
-    if document.id == document_id and title != document.title do
+  def handle_info(
+        {:document_renamed, document_id, title, at},
+        %{assigns: %{document: %{id: document_id} = document}} = socket
+      ) do
+    if title != document.title do
       {:noreply,
        socket |> assign(last_update: at) |> put_title(%{document | title: title, updated_at: at})}
     else
@@ -2473,14 +2476,17 @@ defmodule PadocsWeb.DocumentLive do
     end
   end
 
+  def handle_info({:document_renamed, _document_id, _title, _at}, socket), do: {:noreply, socket}
+
   # Tags added or removed, on this page or another.
-  def handle_info({:document_tags_changed, document_id}, socket) do
-    if socket.assigns.document.id == document_id do
-      {:noreply, put_tags(socket, Document.list_tags(document_id))}
-    else
-      {:noreply, socket}
-    end
+  def handle_info(
+        {:document_tags_changed, document_id},
+        %{assigns: %{document: %{id: document_id}}} = socket
+      ) do
+    {:noreply, put_tags(socket, Document.list_tags(document_id))}
   end
+
+  def handle_info({:document_tags_changed, _document_id}, socket), do: {:noreply, socket}
 
   # A document put in the trash, or an empty one left and deleted (see
   # YPersistence): the latter is open nowhere, so an open one went to the
@@ -2492,7 +2498,7 @@ defmodule PadocsWeb.DocumentLive do
       |> update(:deleting, &MapSet.delete(&1, document_id))
       |> reload_trash()
 
-    if socket.assigns.document.id == document_id do
+    if match?(%{id: ^document_id}, socket.assigns.document) do
       socket =
         if Phoenix.Flash.get(socket.assigns.flash, :info),
           do: socket,

@@ -28,7 +28,7 @@ defmodule Padocs.Document.Search do
   import Ecto.Query
 
   alias Padocs.Document
-  alias Padocs.Document.{SearchDocument, Snippet}
+  alias Padocs.Document.{SearchDocument, Snippet, TagDocument}
   alias Padocs.SqliteRepo, as: Repo
 
   @limit 20
@@ -79,8 +79,14 @@ defmodule Padocs.Document.Search do
   defp tagged(query, nil), do: query
 
   defp tagged(query, tag_id) do
-    tagged = from t in "documents_tags", where: t.tag_id == ^tag_id, select: t.document_id
-    where(query, [s], s.document_id in subquery(tagged))
+    case Ecto.UUID.cast(tag_id) do
+      {:ok, tag_id} ->
+        tagged = from t in TagDocument, where: t.tag_id == ^tag_id, select: t.document_id
+        where(query, [s], s.document_id in subquery(tagged))
+
+      :error ->
+        where(query, false)
+    end
   end
 
   ## The query
@@ -109,8 +115,12 @@ defmodule Padocs.Document.Search do
         prefix = prefix(List.last(parts), List.last(included))
         phrases = Enum.map(included, fn {_, stems, _} -> phrase(stems) end)
 
+        # In FTS5, NOT binds tighter than OR: parenthesize the disjunction so
+        # `a b -c` parses as `(a OR b) NOT c`, not `a OR (b NOT c)`.
+        included_match = "(" <> Enum.join(phrases ++ prefix_match(prefix), " OR ") <> ")"
+
         match =
-          Enum.join(phrases ++ prefix_match(prefix), " OR ") <>
+          included_match <>
             Enum.map_join(excluded, fn {_, stems, _} -> " NOT " <> phrase(stems) end)
 
         words = for {_, stems, _} <- included, stem <- stems, do: {stem, :word}
@@ -143,6 +153,8 @@ defmodule Padocs.Document.Search do
   those deleted for good are only removed from the index. `:ok`, or
   `{:error, reason}`.
   """
+  def index_documents([]), do: :ok
+
   def index_documents(ids) do
     documents =
       for {document, text} <- Document.list_documents_with_text(ids) do

@@ -99,10 +99,19 @@ defmodule Padocs.Document.History do
   def append(id, data, excerpt, started_at \\ nil, ended_at \\ nil) do
     ended_at = ended_at || DateTime.utc_now()
 
-    with %Document{} = document <- save_excerpt(id, excerpt, ended_at) do
-      append_update(id, data, started_at || ended_at, ended_at)
-      document
-    end
+    {:ok, document} =
+      Repo.transact(fn ->
+        case save_excerpt(id, excerpt, ended_at) do
+          %Document{} = document ->
+            append_update(id, data, started_at || ended_at, ended_at)
+            {:ok, document}
+
+          nil ->
+            {:ok, nil}
+        end
+      end)
+
+    document
   end
 
   @doc """
@@ -170,23 +179,35 @@ defmodule Padocs.Document.History do
           select: struct(d, [:id, :snapshot, :snapshot_update_id])
       )
 
-    with %Document{} <- document,
-         [_ | _] = updates <- Repo.all(tail_query(id, document.snapshot_update_id, [:id, :data])) do
-      snapshot =
-        merge_state(Enum.reject([document.snapshot | Enum.map(updates, & &1.data)], &is_nil/1))
+    case document do
+      nil ->
+        0
 
-      # One statement, conditional: not in a read-then-write transaction,
-      # which SQLite fails at once (database is locked) when another
-      # connection wrote meanwhile.
-      Repo.update_all(
-        from(d in Document,
-          where: d.id == ^id and d.snapshot_update_id == ^document.snapshot_update_id
-        ),
-        set: [snapshot: snapshot, snapshot_update_id: List.last(updates).id]
-      )
+      %Document{} ->
+        case Repo.all(tail_query(id, document.snapshot_update_id, [:id, :data])) do
+          [] ->
+            thin(id, now)
+
+          updates ->
+            snapshot =
+              merge_state(
+                Enum.reject([document.snapshot | Enum.map(updates, & &1.data)], &is_nil/1)
+              )
+
+            # One statement, conditional: not in a read-then-write transaction,
+            # which SQLite fails at once (database is locked) when another
+            # connection wrote meanwhile.
+            case Repo.update_all(
+                   from(d in Document,
+                     where: d.id == ^id and d.snapshot_update_id == ^document.snapshot_update_id
+                   ),
+                   set: [snapshot: snapshot, snapshot_update_id: List.last(updates).id]
+                 ) do
+              {1, _} -> thin(id, now)
+              _ -> 0
+            end
+        end
     end
-
-    thin(id, now)
   end
 
   @doc """
@@ -215,16 +236,19 @@ defmodule Padocs.Document.History do
       ids = Enum.map(run, & &1.id)
       last = List.last(ids)
 
-      {:ok, data} =
-        from(u in Update, where: u.id in ^ids, order_by: u.id, select: u.data)
-        |> Repo.all()
-        |> Yex.merge_updates()
+      case Repo.all(from u in Update, where: u.id in ^ids, order_by: u.id, select: u.data) do
+        [] ->
+          :ok
 
-      Repo.update_all(from(u in Update, where: u.id == ^last),
-        set: [data: data, started_at: hd(run).started_at]
-      )
+        datas ->
+          {:ok, data} = Yex.merge_updates(datas)
 
-      Repo.delete_all(from u in Update, where: u.id in ^(ids -- [last]))
+          Repo.update_all(from(u in Update, where: u.id == ^last),
+            set: [data: data, started_at: hd(run).started_at]
+          )
+
+          Repo.delete_all(from u in Update, where: u.id in ^(ids -- [last]))
+      end
     end
 
     length(runs)
