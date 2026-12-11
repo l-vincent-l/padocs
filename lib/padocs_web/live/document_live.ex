@@ -18,6 +18,10 @@ defmodule PadocsWeb.DocumentLive do
   # The entries of an archive read at most, beyond its documents and images
   @max_archive_entries 20_000
 
+  # Bounded retries if reloading a renamed document hits a transient DB pool rejection
+  @max_rename_reload_retries 3
+  @rename_reload_retry_ms 200
+
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} full_width sidebar>
@@ -2486,32 +2490,23 @@ defmodule PadocsWeb.DocumentLive do
   # automatic dated titles on body saves can never overwrite each other out of
   # order. The input keeps what this user is typing when focused.
   def handle_info(
-        {:document_renamed, document_id, _title, _at},
-        %{assigns: %{document: %{id: document_id} = document}} = socket
+        {:document_renamed, document_id, _title, at},
+        %{assigns: %{document: %{id: document_id}}} = socket
       ) do
-    case Document.get_document(document_id, socket.assigns.current_user) do
-      {:ok, fresh} ->
-        last_update = latest_time(socket.assigns.last_update, fresh.updated_at)
-
-        if fresh.title == document.title do
-          {:noreply,
-           assign(socket,
-             document: %{document | updated_at: fresh.updated_at},
-             last_update: last_update
-           )}
-        else
-          {:noreply,
-           socket
-           |> assign(last_update: last_update)
-           |> put_title(%{document | title: fresh.title, updated_at: fresh.updated_at})}
-        end
-
-      {:error, _} ->
-        {:noreply, socket}
-    end
+    {:noreply, reload_renamed_document(socket, document_id, at, @max_rename_reload_retries)}
   end
 
   def handle_info({:document_renamed, _document_id, _title, _at}, socket), do: {:noreply, socket}
+
+  def handle_info(
+        {:reload_renamed_document, document_id, at, retries_left},
+        %{assigns: %{document: %{id: document_id}}} = socket
+      ) do
+    {:noreply, reload_renamed_document(socket, document_id, at, retries_left)}
+  end
+
+  def handle_info({:reload_renamed_document, _document_id, _at, _retries_left}, socket),
+    do: {:noreply, socket}
 
   # Tags added or removed, on this page or another.
   def handle_info(
@@ -3415,9 +3410,55 @@ defmodule PadocsWeb.DocumentLive do
   defp megabytes(bytes) when is_integer(bytes) and bytes > 0, do: div(bytes, 1_000_000)
   defp megabytes(_bytes), do: 2
 
+  defp reload_renamed_document(
+         %{assigns: %{document: %{id: document_id} = document}} = socket,
+         document_id,
+         at,
+         retries_left
+       ) do
+    case Document.get_document(document_id, socket.assigns.current_user) do
+      {:ok, fresh} ->
+        last_update =
+          socket.assigns.last_update
+          |> latest_time(fresh.updated_at)
+          |> latest_time(at)
+
+        updated_at =
+          document.updated_at
+          |> latest_time(fresh.updated_at)
+          |> latest_time(at)
+
+        if fresh.title == document.title do
+          assign(socket,
+            document: %{document | updated_at: updated_at},
+            last_update: last_update
+          )
+        else
+          socket
+          |> assign(last_update: last_update)
+          |> put_title(%{document | title: fresh.title, updated_at: updated_at})
+        end
+
+      {:error, _} ->
+        socket
+    end
+  rescue
+    DBConnection.ConnectionError ->
+      if retries_left > 0 do
+        Process.send_after(
+          self(),
+          {:reload_renamed_document, document_id, at, retries_left - 1},
+          @rename_reload_retry_ms
+        )
+      end
+
+      socket
+  end
+
   defp latest_time(%DateTime{} = current, %DateTime{} = at) do
     if DateTime.compare(at, current) == :lt, do: current, else: at
   end
 
+  defp latest_time(current, nil), do: current
   defp latest_time(_current, at), do: at
 end

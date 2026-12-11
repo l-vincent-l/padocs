@@ -47,3 +47,4 @@ says why it is built that way, and may link to them.
 | [0021](0021-sidebar-lists-what-it-shows.md) | The sidebar lists only what it shows | Accepted | 2026-12-09 |
 | [0022](0022-delete-images-no-version-uses.md) | Delete the images no version uses, a day after the last edit | Accepted | 2026-12-09 |
 | [0023](0023-walk-up-ancestors-for-access.md) | Walk up ancestors for access checks, and keep read checks off the write lock | Accepted | 2026-12-11 |
+| [0024](0024-bounded-search-index-batches.md) | Index search changes in bounded per-batch transactions | Accepted | 2026-12-11 |

@@ -91,6 +91,21 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert has_element?(view, "#document-title[value='Mon titre']")
     end
 
+    test "keeps the rename timestamp even when the re-read document has an older updated_at",
+         %{conn: conn, user: user} do
+      document = Fixtures.create_document!(user, %{title: "Titre en base"})
+      {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
+
+      Phoenix.PubSub.broadcast(
+        Padocs.PubSub,
+        Padocs.Document.YPersistence.topic(document.id),
+        {:document_renamed, document.id, "Titre obsolète", ~U[2030-01-02 03:04:05.000000Z]}
+      )
+
+      assert has_element?(view, "#document-title[value='Titre en base']")
+      assert has_element?(view, "#last-update", "02/01/2030 03:04:05")
+    end
+
     test "lists the people viewing the document", %{conn: conn, user: user} do
       document = Fixtures.create_document!(user, %{})
       other = register_user()

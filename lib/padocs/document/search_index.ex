@@ -11,9 +11,10 @@ defmodule Padocs.Document.SearchIndex do
   - `changed/1` tells it that a document's title or body changed, or that it
     was deleted, without waiting: e.g. its excerpt saved, about every 10 s
     while it is being edited (see `Padocs.Document.History`);
-  - every `:interval_ms` (5 s by default), it indexes again the documents
-    that changed, in one transaction;
-  - `sync/0` does it at once.
+  - every `:interval_ms` (5 s by default), it indexes pending documents in
+    bounded batches of up to 100 documents (one transaction per batch,
+    rescheduling immediately while more remain; see ADR 0024);
+  - `sync/0` drains all pending batches at once.
 
   The index is shared by the nodes sharing the database: the node where a
   document changed indexes it. A failed update is logged and tried again at
@@ -40,8 +41,12 @@ defmodule Padocs.Document.SearchIndex do
   def changed(id), do: GenServer.cast(__MODULE__, {:changed, id})
 
   @doc """
-  Indexes the documents changed so far: `:ok`, or `:error` if it failed
-  (they are kept for the next update).
+  Indexes all documents changed so far, in bounded batches of up to
+  `#{@batch_size}` documents (one transaction per batch).
+
+  Returns `:ok` once all pending batches have been committed, or `:error` if a
+  batch fails. Earlier committed batches stay indexed; the failed batch and any
+  remaining pending ids are kept and scheduled for the next update.
   """
   def sync, do: GenServer.call(__MODULE__, :sync, :infinity)
 
