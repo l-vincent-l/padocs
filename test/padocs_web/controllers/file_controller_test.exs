@@ -92,6 +92,20 @@ defmodule PadocsWeb.FileControllerTest do
       |> get(~p"/files/#{file.id}")
 
     assert response(not_modified, 304) == ""
+
+    list_match =
+      build_conn()
+      |> put_req_header("if-none-match", ~s("other", #{etag}))
+      |> get(~p"/files/#{file.id}")
+
+    assert response(list_match, 304) == ""
+
+    wildcard_match =
+      build_conn()
+      |> put_req_header("if-none-match", "*")
+      |> get(~p"/files/#{file.id}")
+
+    assert response(wildcard_match, 304) == ""
   end
 
   test "returns 503 when a local file is missing on disk", %{
@@ -104,6 +118,11 @@ defmodule PadocsWeb.FileControllerTest do
     File.rm!(path)
 
     assert conn |> get(~p"/files/#{file.id}") |> response(503)
+
+    assert conn
+           |> put_req_header("if-none-match", ~s("#{file.id}"))
+           |> get(~p"/files/#{file.id}")
+           |> response(503)
   end
 
   describe "from a Bunny Storage zone" do

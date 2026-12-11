@@ -67,20 +67,23 @@ defmodule PadocsWeb.FileController do
   defp send_stored(conn, file) do
     etag = ~s("#{file.id}")
 
-    if etag in get_req_header(conn, "if-none-match") do
-      conn
-      |> put_image_headers(file, etag)
-      |> send_resp(:not_modified, "")
-    else
-      case Files.serve(file) do
-        {:path, path} ->
-          if File.regular?(path) do
-            conn |> put_image_headers(file, etag) |> send_file(200, path)
-          else
+    case Files.serve(file) do
+      {:path, path} ->
+        cond do
+          not File.regular?(path) ->
             conn |> put_status(:service_unavailable) |> text(gettext("File unavailable"))
-          end
 
-        :read ->
+          etag_matches?(conn, etag) ->
+            conn |> put_image_headers(file, etag) |> send_resp(:not_modified, "")
+
+          true ->
+            conn |> put_image_headers(file, etag) |> send_file(200, path)
+        end
+
+      :read ->
+        if etag_matches?(conn, etag) do
+          conn |> put_image_headers(file, etag) |> send_resp(:not_modified, "")
+        else
           case Files.read(file) do
             {:ok, data} ->
               conn |> put_image_headers(file, etag) |> send_resp(200, data)
@@ -88,14 +91,26 @@ defmodule PadocsWeb.FileController do
             {:error, _reason} ->
               conn |> put_status(:service_unavailable) |> text(gettext("File unavailable"))
           end
+        end
 
-        {:url, url} ->
-          conn
-          # shorter than the signed URL's validity
-          |> put_resp_header("cache-control", "private, max-age=240")
-          |> redirect(external: url)
-      end
+      {:url, url} ->
+        conn
+        # shorter than the signed URL's validity
+        |> put_resp_header("cache-control", "private, max-age=240")
+        |> redirect(external: url)
     end
+  end
+
+  # RFC 9110 §13.1.2: If-None-Match is a comma-separated list of entity-tags
+  # (weak comparison applies to GET/HEAD) or `*`.
+  defp etag_matches?(conn, etag) do
+    conn
+    |> get_req_header("if-none-match")
+    |> Enum.flat_map(&String.split(&1, ",", trim: true))
+    |> Enum.any?(fn raw ->
+      candidate = String.trim(raw)
+      candidate == "*" or candidate == etag or candidate == "W/#{etag}"
+    end)
   end
 
   defp put_image_headers(conn, file, etag) do

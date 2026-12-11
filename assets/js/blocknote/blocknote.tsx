@@ -214,7 +214,8 @@ export function mountEditor(
   const statusEl = el.querySelector<HTMLElement>("[data-sync-status]");
   const stopSyncStatus = statusEl ? watchSyncStatus(statusEl, provider) : () => {};
   // Not for a public link: the copy would outlive the link. Scoped by userId
-  // so another account on the same browser does not read a cached copy.
+  // so another account on the same browser does not read a cached copy (legacy
+  // unscoped keys have no owner metadata and are intentionally not migrated).
   const persistence = publicToken
     ? null
     : new IndexeddbPersistence(`document:${userId}:${documentId}`, ydoc);
