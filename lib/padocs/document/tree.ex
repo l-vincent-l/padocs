@@ -269,26 +269,30 @@ defmodule Padocs.Document.Tree do
 
       with {:ok, parent_id} <- destination(document, parent_id, ids, user),
            {:ok, index, others} <- resolve_position(parent_id, document.id, position) do
-        # Only the users with a role on the old or new parent can see theirs
-        # change, on the live documents moved.
-        live_ids =
-          Repo.all(from d in Document, where: d.id in ^ids and is_nil(d.deleted_at), select: d.id)
+        # Only the users whose inherited rank from the parent changes can see
+        # their effective role change on the live documents moved.
+        old_parent_ranks = parent_ranks(document.parent_id)
+        new_parent_ranks = parent_ranks(parent_id)
 
-        users = Enum.uniq(parent_users(document.parent_id) ++ parent_users(parent_id))
-        before = Map.new(users, &{&1, Queries.user_ranks(&1, live_ids)})
+        affected_users =
+          (Map.keys(old_parent_ranks) ++ Map.keys(new_parent_ranks))
+          |> Enum.uniq()
+          |> Enum.filter(&(Map.get(old_parent_ranks, &1, 0) != Map.get(new_parent_ranks, &1, 0)))
+
+        changes =
+          move_role_changes(
+            document.id,
+            ids,
+            affected_users,
+            old_parent_ranks,
+            new_parent_ranks
+          )
 
         Repo.update_all(from(d in Document, where: d.id == ^document.id),
           set: [parent_id: parent_id]
         )
 
         children = put_position(parent_id, document.id, index, others)
-
-        changes =
-          for user_id <- users,
-              now = Queries.user_ranks(user_id, live_ids),
-              id <- live_ids,
-              now[id] != before[user_id][id],
-              do: {id, user_id, Queries.role(now[id])}
 
         position = Enum.find_index(children, &(&1 == document.id))
         {:ok, {:moved, %{document | parent_id: parent_id, position: position}, changes, children}}
@@ -329,13 +333,118 @@ defmodule Padocs.Document.Tree do
     end
   end
 
-  # The ids of the users with a role on the document of `id`, inherited or not.
-  defp parent_users(nil), do: []
+  # The numeric rank of each user with a role on the document of `id`,
+  # inherited or not.
+  defp parent_ranks(nil), do: %{}
 
-  defp parent_users(id) do
+  defp parent_ranks(id) do
     case Queries.access_rights(id) do
-      {:ok, roles} -> Map.keys(roles)
-      :error -> []
+      {:ok, roles} -> Map.new(roles, fn {user_id, role} -> {user_id, Queries.rank(role)} end)
+      :error -> %{}
+    end
+  end
+
+  # Computes `{document_id, user_id, new_role}` for every live document in the
+  # moved subtree whose effective role changes for an affected user, in O(1)
+  # queries rather than 2 full-tree CTEs per user.
+  defp move_role_changes(_root_id, _ids, [], _old_ranks, _new_ranks), do: []
+
+  defp move_role_changes(root_id, ids, affected_users, old_parent_ranks, new_parent_ranks) do
+    live_nodes =
+      Repo.all(
+        from d in Document,
+          where: d.id in ^ids and is_nil(d.deleted_at),
+          select: {d.id, d.parent_id, d.owner_id}
+      )
+
+    live_ids = Enum.map(live_nodes, &elem(&1, 0))
+
+    memberships =
+      Repo.all(
+        from m in Membership,
+          where: m.document_id in ^live_ids and m.user_id in ^affected_users,
+          select: {{m.document_id, m.user_id}, m.role}
+      )
+      |> Map.new(fn {key, role} -> {key, Queries.rank(role)} end)
+
+    nodes_by_id = Map.new(live_nodes, fn {id, _p, owner_id} -> {id, owner_id} end)
+
+    children_by_parent =
+      Enum.group_by(live_nodes, &elem(&1, 1), &elem(&1, 0))
+
+    owner_rank = Queries.rank(:owner)
+
+    for user_id <- affected_users,
+        old_in = Map.get(old_parent_ranks, user_id, 0),
+        new_in = Map.get(new_parent_ranks, user_id, 0),
+        change <-
+          walk_role_changes(
+            root_id,
+            user_id,
+            old_in,
+            new_in,
+            nodes_by_id,
+            children_by_parent,
+            memberships,
+            owner_rank,
+            []
+          ) do
+      change
+    end
+  end
+
+  defp walk_role_changes(
+         id,
+         user_id,
+         parent_before,
+         parent_after,
+         nodes_by_id,
+         children_by_parent,
+         memberships,
+         owner_rank,
+         acc
+       ) do
+    case Map.fetch(nodes_by_id, id) do
+      :error ->
+        acc
+
+      {:ok, owner_id} ->
+        direct =
+          max(
+            if(owner_id == user_id, do: owner_rank, else: 0),
+            Map.get(memberships, {id, user_id}, 0)
+          )
+
+        before_rank = max(parent_before, direct)
+        after_rank = max(parent_after, direct)
+
+        acc =
+          if after_rank != before_rank do
+            [{id, user_id, Queries.role(after_rank)} | acc]
+          else
+            acc
+          end
+
+        if before_rank == after_rank do
+          # Both branches converged (e.g. a direct owner/member inside the
+          # subtree dominates both old and new parent ranks): no descendant
+          # can differ either.
+          acc
+        else
+          Enum.reduce(Map.get(children_by_parent, id, []), acc, fn child_id, acc ->
+            walk_role_changes(
+              child_id,
+              user_id,
+              before_rank,
+              after_rank,
+              nodes_by_id,
+              children_by_parent,
+              memberships,
+              owner_rank,
+              acc
+            )
+          end)
+        end
     end
   end
 end

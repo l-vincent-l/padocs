@@ -104,5 +104,45 @@ defmodule YexBlockNote.MarkdownTest do
 
       assert YexBlockNote.to_markdown(fragment) == "**a" <> spaces <> "b**"
     end
+
+    test "escapes code fences, inline backticks, link URLs and labels" do
+      fragment =
+        fragment_with([
+          {"codeBlock", "before\n```\nafter", [], %{"language" => "elixir\n`evil"}},
+          {"image", "", [],
+           %{
+             "url" => "https://example.com/a (1).png",
+             "caption" => "Cat [1]"
+           }}
+        ])
+
+      assert YexBlockNote.to_markdown(fragment) ==
+               "````elixirevil\nbefore\n```\nafter\n````\n\n![Cat \\[1\\]](https://example.com/a%20%281%29.png)"
+
+      blocks = [
+        %{
+          type: "heading",
+          props: %{"level" => 99},
+          content: [%{text: "Deep", styles: %{}}],
+          children: []
+        },
+        %{
+          type: "paragraph",
+          props: %{},
+          content: [
+            %{text: "`code`", styles: %{"code" => true}},
+            %{text: " ", styles: %{}},
+            %{
+              text: "Wiki [en]",
+              styles: %{"link" => %{"href" => "https://example.com/Elixir_(lang)"}}
+            }
+          ],
+          children: []
+        }
+      ]
+
+      assert YexBlockNote.Markdown.to_markdown(blocks) ==
+               "###### Deep\n\n`` `code` `` [Wiki \\[en\\]](https://example.com/Elixir_%28lang%29)"
+    end
   end
 end

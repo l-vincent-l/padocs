@@ -28,6 +28,7 @@ defmodule Padocs.Files.S3Storage do
   def read(opts, key) do
     case request(opts, :get, key) do
       {:ok, %Req.Response{status: 200, body: body}} -> {:ok, body}
+      {:ok, %Req.Response{status: 404}} -> {:error, :enoent}
       other -> result(other)
     end
   end

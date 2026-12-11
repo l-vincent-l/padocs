@@ -62,7 +62,7 @@ defmodule YPhoenix.DocServer do
     Process.flag(:trap_exit, true)
 
     flush_interval_ms = Keyword.get(option, :flush_interval_ms, @flush_interval_ms)
-    Process.send_after(self(), :flush, flush_interval_ms)
+    Code.ensure_loaded(persistence)
 
     persistance_state = persistence.bind(%{}, doc_name, doc)
 
@@ -85,6 +85,7 @@ defmodule YPhoenix.DocServer do
         origin_clients_map: %{},
         persistance_state: persistance_state,
         flush_interval_ms: flush_interval_ms,
+        flush_timer_ref: nil,
         shutdown_delay_ms: shutdown_delay_ms,
         shutdown_timer_ref: nil,
         shutdown_token: nil,
@@ -98,7 +99,10 @@ defmodule YPhoenix.DocServer do
 
     # Clients are tracked once authorized (see YPhoenix.Channel): started for
     # a client then refused, the DocServer stops as if they had left.
-    state = if active_users?(state), do: state, else: schedule_shutdown(state)
+    state =
+      state
+      |> maybe_schedule_flush(false)
+      |> then(fn s -> if active_users?(s), do: s, else: schedule_shutdown(s) end)
 
     {:ok, state}
   end
@@ -117,7 +121,10 @@ defmodule YPhoenix.DocServer do
         doc
       )
 
-    state = assign(state, :persistance_state, persistance_state)
+    state =
+      state
+      |> assign(:persistance_state, persistance_state)
+      |> maybe_schedule_flush(true)
 
     with {:ok, s} <- Sync.get_update(update),
          {:ok, message} <- Sync.message_encode({:sync, s}) do
@@ -328,6 +335,10 @@ defmodule YPhoenix.DocServer do
   end
 
   def handle_info(:flush, state) do
+    if ref = state.assigns.flush_timer_ref do
+      Process.cancel_timer(ref)
+    end
+
     persistance_state =
       state.assigns.persistence.flush(
         state.assigns.persistance_state,
@@ -335,9 +346,20 @@ defmodule YPhoenix.DocServer do
         state.doc
       )
 
-    Process.send_after(self(), :flush, state.assigns.flush_interval_ms)
-    {:noreply, assign(state, :persistance_state, persistance_state)}
+    state =
+      state
+      |> assign(%{persistance_state: persistance_state, flush_timer_ref: nil})
+      |> maybe_schedule_flush(false)
+
+    if idle?(state) do
+      {:noreply, state, :hibernate}
+    else
+      {:noreply, state}
+    end
   end
+
+  def handle_info({:EXIT, _pid, :normal}, state), do: {:noreply, state}
+  def handle_info({:EXIT, _pid, reason}, state), do: {:stop, reason, state}
 
   def handle_info({:delayed_shutdown, token}, %{assigns: %{shutdown_token: token}} = state) do
     if active_users?(state) do
@@ -414,6 +436,10 @@ defmodule YPhoenix.DocServer do
 
   @impl true
   def terminate(_reason, state) do
+    if ref = state.assigns.flush_timer_ref do
+      Process.cancel_timer(ref)
+    end
+
     if state.assigns.awareness_flush_timer_ref do
       Process.cancel_timer(state.assigns.awareness_flush_timer_ref)
     end
@@ -427,6 +453,35 @@ defmodule YPhoenix.DocServer do
     Logger.info("DocServer for #{state.assigns.doc_name} terminated.")
 
     :ok
+  end
+
+  defp maybe_schedule_flush(%{assigns: %{flush_timer_ref: ref}} = state, _default_dirty?)
+       when ref != nil,
+       do: state
+
+  defp maybe_schedule_flush(state, default_dirty?) do
+    persistence = state.assigns.persistence
+    persistance_state = state.assigns.persistance_state
+
+    pending? =
+      if function_exported?(persistence, :flush_pending?, 1) do
+        persistence.flush_pending?(persistance_state)
+      else
+        default_dirty?
+      end
+
+    if pending? do
+      ref = Process.send_after(self(), :flush, state.assigns.flush_interval_ms)
+      assign(state, :flush_timer_ref, ref)
+    else
+      state
+    end
+  end
+
+  defp idle?(state) do
+    is_nil(state.assigns.flush_timer_ref) and
+      is_nil(state.assigns.shutdown_timer_ref) and
+      not state.assigns.awareness_window_open
   end
 
   defp merge_pending_origin(:unset, origin), do: origin

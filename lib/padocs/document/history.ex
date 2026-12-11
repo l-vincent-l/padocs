@@ -26,6 +26,7 @@ defmodule Padocs.Document.History do
   `Padocs.Document` check the reader's rights.
   """
   import Ecto.Query
+  use Gettext, backend: PadocsWeb.Gettext
 
   alias Padocs.Document.{Document, SearchIndex, Update}
   alias Padocs.SqliteRepo, as: Repo
@@ -69,7 +70,10 @@ defmodule Padocs.Document.History do
   end
 
   defp save_excerpt_in_tx(id, excerpt, at) do
-    dated_title = "Notes du #{Calendar.strftime(DateTime.to_date(at), "%d-%m-%Y")}"
+    dated_title =
+      gettext("Notes from %{date}",
+        date: Calendar.strftime(DateTime.to_date(at), gettext("%Y-%m-%d"))
+      )
 
     case Repo.update_all(
            from(d in Document,

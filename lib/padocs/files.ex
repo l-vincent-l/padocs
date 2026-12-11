@@ -209,15 +209,27 @@ defmodule Padocs.Files do
         :ok
 
       ids ->
-        {_count, deleted} =
-          Repo.delete_all(
+        pending_ids =
+          Repo.all(
             from(f in StoredFile,
               where: f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id),
               select: f.id
             )
           )
 
-        delete_stored(deleted)
+        case delete_stored_ids(pending_ids) do
+          [] ->
+            :ok
+
+          deleted ->
+            Repo.delete_all(
+              from(f in StoredFile,
+                where: f.id in ^deleted and f.owner_id == ^user.id and is_nil(f.document_id)
+              )
+            )
+
+            :ok
+        end
     end
   end
 
@@ -227,16 +239,28 @@ defmodule Padocs.Files do
   deleted.
   """
   def delete_pending(before) do
-    {count, deleted} =
-      Repo.delete_all(
+    pending_ids =
+      Repo.all(
         from(f in StoredFile,
           where: is_nil(f.document_id) and f.inserted_at < ^before,
           select: f.id
         )
       )
 
-    delete_stored(deleted)
-    count
+    case delete_stored_ids(pending_ids) do
+      [] ->
+        0
+
+      deleted ->
+        {count, _} =
+          Repo.delete_all(
+            from(f in StoredFile,
+              where: f.id in ^deleted and is_nil(f.document_id)
+            )
+          )
+
+        count
+    end
   end
 
   @doc "The ids of the files of the documents of `document_ids`."
@@ -251,16 +275,34 @@ defmodule Padocs.Files do
   documents. A failure is logged: the bytes stay, unreachable.
   """
   def delete_stored(ids) do
+    _ = delete_stored_ids(ids)
+    :ok
+  end
+
+  defp delete_stored_ids([]), do: []
+
+  defp delete_stored_ids(ids) do
     {module, opts} = storage()
 
-    for id <- ids do
-      case module.delete(opts, key(id)) do
-        :ok -> :ok
-        {:error, reason} -> Logger.warning("File #{id} not deleted: #{inspect(reason)}")
-      end
-    end
+    ids
+    |> Task.async_stream(
+      fn id -> {id, module.delete(opts, key(id))} end,
+      max_concurrency: 8,
+      ordered: false,
+      timeout: :infinity
+    )
+    |> Enum.reduce([], fn
+      {:ok, {id, :ok}}, acc ->
+        [id | acc]
 
-    :ok
+      {:ok, {id, {:error, reason}}}, acc ->
+        Logger.warning("File #{id} not deleted: #{inspect(reason)}")
+        acc
+
+      {:exit, reason}, acc ->
+        Logger.warning("File deletion task exited: #{inspect(reason)}")
+        acc
+    end)
   end
 
   ## Files no version uses
@@ -295,16 +337,29 @@ defmodule Padocs.Files do
          used = History.reduce_states(id, MapSet.new(), &MapSet.union(mentioned_ids(&1), &2)),
          [_ | _] = unused <- Enum.reject(own, &MapSet.member?(used, &1)),
          [_ | _] = unused <- Enum.reject(unused, &mentioned_elsewhere?(&1, id)) do
-      {count, deleted} =
-        Repo.delete_all(
-          from(f in StoredFile,
-            where: f.id in ^unused and f.document_id == ^id,
-            select: f.id
-          )
-        )
+      deleted = delete_stored_ids(unused)
 
-      delete_stored(deleted)
-      count
+      if length(deleted) < length(unused) do
+        # Let the next sweep retry any files whose remote bytes failed to delete.
+        Repo.update_all(from(d in Document.Document, where: d.id == ^id),
+          set: [files_checked_at: nil]
+        )
+      end
+
+      case deleted do
+        [] ->
+          0
+
+        ids ->
+          {count, _} =
+            Repo.delete_all(
+              from(f in StoredFile,
+                where: f.id in ^ids and f.document_id == ^id
+              )
+            )
+
+          count
+      end
     else
       _ -> 0
     end

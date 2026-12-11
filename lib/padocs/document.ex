@@ -244,6 +244,19 @@ defmodule Padocs.Document do
   """
   def get_document!(id), do: Repo.get!(Document, id) |> with_content()
 
+  @doc """
+  The document of `id` that `user` can read, with its full reconstructed
+  `snapshot` content (see `History.content/1`), in a single authorization and
+  document read.
+  """
+  def get_document_with_content(id, user) do
+    fields = [:snapshot, :snapshot_update_id | Queries.listed_fields()]
+
+    with {:ok, document} <- Queries.get_document(id, user, fields) do
+      {:ok, with_content(document)}
+    end
+  end
+
   @doc "Same as `get_document!/1`, `nil` for a document deleted for good."
   def fetch_document(id), do: if(document = Repo.get(Document, id), do: with_content(document))
 
@@ -301,11 +314,7 @@ defmodule Padocs.Document do
 
       Yex.apply_update(doc, snapshot) == :ok ->
         changeset = Changeset.put_change(changeset, :excerpt, Body.excerpt(doc))
-
-        with {:ok, document} <- insert_import(changeset, user, snapshot, file_ids, opts) do
-          for label <- Keyword.get(opts, :tags, []), do: Tags.add_tag(document.id, user, label)
-          {:ok, document}
-        end
+        insert_import(changeset, user, snapshot, file_ids, opts)
 
       true ->
         {:error,
@@ -332,6 +341,7 @@ defmodule Padocs.Document do
         )
 
         Files.attach(user, file_ids, document.id)
+        Tags.add_tags_in_tx(document.id, Keyword.get(opts, :tags, []))
         {:ok, %{document | snapshot_update_id: update.id}}
       end
     end)

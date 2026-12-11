@@ -1250,3 +1250,13 @@ msgid "%{count} external image not reachable, left as a link"
 msgid_plural "%{count} external images not reachable, left as links"
 msgstr[0] "%{count} image externe injoignable, laissée en lien"
 msgstr[1] "%{count} images externes injoignables, laissées en lien"
+
+#: lib/padocs/document/history.ex
+#, elixir-autogen, elixir-format
+msgid "%Y-%m-%d"
+msgstr "%d-%m-%Y"
+
+#: lib/padocs/document/history.ex
+#, elixir-autogen, elixir-format
+msgid "Notes from %{date}"
+msgstr "Notes du %{date}"

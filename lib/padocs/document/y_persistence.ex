@@ -163,6 +163,15 @@ defmodule Padocs.Document.YPersistence do
   """
   def flush(state, document_id, doc), do: flush(state, document_id, doc, false)
 
+  @impl true
+  @doc """
+  Whether another `flush/3` is still needed: pending edits, an excerpt waiting
+  for the throttle window, or enough appended updates to trigger compaction.
+  """
+  def flush_pending?(state) do
+    state.pending != [] or state.excerpt_due != nil or state.appended >= @compact_every
+  end
+
   # `force?`: the excerpt saved now, if anything was appended since.
   defp flush(%{pending: [], excerpt_due: nil} = state, _document_id, _doc, _force?), do: state
 

@@ -192,6 +192,22 @@ defmodule Padocs.Document.YPersistenceTest do
       assert_receive {:document_updated, ^document_id, _at, ^title}
     end
 
+    test "follows the active Gettext locale for its dated title", %{document: document} do
+      document_id = document.id
+      doc = Yex.Doc.new()
+      state = YPersistence.bind(%{}, document_id, doc)
+
+      Gettext.with_locale(PadocsWeb.Gettext, "en", fn ->
+        update = body_update([{"paragraph", "Hello"}])
+        Yex.apply_update(doc, update)
+        YPersistence.update_v1(state, update, document_id, doc)
+      end)
+
+      title = "Notes from #{Calendar.strftime(Date.utc_today(), "%Y-%m-%d")}"
+      assert Document.get_document!(document_id).title == title
+      assert_receive {:document_updated, ^document_id, _at, ^title}
+    end
+
     test "stays untitled without text", %{document: document} do
       doc = Yex.Doc.new()
       state = YPersistence.bind(%{}, document.id, doc)
@@ -375,13 +391,16 @@ defmodule Padocs.Document.YPersistenceTest do
 
     test "edits are saved by the periodic flush", %{document: document} do
       pid = start_doc_server(document)
+      assert :sys.get_state(pid).assigns.flush_timer_ref == nil
+
       send_edit(pid, "hello")
+      assert :sys.get_state(pid).assigns.flush_timer_ref != nil
 
       refute Document.get_document!(document.id).snapshot
 
       # message normally sent by the DocServer's timer
       send(pid, :flush)
-      _ = :sys.get_state(pid)
+      assert :sys.get_state(pid).assigns.flush_timer_ref == nil
       :ok = UpdateWriter.sync()
 
       assert loaded_text(document.id) == "hello"
