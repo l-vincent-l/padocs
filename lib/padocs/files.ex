@@ -57,10 +57,10 @@ defmodule Padocs.Files do
   `max_pending_bytes/0` without document) or `:storage`.
   """
   def upload(user, document_id, data) when is_binary(data) do
-    with :ok <- check_size(data),
+    with :ok <- check_writable(user, document_id),
+         :ok <- check_size(data),
          {:ok, content_type} <- image_type(data),
          {:ok, data} <- Metadata.strip(data, content_type),
-         :ok <- check_writable(user, document_id),
          :ok <- check_pending(user, document_id, data) do
       store(user, document_id, data, content_type)
     end

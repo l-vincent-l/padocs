@@ -51,9 +51,11 @@ defmodule Padocs.Accounts do
   end
 
   @doc "The users of the given ids, e.g. the authors of comments."
-  def list_users_by_ids(ids) do
-    ids = for id <- ids, {:ok, id} <- [Ecto.UUID.cast(id)], do: id
-    Repo.all(from u in User, where: u.id in ^ids)
+  def list_users_by_ids(ids) when is_list(ids) do
+    case for(id <- ids, {:ok, id} <- [Ecto.UUID.cast(id)], do: id) do
+      [] -> []
+      ids -> Repo.all(from u in User, where: u.id in ^ids)
+    end
   end
 
   ## Registration with a password
@@ -248,8 +250,9 @@ defmodule Padocs.Accounts do
   owner confirmed it: whoever controls the address at the provider would
   otherwise take over an account its owner never validated.
   """
-  def sign_in_with_provider(strategy, user_info, oauth_tokens) do
-    uid = to_string(user_info["sub"])
+  def sign_in_with_provider(strategy, %{"sub" => sub} = user_info, oauth_tokens)
+      when (is_binary(sub) and sub != "") or is_integer(sub) do
+    uid = to_string(sub)
 
     Repo.transact(fn ->
       identity = Repo.get_by(UserIdentity, strategy: strategy, uid: uid)
@@ -260,6 +263,8 @@ defmodule Padocs.Accounts do
       end
     end)
   end
+
+  def sign_in_with_provider(_strategy, _user_info, _oauth_tokens), do: {:error, :missing_uid}
 
   defp identity_user(%UserIdentity{user_id: user_id}, _user_info),
     do: {:ok, Repo.get!(User, user_id)}

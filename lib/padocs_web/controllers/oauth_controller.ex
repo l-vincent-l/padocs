@@ -16,7 +16,7 @@ defmodule PadocsWeb.OAuthController do
     "gitlab" => {:gitlab, Assent.Strategy.OIDC}
   }
 
-  def authorize(conn, %{"provider" => provider}) do
+  def authorize(conn, %{"provider" => provider}) when is_map_key(@providers, provider) do
     with {:ok, strategy, config} <- strategy(provider),
          {:ok, %{url: url, session_params: session_params}} <- strategy.authorize_url(config) do
       conn
@@ -27,7 +27,9 @@ defmodule PadocsWeb.OAuthController do
     end
   end
 
-  def callback(conn, %{"provider" => provider} = params) do
+  def authorize(conn, _params), do: send_resp(conn, :not_found, "Not Found")
+
+  def callback(conn, %{"provider" => provider} = params) when is_map_key(@providers, provider) do
     session_params = get_session(conn, :oauth_session_params)
 
     with {:ok, strategy, config} <- strategy(provider),
@@ -43,13 +45,17 @@ defmodule PadocsWeb.OAuthController do
     end
   end
 
+  def callback(conn, _params), do: send_resp(conn, :not_found, "Not Found")
+
   # The strategy and configuration of a provider; an error when unknown, or
   # without its client id and secret.
   defp strategy(provider) do
     with {:ok, {key, strategy}} <- Map.fetch(@providers, provider),
          settings = Application.get_env(:padocs, key, []),
-         [client_id, client_secret, base] when is_binary(client_id) and is_binary(client_secret) <-
-           Enum.map([:client_id, :client_secret, :redirect_uri], &settings[&1]) do
+         [client_id, client_secret, base]
+         when is_binary(client_id) and is_binary(client_secret) and is_binary(base) <-
+           Enum.map([:client_id, :client_secret, :redirect_uri], &settings[&1]),
+         true <- key != :gitlab or is_binary(settings[:base_url]) do
       config = [
         client_id: client_id,
         client_secret: client_secret,
@@ -78,6 +84,7 @@ defmodule PadocsWeb.OAuthController do
     name = if provider == "gitlab", do: "GitLab", else: "GitHub"
 
     conn
+    |> delete_session(:oauth_session_params)
     |> put_flash(
       :error,
       gettext(

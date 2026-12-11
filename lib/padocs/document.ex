@@ -838,29 +838,35 @@ defmodule Padocs.Document do
     end)
   end
 
+  @max_title_length 500
+
   @doc """
   Renames a document that `user` can write: owner or editor.
   `{:document_renamed, document_id, title, at}` is broadcast on
   `YPersistence.topic/1`, for the other pages showing it.
   """
-  def rename_document(%Document{id: id}, user, title) do
-    authorized(id, user, :write, fn document ->
-      now = DateTime.utc_now()
+  def rename_document(%Document{id: id}, user, title) when is_binary(title) do
+    if String.length(title) > @max_title_length do
+      {:error, :too_long}
+    else
+      authorized(id, user, :write, fn document ->
+        now = DateTime.utc_now()
 
-      Repo.update_all(from(d in Document, where: d.id == ^id),
-        set: [title: title, updated_at: now]
-      )
+        Repo.update_all(from(d in Document, where: d.id == ^id),
+          set: [title: title, updated_at: now]
+        )
 
-      SearchIndex.changed(id)
+        SearchIndex.changed(id)
 
-      Phoenix.PubSub.broadcast(
-        Padocs.PubSub,
-        YPersistence.topic(id),
-        {:document_renamed, id, title, now}
-      )
+        Phoenix.PubSub.broadcast(
+          Padocs.PubSub,
+          YPersistence.topic(id),
+          {:document_renamed, id, title, now}
+        )
 
-      {:ok, %{document | title: title, updated_at: now}}
-    end)
+        {:ok, %{document | title: title, updated_at: now}}
+      end)
+    end
   end
 
   @doc """
@@ -1044,7 +1050,7 @@ defmodule Padocs.Document do
     with {:ok, %{email: email, role: role}} <- Changeset.apply_action(changeset, :insert),
          {:ok, member} <-
            authorized(document_id, owner, :share, fn document ->
-             with {:ok, user} <- member_user(changeset, email, owner) do
+             with {:ok, user} <- member_user(changeset, email, owner, document) do
                %Membership{document_id: document.id, user_id: user.id, role: role}
                |> Repo.insert!(
                  on_conflict: [set: [role: role]],
@@ -1059,12 +1065,12 @@ defmodule Padocs.Document do
     end
   end
 
-  defp member_user(changeset, email, owner) do
+  defp member_user(changeset, email, owner, document) do
     case Accounts.get_user_by_email(email) do
       nil ->
         error(changeset, dgettext_noop("errors", "no account has this address"))
 
-      %{id: id} when id == owner.id ->
+      %{id: id} when id == owner.id or id == document.owner_id ->
         error(changeset, dgettext_noop("errors", "this is the owner's address"))
 
       # Whoever registered an unconfirmed account may not own its address.

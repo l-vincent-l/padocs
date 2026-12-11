@@ -16,7 +16,8 @@ defmodule PadocsWeb.UserAuth do
   @remember_me_options [
     sign: true,
     max_age: @max_cookie_age_in_days * 24 * 60 * 60,
-    same_site: "Lax"
+    same_site: "Lax",
+    secure: Application.compile_env(:padocs, :secure_cookies, false)
   ]
 
   # A session token older than this is replaced by a new one, so that an
@@ -74,19 +75,21 @@ defmodule PadocsWeb.UserAuth do
   @doc "Plug assigning `:current_user`, nil when signed out."
   def fetch_current_user(conn, _opts) do
     with {token, conn} <- ensure_user_token(conn),
-         {user, inserted_at} <- Accounts.get_user_by_session_token(token) do
+         {user, inserted_at} <- Accounts.get_user_by_session_token(token),
+         false <- Accounts.confirmation_expired?(user) do
       conn
       |> assign(:current_user, user)
-      |> maybe_reissue_session_token(user, inserted_at)
+      |> maybe_reissue_session_token(token, user, inserted_at)
     else
-      nil -> assign(conn, :current_user, nil)
+      _ -> assign(conn, :current_user, nil)
     end
   end
 
   @doc "The user of a LiveView or socket session, or nil."
   def session_user(session) do
     with token when is_binary(token) <- session["user_token"],
-         {user, _inserted_at} <- Accounts.get_user_by_session_token(token) do
+         {user, _inserted_at} <- Accounts.get_user_by_session_token(token),
+         false <- Accounts.confirmation_expired?(user) do
       user
     else
       _ -> nil
@@ -105,17 +108,34 @@ defmodule PadocsWeb.UserAuth do
     end
   end
 
-  defp maybe_reissue_session_token(conn, user, inserted_at) do
-    if DateTime.diff(DateTime.utc_now(), inserted_at, :day) >= @session_reissue_age_in_days,
-      do: create_or_extend_session(conn, user, %{}),
-      else: conn
+  # Only confirmed accounts extend their session: an unconfirmed one expires
+  # after its confirmation deadline. The replaced token is deleted so old
+  # tokens do not remain valid until their expiry.
+  defp maybe_reissue_session_token(
+         conn,
+         old_token,
+         %{confirmed_at: %DateTime{}} = user,
+         inserted_at
+       ) do
+    if DateTime.diff(DateTime.utc_now(), inserted_at, :day) >= @session_reissue_age_in_days do
+      conn = create_or_extend_session(conn, user, %{})
+      Accounts.delete_user_session_token(old_token)
+      conn
+    else
+      conn
+    end
   end
+
+  defp maybe_reissue_session_token(conn, _old_token, _user, _inserted_at), do: conn
 
   defp create_or_extend_session(conn, user, params) do
     token = Accounts.generate_user_session_token(user)
-    remember_me? = get_session(conn, :user_remember_me) || params["remember_me"] == "true"
+    same_user? = signed_in_as?(conn, user)
 
-    conn = if signed_in_as?(conn, user), do: conn, else: renew_session(conn)
+    remember_me? =
+      (same_user? && get_session(conn, :user_remember_me)) || params["remember_me"] == "true"
+
+    conn = if same_user?, do: conn, else: renew_session(conn)
     conn = put_token_in_session(conn, token)
 
     if remember_me? do

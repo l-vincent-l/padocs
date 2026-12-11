@@ -10,8 +10,6 @@ defmodule PadocsWeb.PreferencesLive do
 
   alias Padocs.Accounts
 
-  on_mount {PadocsWeb.LiveUserAuth, :live_user_required}
-
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user}>

@@ -19,6 +19,7 @@ defmodule PadocsWeb.Router do
   pipeline :files do
     plug :fetch_session
     plug :protect_from_forgery
+    plug :put_file_security_headers
     plug :fetch_current_user
     plug PadocsWeb.Locale
   end
@@ -35,6 +36,7 @@ defmodule PadocsWeb.Router do
     live_session :authenticated_routes,
       on_mount: [
         {PadocsWeb.LiveUserAuth, :current_user},
+        {PadocsWeb.LiveUserAuth, :live_user_required},
         PadocsWeb.Locale,
         PadocsWeb.StaticChanged
       ] do
@@ -115,6 +117,12 @@ defmodule PadocsWeb.Router do
 
       forward "/mailbox", Plug.Swoosh.MailboxPreview
     end
+  end
+
+  defp put_file_security_headers(conn, _opts) do
+    conn
+    |> put_resp_header("x-content-type-options", "nosniff")
+    |> put_resp_header("referrer-policy", "strict-origin-when-cross-origin")
   end
 
   # Asks for the credentials of the :dashboard_auth config. Without them (e.g.

@@ -205,4 +205,88 @@ defmodule PadocsWeb.AuthControllerTest do
     conn = conn |> Fixtures.log_in(Fixtures.register_user()) |> get(~p"/sign-in")
     assert redirected_to(conn) == ~p"/"
   end
+
+  describe "session security" do
+    test "an expired unconfirmed account's existing session is no longer valid", %{conn: conn} do
+      user = Fixtures.register_user()
+      conn = Fixtures.log_in(conn, user)
+      token = get_session(conn, :user_token)
+
+      user
+      |> Ecto.Changeset.change(inserted_at: DateTime.add(DateTime.utc_now(:second), -8, :day))
+      |> Padocs.SqliteRepo.update!()
+
+      assert PadocsWeb.UserAuth.session_user(%{"user_token" => token}) == nil
+
+      conn = get(conn, ~p"/documents")
+      assert redirected_to(conn) == ~p"/sign-in"
+    end
+
+    test "reissuing an old session deletes the replaced token (confirmed users only)", %{
+      conn: conn
+    } do
+      confirmed = Fixtures.confirmed_user()
+      conn = Fixtures.log_in(conn, confirmed)
+      old_token = get_session(conn, :user_token)
+
+      Padocs.SqliteRepo.update_all(
+        Accounts.UserToken.user_tokens_query(confirmed, ["session"]),
+        set: [inserted_at: DateTime.add(DateTime.utc_now(:second), -8, :day)]
+      )
+
+      conn = get(conn, ~p"/preferences")
+      new_token = get_session(conn, :user_token)
+
+      assert is_binary(new_token)
+      assert new_token != old_token
+      assert Accounts.get_user_by_session_token(old_token) == nil
+      assert Accounts.get_user_by_session_token(new_token) != nil
+
+      # Unconfirmed accounts do not extend their session past the deadline.
+      unconfirmed = Fixtures.register_user()
+      conn = build_conn() |> Fixtures.log_in(unconfirmed)
+      unconfirmed_token = get_session(conn, :user_token)
+
+      Padocs.SqliteRepo.update_all(
+        Accounts.UserToken.user_tokens_query(unconfirmed, ["session"]),
+        set: [inserted_at: DateTime.add(DateTime.utc_now(:second), -8, :day)]
+      )
+
+      conn = get(conn, ~p"/preferences")
+      assert get_session(conn, :user_token) == unconfirmed_token
+    end
+
+    test "remember me does not leak to another user signing in on the same browser", %{conn: conn} do
+      first = Fixtures.confirmed_user()
+      second = Fixtures.confirmed_user()
+
+      conn =
+        post(conn, ~p"/sign-in", %{
+          "user" => %{
+            "email" => first.email,
+            "password" => Fixtures.password(),
+            "remember_me" => "true"
+          }
+        })
+
+      assert conn.resp_cookies["_padocs_web_user_remember_me"]
+
+      post(build_conn(), ~p"/magic-link", %{"user" => %{"email" => second.email}})
+      magic_token = link_token("/magic_link")
+
+      conn = conn |> recycle() |> post(~p"/magic_link/#{magic_token}")
+      assert signed_in_user(conn).id == second.id
+      refute conn.resp_cookies["_padocs_web_user_remember_me"]
+      refute get_session(conn, :user_remember_me)
+    end
+
+    test "UserToken redacts its token field and rejects unknown link contexts" do
+      user = Fixtures.confirmed_user()
+      {raw, token} = Accounts.UserToken.build_session_token(user)
+
+      refute inspect(token) =~ inspect(raw)
+      assert Accounts.UserToken.link_user_query("abc", "unknown") == :error
+      assert Accounts.UserToken.link_user_query(nil, "login") == :error
+    end
+  end
 end

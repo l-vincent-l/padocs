@@ -77,13 +77,19 @@ defmodule PadocsWeb.LocaleTest do
     end
 
     test "an unknown language, or another site's page, is ignored", %{conn: conn} do
-      conn =
-        conn
-        |> put_req_header("referer", "https://elsewhere.example/page")
-        |> post(~p"/locale", %{"locale" => "de"})
+      for referer <- [
+            "https://elsewhere.example/page",
+            "http://www.example.com//evil.com",
+            "http://www.example.com/\\evil.com"
+          ] do
+        conn =
+          conn
+          |> put_req_header("referer", referer)
+          |> post(~p"/locale", %{"locale" => "de"})
 
-      assert redirected_to(conn) == ~p"/documents"
-      refute get_session(conn, "locale") == "de"
+        assert redirected_to(conn) == ~p"/documents", referer
+        refute get_session(conn, "locale") == "de"
+      end
     end
   end
 
@@ -98,6 +104,19 @@ defmodule PadocsWeb.LocaleTest do
       {:ok, email} = Accounts.UserNotifier.deliver_login_instructions(user, "https://x/link")
       assert email.subject == "Your sign-in link"
       assert email.html_body =~ "Click this link to sign in"
+      assert email.text_body =~ "https://x/link"
+    end
+
+    test "escapes HTML in email addresses and URLs" do
+      user = %Accounts.User{email: ~s(<script>"x"</script>@example.com), locale: "en"}
+
+      {:ok, email} =
+        Accounts.UserNotifier.deliver_login_instructions(user, ~s(https://x/a"b<c>))
+
+      refute email.html_body =~ "<script>"
+      assert email.html_body =~ "&lt;script&gt;&quot;x&quot;&lt;/script&gt;@example.com"
+      refute email.html_body =~ ~s(href="https://x/a"b)
+      assert email.html_body =~ ~s(href="https://x/a&quot;b&lt;c&gt;")
     end
   end
 end

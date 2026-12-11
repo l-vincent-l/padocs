@@ -14,8 +14,6 @@ defmodule PadocsWeb.PublicDocumentLive do
   alias Padocs.Document
   alias Padocs.Document.YPersistence
 
-  on_mount {PadocsWeb.LiveUserAuth, :current_user}
-
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} full_width>

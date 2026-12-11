@@ -85,4 +85,30 @@ defmodule Padocs.Accounts.OAuthTest do
     assert redirected_to(conn) == ~p"/sign-in"
     assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "La connexion avec GitHub a échoué"
   end
+
+  test "refuses a provider response without a sub" do
+    email = "nosub-#{System.unique_integer([:positive])}@example.com"
+
+    for sub <- [nil, ""] do
+      info = Map.put(github_user_info(email), "sub", sub)
+      assert {:error, :missing_uid} = register(info)
+    end
+
+    refute Accounts.get_user_by_email(email)
+  end
+
+  test "unknown provider returns 404 and failed callback clears oauth session params", %{
+    conn: conn
+  } do
+    assert response(get(conn, ~p"/auth/user/unknown"), 404)
+    assert response(get(build_conn(), ~p"/auth/user/unknown/callback"), 404)
+
+    conn =
+      build_conn()
+      |> init_test_session(%{oauth_session_params: %{state: "stale"}})
+      |> get(~p"/auth/user/github/callback")
+
+    assert redirected_to(conn) == ~p"/sign-in"
+    assert get_session(conn, :oauth_session_params) == nil
+  end
 end

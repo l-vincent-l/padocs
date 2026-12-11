@@ -140,11 +140,17 @@ defmodule YexBlockNote.Markdown do
   # Marks are applied inside out; the spaces around a formatted part are kept
   # outside of its markers, which Markdown would not recognize otherwise.
   defp format(text, styles) do
-    case Regex.run(~r/^(\s*)(.*?)(\s*)$/s, text) do
-      [_, leading, "", trailing] ->
-        leading <> trailing
+    case String.trim_leading(text) do
+      "" ->
+        text
 
-      [_, leading, core, trailing] ->
+      trimmed_leading ->
+        leading_len = byte_size(text) - byte_size(trimmed_leading)
+        core = String.trim_trailing(trimmed_leading)
+        trailing_len = byte_size(trimmed_leading) - byte_size(core)
+        leading = binary_part(text, 0, leading_len)
+        trailing = binary_part(text, byte_size(text) - trailing_len, trailing_len)
+
         core =
           [
             {"code", &"`#{&1}`"},

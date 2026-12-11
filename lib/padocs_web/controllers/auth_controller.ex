@@ -12,7 +12,7 @@ defmodule PadocsWeb.AuthController do
   alias Padocs.Accounts
   alias PadocsWeb.UserAuth
 
-  plug :redirect_if_signed_in when action in [:sign_in, :register]
+  plug :redirect_if_signed_in when action in [:sign_in, :create_session, :register, :create_user]
 
   def sign_in(conn, _params) do
     render(conn, :sign_in, form: to_form(%{}, as: "user"))

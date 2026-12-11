@@ -1687,4 +1687,60 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert sidebar_order(view, parent) == ["A", "B", "C"]
     end
   end
+
+  describe "security guards" do
+    test "resolve_users only returns emails of users with access to the open document", %{
+      conn: conn
+    } do
+      owner = register_user()
+      collaborator = register_user()
+      stranger = register_user()
+      document = Fixtures.create_document!(owner, %{title: "Privé"})
+      Fixtures.share!(owner, document, collaborator, :viewer)
+
+      {:ok, view, _html} = live(log_in(conn, collaborator), ~p"/documents/#{document.id}")
+
+      render_hook(view, "resolve_users", %{
+        "ids" => [owner.id, collaborator.id, stranger.id]
+      })
+
+      assert_reply(view, %{users: users})
+      resolved_ids = MapSet.new(users, & &1.id)
+      assert owner.id in resolved_ids
+      assert collaborator.id in resolved_ids
+      refute stranger.id in resolved_ids
+
+      render_hook(view, "resolve_users", %{"ids" => "not-a-list"})
+      assert_reply(view, %{users: []})
+    end
+
+    test "a viewer cannot open move, share or tag UI via raw events", %{conn: conn} do
+      owner = register_user()
+      viewer = register_user()
+      document = Fixtures.create_document!(owner, %{title: "Lecture seule"})
+      Fixtures.share!(owner, document, viewer, :viewer)
+
+      {:ok, view, _html} = live(log_in(conn, viewer), ~p"/documents/#{document.id}")
+
+      render_hook(view, "open_move", %{})
+      refute has_element?(view, "#move-modal")
+
+      render_hook(view, "toggle_share", %{})
+      refute has_element?(view, "#share-modal")
+
+      render_hook(view, "open_tag_form", %{})
+      refute has_element?(view, "#tag-form")
+    end
+
+    test "update_title rejects overly long titles", %{conn: conn} do
+      owner = register_user()
+      document = Fixtures.create_document!(owner, %{title: "Court"})
+
+      {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{document.id}")
+
+      render_hook(view, "update_title", %{"title" => String.duplicate("a", 501)})
+      assert has_element?(view, "#flash-error")
+      assert {:ok, %{title: "Court"}} = Document.get_document(document.id, owner)
+    end
+  end
 end

@@ -1,14 +1,16 @@
 defmodule PadocsWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :padocs
 
-  # The session will be stored in the cookie and signed,
-  # this means its contents can be read but not tampered with.
-  # Set :encryption_salt if you would also like to encrypt it.
+  # The session is stored in the cookie, signed and encrypted (so raw session
+  # tokens and OAuth state are not readable from the cookie), and marked Secure
+  # in production.
   @session_options [
     store: :cookie,
     key: "_padocs_key",
     signing_salt: "Djsf5Ue/",
-    same_site: "Lax"
+    encryption_salt: "9kL2xP7m",
+    same_site: "Lax",
+    secure: Application.compile_env(:padocs, :secure_cookies, false)
   ]
 
   socket "/live", Phoenix.LiveView.Socket,

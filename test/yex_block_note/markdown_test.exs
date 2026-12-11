@@ -83,5 +83,26 @@ defmodule YexBlockNote.MarkdownTest do
 
       assert YexBlockNote.to_markdown(fragment) == "![A cat](https://example.com/a.png)"
     end
+
+    test "formats long whitespace runs in linear time" do
+      spaces = String.duplicate(" ", 20_000)
+      fragment = new_fragment()
+
+      text =
+        Yex.XmlTextPrelim.from([
+          %{insert: "a" <> spaces <> "b", attributes: %{"bold" => %{}}}
+        ])
+
+      Yex.XmlFragment.push(
+        fragment,
+        Yex.XmlElementPrelim.new("blockGroup", [
+          Yex.XmlElementPrelim.new("blockContainer", [
+            Yex.XmlElementPrelim.new("paragraph", [text])
+          ])
+        ])
+      )
+
+      assert YexBlockNote.to_markdown(fragment) == "**a" <> spaces <> "b**"
+    end
   end
 end
