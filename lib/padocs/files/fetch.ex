@@ -45,7 +45,7 @@ defmodule Padocs.Files.Fetch do
 
   defp get(url, opts, redirects) do
     with {:ok, uri} <- parse(url),
-         {:ok, address} <- resolve(uri.host, opts[:allowed_address?]),
+         {:ok, address} <- resolve(uri.host, opts),
          {:ok, response} <- request(uri, address, opts) do
       case response do
         {:redirect, location} ->
@@ -59,8 +59,8 @@ defmodule Padocs.Files.Fetch do
 
   defp parse(url) when is_binary(url) do
     case URI.new(String.trim(url)) do
-      {:ok, %URI{scheme: scheme, host: host} = uri}
-      when scheme in ["http", "https"] and is_binary(host) and host != "" ->
+      {:ok, %URI{scheme: scheme, host: host, port: port} = uri}
+      when scheme in ["http", "https"] and is_binary(host) and host != "" and port in 1..65535 ->
         {:ok, uri}
 
       _ ->
@@ -71,26 +71,82 @@ defmodule Padocs.Files.Fetch do
   defp parse(_url), do: {:error, :invalid_url}
 
   # The address to connect to: the host's, if all of them may be reached.
-  defp resolve(host, allowed?) do
+  defp resolve(host, opts) do
     host = host |> String.trim_leading("[") |> String.trim_trailing("]")
+    charlist = String.to_charlist(host)
 
-    addresses =
-      case :inet.parse_address(String.to_charlist(host)) do
-        {:ok, address} ->
-          [address]
+    case :inet.parse_address(charlist) do
+      {:ok, address} ->
+        check_addresses([address], opts[:allowed_address?])
 
-        {:error, _} ->
-          for family <- [:inet, :inet6],
-              {:ok, addresses} <- [:inet.getaddrs(String.to_charlist(host), family)],
-              address <- addresses,
-              do: address
-      end
-
-    cond do
-      addresses == [] -> {:error, :unreachable}
-      Enum.all?(addresses, allowed?) -> {:ok, hd(addresses)}
-      true -> {:error, :forbidden_address}
+      {:error, _} ->
+        with {:ok, addresses} <- lookup_addrs(charlist, opts) do
+          check_addresses(addresses, opts[:allowed_address?])
+        end
     end
+  end
+
+  # `:inet.getaddrs/3` forwards to the native OS resolver by default, which
+  # ignores its timeout argument on OTP; isolate the lookup in a killable
+  # process so `remaining(opts)` truly bounds DNS wait time.
+  defp lookup_addrs(charlist, opts) do
+    lookup = opts[:lookup] || (&:inet.getaddrs/3)
+
+    Enum.reduce_while([:inet, :inet6], {:ok, []}, fn family, {:ok, acc} ->
+      case remaining(opts) do
+        0 ->
+          {:halt, {:error, :timeout}}
+
+        timeout ->
+          case timed_lookup(lookup, charlist, family, timeout) do
+            {:ok, addresses} -> {:cont, {:ok, acc ++ addresses}}
+            {:error, :timeout} -> {:halt, {:error, :timeout}}
+            {:error, _} -> {:cont, {:ok, acc}}
+          end
+      end
+    end)
+  end
+
+  defp timed_lookup(lookup, charlist, family, timeout) do
+    caller = self()
+    tag = make_ref()
+
+    {pid, ref} =
+      spawn_monitor(fn ->
+        send(caller, {tag, lookup.(charlist, family, timeout)})
+      end)
+
+    receive do
+      {^tag, result} ->
+        Process.demonitor(ref, [:flush])
+        result
+
+      {:DOWN, ^ref, :process, ^pid, _reason} ->
+        {:error, :unreachable}
+    after
+      timeout ->
+        Process.exit(pid, :kill)
+
+        receive do
+          {:DOWN, ^ref, :process, ^pid, _reason} -> :ok
+        end
+
+        receive do
+          {^tag, _result} -> :ok
+        after
+          0 -> :ok
+        end
+
+        {:error, :timeout}
+    end
+  end
+
+  defp check_addresses([], _allowed?), do: {:error, :unreachable}
+
+  defp check_addresses(addresses, allowed?) do
+    if Enum.all?(addresses, allowed?),
+      do: {:ok, hd(addresses)},
+      else: {:error, :forbidden_address}
   end
 
   defp request(uri, address, opts) do

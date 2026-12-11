@@ -74,13 +74,13 @@ async function importEntries(hook, name, entries, {toYjsState, uploadFile}) {
     }
 
     const {copied_images: copied = 0, uncopied_images: uncopied = 0, ...document} = content
-    copiedImages += copied
-    uncopiedImages += uncopied
     const reply = await hook.push("import_archive_document", {key: node.key, title: node.title, ...document})
 
     if (reply.id) {
       created.add(node.key)
       imported++
+      copiedImages += copied
+      uncopiedImages += uncopied
     } else if (node.path) {
       leftOut++
     }

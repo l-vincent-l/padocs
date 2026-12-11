@@ -128,7 +128,8 @@ defmodule Padocs.Files do
   `{:error, reason}`: those of `upload/3` and of `Padocs.Files.Fetch.get/2`.
   """
   def copy(user, url, fetch_opts \\ []) do
-    with {:ok, data} <- Fetch.get(url, fetch_opts) do
+    with :ok <- check_pending(user, nil, <<0>>),
+         {:ok, data} <- Fetch.get(url, fetch_opts) do
       upload(user, nil, data)
     end
   end
