@@ -197,7 +197,7 @@ defmodule Padocs.Document.Tree do
   end
 
   defp reorder_document_in_tx(document, parent_id, sibling_id, place, user) do
-    with {:ok, parent} <- Queries.get_document(parent_id, user),
+    with {:parent, {:ok, parent}} <- {:parent, Queries.get_document(parent_id, user)},
          true <- Policy.can?(parent.role, :write),
          {:ok, index, others} <- sibling_index(parent_id, document.id, sibling_id, place) do
       ids = put_position(parent_id, document.id, index, others)
@@ -206,6 +206,7 @@ defmodule Padocs.Document.Tree do
        {:reordered, %{document | position: Enum.find_index(ids, &(&1 == document.id))}, parent_id,
         ids}}
     else
+      {:parent, _} -> {:error, :forbidden}
       {:error, :not_found} -> {:error, :not_found}
       _ -> {:error, :forbidden}
     end

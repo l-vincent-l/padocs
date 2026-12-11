@@ -1644,10 +1644,11 @@ defmodule PadocsWeb.DocumentLive do
           |> latest_time(at)
 
         if fresh.title == document.title do
-          assign(socket,
-            document: %{document | updated_at: updated_at},
-            last_update: last_update
-          )
+          updated = %{document | updated_at: updated_at}
+
+          socket
+          |> assign(document: updated, last_update: last_update)
+          |> list_document(updated)
         else
           socket
           |> assign(last_update: last_update)
