@@ -343,7 +343,7 @@ defmodule Padocs.Document do
 
     from(c in "ancestors",
       join: d in Document,
-      on: d.id == c.id and is_nil(d.deleted_at),
+      on: d.id == c.id,
       left_join: m in Membership,
       on: m.document_id == d.id and m.user_id == ^user.id,
       order_by: [desc: c.depth],
@@ -360,7 +360,9 @@ defmodule Padocs.Document do
           if(member_role, do: @ranks[member_role], else: 0)
         ])
 
-      if rank > 0, do: {[%{document | role: role(rank)}], rank}, else: {[], 0}
+      if rank > 0 and is_nil(document.deleted_at),
+        do: {[%{document | role: role(rank)}], rank},
+        else: {[], rank}
     end)
     |> elem(0)
   end

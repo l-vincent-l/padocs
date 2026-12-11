@@ -2302,8 +2302,11 @@ defmodule PadocsWeb.DocumentLive do
   # leaves the previous document and opens the next one. Patching to the
   # document already open still closes the search modal (e.g. clicking the
   # current document in the search results).
-  def handle_params(%{"id" => id}, _uri, %{assigns: %{document: %{id: id}}} = socket),
-    do: {:noreply, close_search(socket)}
+  def handle_params(%{"id" => id}, _uri, %{assigns: %{document: %{id: id}}} = socket) do
+    if socket.assigns.search_open?,
+      do: {:noreply, socket |> close_search() |> reload_trash()},
+      else: {:noreply, socket}
+  end
 
   def handle_params(%{"id" => id}, _uri, socket) do
     case Document.get_document(id, socket.assigns.current_user) do
@@ -2332,8 +2335,12 @@ defmodule PadocsWeb.DocumentLive do
     # its parents, unfolded in the sidebar, where it shows in their tree
     ancestors = Document.list_ancestors(document, socket.assigns.current_user)
 
+    socket =
+      if socket.assigns.search_open?,
+        do: socket |> close_search() |> reload_trash(),
+        else: close_search(socket)
+
     socket
-    |> close_search()
     |> assign(
       ancestors: ancestors,
       expanded:
