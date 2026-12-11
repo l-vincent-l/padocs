@@ -21,8 +21,15 @@ export async function uploadFile(
     },
   });
 
-  const reply = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(reply.error ?? `upload failed (${response.status})`);
+  if (!response.ok) {
+    const reply = await response.json().catch(() => ({}));
+    throw new Error(reply.error ?? `upload failed (${response.status})`);
+  }
+
+  const reply = await response.json();
+  if (typeof reply?.id !== "string" || typeof reply?.url !== "string") {
+    throw new Error("invalid upload reply");
+  }
   return reply;
 }
 
