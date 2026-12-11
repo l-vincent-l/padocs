@@ -140,12 +140,21 @@ defmodule Padocs.Document.Tags do
     with {:ok, tag_id} <- Ecto.UUID.cast(tag_id),
          {:ok, _} <-
            Queries.authorized(document_id, user, :write, fn document ->
-             Repo.delete_all(
-               from l in TagDocument,
-                 where: l.document_id == ^document.id and l.tag_id == ^tag_id
-             )
+             {deleted, _} =
+               Repo.delete_all(
+                 from l in TagDocument,
+                   where: l.document_id == ^document.id and l.tag_id == ^tag_id
+               )
 
-             delete_unused_tags()
+             if deleted > 0 do
+               Repo.delete_all(
+                 from t in Tag,
+                   where:
+                     t.id == ^tag_id and
+                       not exists(from l in TagDocument, where: l.tag_id == ^tag_id)
+               )
+             end
+
              {:ok, tag_id}
            end) do
       broadcast_tags_changed(document_id)

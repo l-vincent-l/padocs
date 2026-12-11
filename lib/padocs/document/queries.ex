@@ -72,7 +72,7 @@ defmodule Padocs.Document.Queries do
 
     from(a in "accesses", group_by: a.id, select: %{id: a.id, rank: max(a.rank)})
     |> recursive_ctes(true)
-    |> with_cte("accesses", as: ^(owned |> union_all(^shared) |> union_all(^inherited)))
+    |> with_cte("accesses", as: ^(owned |> union(^shared) |> union(^inherited)))
   end
 
   @doc "Executes `query` (bound as `:document` and `:access`) and attaches `:role`."
