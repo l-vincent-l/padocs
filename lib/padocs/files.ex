@@ -88,7 +88,7 @@ defmodule Padocs.Files do
     pending =
       Repo.one(
         from f in StoredFile,
-          where: f.owner_id == ^user.id and is_nil(f.document_id),
+          where: f.owner_id == ^user.id and is_nil(f.document_id) and is_nil(f.deleting_at),
           select: coalesce(sum(f.size), 0)
       )
 
@@ -150,7 +150,7 @@ defmodule Padocs.Files do
   """
   def get_readable(id, user) do
     with {:ok, id} <- Ecto.UUID.cast(id),
-         %StoredFile{} = file <- Repo.get(StoredFile, id),
+         %StoredFile{deleting_at: nil} = file <- Repo.get(StoredFile, id),
          true <- readable?(file, user) do
       {:ok, file}
     else
@@ -190,7 +190,9 @@ defmodule Padocs.Files do
       ids ->
         Repo.update_all(
           from(f in StoredFile,
-            where: f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id)
+            where:
+              f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id) and
+                is_nil(f.deleting_at)
           ),
           set: [document_id: document_id]
         )
@@ -209,22 +211,30 @@ defmodule Padocs.Files do
         :ok
 
       ids ->
-        pending_ids =
-          Repo.all(
+        now = DateTime.utc_now()
+
+        # Reserve atomically before touching storage so a concurrent `attach/3`
+        # cannot attach a file whose bytes are being deleted; any failed blob
+        # deletion keeps `deleting_at` set for `delete_pending/1` to retry.
+        {_count, reserved} =
+          Repo.update_all(
             from(f in StoredFile,
-              where: f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id),
+              where:
+                f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id) and
+                  is_nil(f.deleting_at),
               select: f.id
-            )
+            ),
+            set: [deleting_at: now]
           )
 
-        case delete_stored_ids(pending_ids) do
+        case delete_stored_ids(reserved) do
           [] ->
             :ok
 
           deleted ->
             Repo.delete_all(
               from(f in StoredFile,
-                where: f.id in ^deleted and f.owner_id == ^user.id and is_nil(f.document_id)
+                where: f.id in ^deleted and is_nil(f.document_id) and not is_nil(f.deleting_at)
               )
             )
 
@@ -235,19 +245,24 @@ defmodule Padocs.Files do
 
   @doc """
   Deletes the files without document uploaded before `before`, a
-  `DateTime`, rows and bytes: those of imports never done. The number
-  deleted.
+  `DateTime`, rows and bytes: those of imports never done (and any previous
+  deletions whose storage call failed). The number deleted.
   """
   def delete_pending(before) do
-    pending_ids =
-      Repo.all(
+    now = DateTime.utc_now()
+
+    {_count, reserved} =
+      Repo.update_all(
         from(f in StoredFile,
-          where: is_nil(f.document_id) and f.inserted_at < ^before,
+          where:
+            is_nil(f.document_id) and
+              ((is_nil(f.deleting_at) and f.inserted_at < ^before) or not is_nil(f.deleting_at)),
           select: f.id
-        )
+        ),
+        set: [deleting_at: now]
       )
 
-    case delete_stored_ids(pending_ids) do
+    case delete_stored_ids(reserved) do
       [] ->
         0
 
@@ -255,7 +270,7 @@ defmodule Padocs.Files do
         {count, _} =
           Repo.delete_all(
             from(f in StoredFile,
-              where: f.id in ^deleted and is_nil(f.document_id)
+              where: f.id in ^deleted and is_nil(f.document_id) and not is_nil(f.deleting_at)
             )
           )
 

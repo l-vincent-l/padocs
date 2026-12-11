@@ -132,11 +132,17 @@ defmodule Padocs.Document.History do
   `snapshot` and `snapshot_update_id`.
   """
   def content(%Document{} = document) do
-    case tail(document.id, document.snapshot_update_id) do
-      [] -> document.snapshot
-      updates -> merge_state(Enum.reject([document.snapshot | updates], &is_nil/1))
-    end
+    merge_content(document.snapshot, tail_updates(document))
   end
+
+  @doc "The raw uncompacted updates after `document`'s `snapshot_update_id`, in order."
+  def tail_updates(%Document{id: id, snapshot_update_id: after_id}), do: tail(id, after_id)
+
+  @doc "Merges `snapshot` with `updates` outside of a database transaction."
+  def merge_content(snapshot, []), do: snapshot
+
+  def merge_content(snapshot, updates),
+    do: merge_state(Enum.reject([snapshot | updates], &is_nil/1))
 
   @doc """
   The full Yjs state of the content of each of `documents`, by id (see

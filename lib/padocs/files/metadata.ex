@@ -47,9 +47,19 @@ defmodule Padocs.Files.Metadata do
   defp strip_jpeg(_data), do: {:error, :unsupported_type}
 
   # `oriented?`: the minimal EXIF has been written, or there was none to keep.
-  # Fill bytes before a marker.
-  defp jpeg_segments(<<0xFF, 0xFF, rest::binary>>, acc, oriented?),
-    do: jpeg_segments(<<0xFF, rest::binary>>, acc, oriented?)
+  # Skip any run of 0xFF fill bytes before a marker in one linear pass without
+  # copying the remaining suffix.
+  defp jpeg_segments(<<0xFF, 0xFF, _::binary>> = data, acc, oriented?) do
+    marker_pos = skip_ff_fill(data, 2)
+
+    if marker_pos >= byte_size(data) do
+      :error
+    else
+      # Leave the single 0xFF immediately preceding the marker byte.
+      rest = binary_part(data, marker_pos - 1, byte_size(data) - (marker_pos - 1))
+      jpeg_segments(rest, acc, oriented?)
+    end
+  end
 
   # End of image: anything following EOI is dropped.
   defp jpeg_segments(<<0xFF, 0xD9, _trailing::binary>>, acc, _oriented?),
@@ -116,8 +126,12 @@ defmodule Padocs.Files.Metadata do
           if marker == 0x00 or marker in 0xD0..0xD7 do
             jpeg_scan(data, marker_pos + 1)
           else
+            # Start after_scan at the last 0xFF directly before `marker` so
+            # jpeg_segments/3 never re-walks fill bytes.
+            marker_start = marker_pos - 1
+
             {:ok, binary_part(data, 0, ff_pos),
-             binary_part(data, ff_pos, byte_size(data) - ff_pos)}
+             binary_part(data, marker_start, byte_size(data) - marker_start)}
           end
         end
     end

@@ -246,14 +246,24 @@ defmodule Padocs.Document do
 
   @doc """
   The document of `id` that `user` can read, with its full reconstructed
-  `snapshot` content (see `History.content/1`), in a single authorization and
-  document read.
+  `snapshot` content (see `History.content/1`). Reads the role, snapshot, and
+  uncompacted updates in one deferred read transaction, then merges outside it.
   """
   def get_document_with_content(id, user) do
     fields = [:snapshot, :snapshot_update_id | Queries.listed_fields()]
 
-    with {:ok, document} <- Queries.get_document(id, user, fields) do
-      {:ok, with_content(document)}
+    result =
+      Repo.transact(
+        fn ->
+          with {:ok, document} <- Queries.get_document(id, user, fields) do
+            {:ok, {document, History.tail_updates(document)}}
+          end
+        end,
+        mode: :deferred
+      )
+
+    with {:ok, {document, updates}} <- result do
+      {:ok, %{document | snapshot: History.merge_content(document.snapshot, updates)}}
     end
   end
 
@@ -314,7 +324,8 @@ defmodule Padocs.Document do
 
       Yex.apply_update(doc, snapshot) == :ok ->
         changeset = Changeset.put_change(changeset, :excerpt, Body.excerpt(doc))
-        insert_import(changeset, user, snapshot, file_ids, opts)
+        prepared_tags = Tags.prepare_tags(Keyword.get(opts, :tags, []))
+        insert_import(changeset, user, snapshot, file_ids, prepared_tags, opts)
 
       true ->
         {:error,
@@ -322,7 +333,7 @@ defmodule Padocs.Document do
     end
   end
 
-  defp insert_import(changeset, user, snapshot, file_ids, opts) do
+  defp insert_import(changeset, user, snapshot, file_ids, prepared_tags, opts) do
     Repo.transact(fn ->
       with {:ok, changeset} <- put_parent(changeset, user, opts[:parent_id]),
            {:ok, document} <- Repo.insert(changeset) do
@@ -341,7 +352,7 @@ defmodule Padocs.Document do
         )
 
         Files.attach(user, file_ids, document.id)
-        Tags.add_tags_in_tx(document.id, Keyword.get(opts, :tags, []))
+        Tags.insert_prepared_tags_in_tx(document.id, prepared_tags)
         {:ok, %{document | snapshot_update_id: update.id}}
       end
     end)

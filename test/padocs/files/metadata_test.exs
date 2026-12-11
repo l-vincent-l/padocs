@@ -75,6 +75,14 @@ defmodule Padocs.Files.MetadataTest do
                <<0xFF, 0xD8, 0xFF, 0xDA, 0, 2, "scan1", 0xFF, 0x00, "more", 0xFF, 0xDA, 0, 2,
                  "scan2", 0xFF, 0xD9>>
     end
+
+    test "skips long 0xFF fill-byte runs in linear time" do
+      fill = :binary.copy(<<0xFF>>, 80_000)
+      jpeg = <<0xFF, 0xD8, fill::binary, 0xDA, 0, 2, "scan", fill::binary, 0xD9>>
+
+      assert {:ok, stripped} = Metadata.strip(jpeg, "image/jpeg")
+      assert stripped == <<0xFF, 0xD8, 0xFF, 0xDA, 0, 2, "scan", 0xFF, 0xD9>>
+    end
   end
 
   describe "PNG" do

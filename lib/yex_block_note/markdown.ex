@@ -157,6 +157,15 @@ defmodule YexBlockNote.Markdown do
         leading = binary_part(text, 0, leading_len)
         trailing = binary_part(text, byte_size(text) - trailing_len, trailing_len)
 
+        # Escape brackets only outside inline code: in CommonMark, backslashes
+        # inside a code span are literal characters.
+        core =
+          if is_map(styles["link"]) and not mark?(styles, "code") do
+            escape_label(core)
+          else
+            core
+          end
+
         core =
           [
             {"code", &inline_code/1},
@@ -176,7 +185,7 @@ defmodule YexBlockNote.Markdown do
   defp mark?(styles, mark), do: styles[mark] not in [nil, false]
 
   defp link(text, %{"href" => href}) when is_binary(href),
-    do: "[#{escape_label(text)}](#{escape_url(href)})"
+    do: "[#{text}](#{escape_url(href)})"
 
   defp link(text, _), do: text
 
