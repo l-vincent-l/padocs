@@ -279,7 +279,8 @@ and lower memory (~250 MB at 220 search VUs vs. OOM at 280 before):
   in-memory Tantivy (zero SQLite writes for indexing). With FTS5 in SQLite
   (ADR 0020), indexing writes every 5 s share the same 3-connection pool as
   compactions and reconnect waves (`t = 160 s`), hitting `DBConnection`'s
-  default `queue_target: 50 ms` drop threshold before memory runs out.
+  queue drops (triggered around ~100 ms with the default `queue_target: 50 ms`)
+  before memory runs out.
 - **Search SQLite (200 vs. 240 VUs)**: same `DBConnection` pool-of-3 drop
   during simultaneous session reconnects (147 HTTP 500 at 220 VUs while RAM
   is only 250 MB / 512 MB). Raising `queue_target` (see

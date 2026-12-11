@@ -188,16 +188,28 @@ defmodule Padocs.Files do
         :ok
 
       ids ->
-        Repo.update_all(
-          from(f in StoredFile,
-            where:
-              f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id) and
-                is_nil(f.deleting_at)
-          ),
-          set: [document_id: document_id]
-        )
+        deleting? =
+          Repo.exists?(
+            from f in StoredFile,
+              where:
+                f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id) and
+                  not is_nil(f.deleting_at)
+          )
 
-        :ok
+        if deleting? do
+          {:error, :file_deleted}
+        else
+          Repo.update_all(
+            from(f in StoredFile,
+              where:
+                f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id) and
+                  is_nil(f.deleting_at)
+            ),
+            set: [document_id: document_id]
+          )
+
+          :ok
+        end
     end
   end
 
@@ -255,8 +267,8 @@ defmodule Padocs.Files do
       Repo.update_all(
         from(f in StoredFile,
           where:
-            is_nil(f.document_id) and
-              ((is_nil(f.deleting_at) and f.inserted_at < ^before) or not is_nil(f.deleting_at)),
+            (is_nil(f.document_id) and is_nil(f.deleting_at) and f.inserted_at < ^before) or
+              not is_nil(f.deleting_at),
           select: f.id
         ),
         set: [deleting_at: now]
@@ -270,7 +282,7 @@ defmodule Padocs.Files do
         {count, _} =
           Repo.delete_all(
             from(f in StoredFile,
-              where: f.id in ^deleted and is_nil(f.document_id) and not is_nil(f.deleting_at)
+              where: f.id in ^deleted and not is_nil(f.deleting_at)
             )
           )
 
@@ -346,22 +358,32 @@ defmodule Padocs.Files do
   for a document to be left a day.
   """
   def delete_unused(id) do
-    own = Repo.all(from f in StoredFile, where: f.document_id == ^id, select: f.id)
+    own =
+      Repo.all(
+        from f in StoredFile,
+          where: f.document_id == ^id and is_nil(f.deleting_at),
+          select: f.id
+      )
 
     with [_ | _] <- own,
          used = History.reduce_states(id, MapSet.new(), &MapSet.union(mentioned_ids(&1), &2)),
          [_ | _] = unused <- Enum.reject(own, &MapSet.member?(used, &1)),
          [_ | _] = unused <- Enum.reject(unused, &mentioned_elsewhere?(&1, id)) do
-      deleted = delete_stored_ids(unused)
+      now = DateTime.utc_now()
 
-      if length(deleted) < length(unused) do
-        # Let the next sweep retry any files whose remote bytes failed to delete.
-        Repo.update_all(from(d in Document.Document, where: d.id == ^id),
-          set: [files_checked_at: nil]
+      # Reserve files before touching remote storage so failed deletions keep
+      # `deleting_at` set and are retried by `delete_pending/1` without
+      # resetting `files_checked_at` (which would starve other documents).
+      {_count, reserved} =
+        Repo.update_all(
+          from(f in StoredFile,
+            where: f.id in ^unused and f.document_id == ^id and is_nil(f.deleting_at),
+            select: f.id
+          ),
+          set: [deleting_at: now]
         )
-      end
 
-      case deleted do
+      case delete_stored_ids(reserved) do
         [] ->
           0
 
@@ -369,7 +391,7 @@ defmodule Padocs.Files do
           {count, _} =
             Repo.delete_all(
               from(f in StoredFile,
-                where: f.id in ^ids and f.document_id == ^id
+                where: f.id in ^ids and f.document_id == ^id and not is_nil(f.deleting_at)
               )
             )
 

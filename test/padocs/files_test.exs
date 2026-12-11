@@ -158,6 +158,19 @@ defmodule Padocs.FilesTest do
       assert Files.list_ids([document.id]) == [file.id]
     end
 
+    test "the import fails cleanly if one of its images was reserved for deletion", %{
+      owner: owner
+    } do
+      {:ok, file} = Files.upload(owner, nil, @png)
+
+      Repo.update_all(from(f in StoredFile, where: f.id == ^file.id),
+        set: [deleting_at: DateTime.utc_now()]
+      )
+
+      assert {:error, :file_deleted} =
+               Document.import_document(owner, "Rapport", Fixtures.yjs_state("Texte"), [file.id])
+    end
+
     test "an import that failed deletes them, not those of others or of a document",
          %{owner: owner, document: document} do
       {:ok, file} = Files.upload(owner, nil, @png)

@@ -351,9 +351,10 @@ defmodule Padocs.Document do
           set: [snapshot_update_id: update.id]
         )
 
-        Files.attach(user, file_ids, document.id)
-        Tags.insert_prepared_tags_in_tx(document.id, prepared_tags)
-        {:ok, %{document | snapshot_update_id: update.id}}
+        with :ok <- Files.attach(user, file_ids, document.id) do
+          Tags.insert_prepared_tags_in_tx(document.id, prepared_tags)
+          {:ok, %{document | snapshot_update_id: update.id}}
+        end
       end
     end)
     |> tap(fn

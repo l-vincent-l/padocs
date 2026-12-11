@@ -140,6 +140,11 @@ defmodule YexBlockNote.MarkdownTest do
             %{
               text: "a[b]",
               styles: %{"code" => true, "link" => %{"href" => "https://example.com/code"}}
+            },
+            %{text: " ", styles: %{}},
+            %{
+              text: "`a[b]`",
+              styles: %{"link" => %{"href" => "https://example.com/plain"}}
             }
           ],
           children: []
@@ -147,7 +152,7 @@ defmodule YexBlockNote.MarkdownTest do
       ]
 
       assert YexBlockNote.Markdown.to_markdown(blocks) ==
-               "###### Deep\n\n`` `code` `` [Wiki \\[en\\]](https://example.com/Elixir_%28lang%29) [`a[b]`](https://example.com/code)"
+               "###### Deep\n\n`` `code` `` [Wiki \\[en\\]](https://example.com/Elixir_%28lang%29) [`a[b]`](https://example.com/code) [\\`a\\[b\\]\\`](https://example.com/plain)"
     end
   end
 end

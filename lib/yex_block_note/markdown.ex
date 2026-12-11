@@ -212,6 +212,7 @@ defmodule YexBlockNote.Markdown do
   defp escape_label(text) do
     text
     |> String.replace("\\", "\\\\")
+    |> String.replace("`", "\\`")
     |> String.replace("[", "\\[")
     |> String.replace("]", "\\]")
   end

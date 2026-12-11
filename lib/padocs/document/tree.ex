@@ -350,22 +350,33 @@ defmodule Padocs.Document.Tree do
   defp move_role_changes(_root_id, _ids, [], _old_ranks, _new_ranks), do: []
 
   defp move_role_changes(root_id, ids, affected_users, old_parent_ranks, new_parent_ranks) do
+    # Chunked to stay well under SQLite's 32,766 parameter limit even on huge
+    # subtrees or documents shared with many users.
     live_nodes =
-      Repo.all(
-        from d in Document,
-          where: d.id in ^ids and is_nil(d.deleted_at),
-          select: {d.id, d.parent_id, d.owner_id}
-      )
+      ids
+      |> Enum.chunk_every(500)
+      |> Enum.flat_map(fn chunk ->
+        Repo.all(
+          from d in Document,
+            where: d.id in ^chunk and is_nil(d.deleted_at),
+            select: {d.id, d.parent_id, d.owner_id}
+        )
+      end)
 
     live_ids = Enum.map(live_nodes, &elem(&1, 0))
 
     memberships =
-      Repo.all(
-        from m in Membership,
-          where: m.document_id in ^live_ids and m.user_id in ^affected_users,
-          select: {{m.document_id, m.user_id}, m.role}
-      )
-      |> Map.new(fn {key, role} -> {key, Queries.rank(role)} end)
+      for doc_chunk <- Enum.chunk_every(live_ids, 500),
+          user_chunk <- Enum.chunk_every(affected_users, 500),
+          {key, role} <-
+            Repo.all(
+              from m in Membership,
+                where: m.document_id in ^doc_chunk and m.user_id in ^user_chunk,
+                select: {{m.document_id, m.user_id}, m.role}
+            ),
+          into: %{} do
+        {key, Queries.rank(role)}
+      end
 
     nodes_by_id = Map.new(live_nodes, fn {id, _p, owner_id} -> {id, owner_id} end)
 
