@@ -674,11 +674,11 @@ defmodule Padocs.Document do
              {:ok, document} <- get_document(id, user),
              parent_id when not is_nil(parent_id) <- sibling.parent_id,
              false <- sibling.id == document.id,
-             {:ok, index} <- sibling_index(parent_id, document.id, sibling.id, place) do
+             {:ok, index, others} <- sibling_index(parent_id, document.id, sibling.id, place) do
           if document.parent_id == parent_id do
-            reorder_document_in_tx(document, parent_id, index, user)
+            reorder_document_in_tx(document, parent_id, index, others, user)
           else
-            move_document_in_tx(document, parent_id, user, index)
+            move_document_in_tx(document, parent_id, user, index, others)
           end
         else
           {:error, _} -> {:error, :not_found}
@@ -701,19 +701,18 @@ defmodule Padocs.Document do
   end
 
   defp sibling_index(parent_id, document_id, sibling_id, place) do
-    case parent_id
-         |> children_ids()
-         |> List.delete(document_id)
-         |> Enum.find_index(&(&1 == sibling_id)) do
+    others = parent_id |> children_ids() |> List.delete(document_id)
+
+    case Enum.find_index(others, &(&1 == sibling_id)) do
       nil -> {:error, :not_found}
-      pos -> {:ok, pos + if(place == :before, do: 0, else: 1)}
+      pos -> {:ok, pos + if(place == :before, do: 0, else: 1), others}
     end
   end
 
-  defp reorder_document_in_tx(document, parent_id, index, user) do
+  defp reorder_document_in_tx(document, parent_id, index, others, user) do
     with {:ok, parent} <- get_document(parent_id, user),
          true <- Policy.can?(parent.role, :write) do
-      ids = put_position(parent_id, document.id, index)
+      ids = put_position(parent_id, document.id, index, others)
 
       {:ok,
        {:reordered, %{document | position: Enum.find_index(ids, &(&1 == document.id))}, parent_id,
@@ -741,10 +740,10 @@ defmodule Padocs.Document do
   # Puts the document of `id` at `index` among the sub-documents of the
   # document of `parent_id` (at their end for `nil`), and numbers them again
   # from 0. Their ids, in order. Documents at the root have no order.
-  defp put_position(nil, _id, _index), do: []
+  defp put_position(nil, _id, _index, _others), do: []
 
-  defp put_position(parent_id, id, index) do
-    others = parent_id |> children_ids() |> List.delete(id)
+  defp put_position(parent_id, id, index, others) do
+    others = others || parent_id |> children_ids() |> List.delete(id)
     ids = List.insert_at(others, min(max(index || length(others), 0), length(others)), id)
 
     for chunk <- ids |> Enum.with_index() |> Enum.chunk_every(500) do
@@ -802,7 +801,7 @@ defmodule Padocs.Document do
     end
   end
 
-  defp move_document_in_tx(document, parent_id, user, position) do
+  defp move_document_in_tx(document, parent_id, user, position, others \\ nil) do
     if Policy.can?(document.role, :share) do
       ids = subtree_ids(document.id)
 
@@ -819,7 +818,7 @@ defmodule Padocs.Document do
           set: [parent_id: parent_id]
         )
 
-        children = put_position(parent_id, document.id, position)
+        children = put_position(parent_id, document.id, position, others)
 
         changes =
           for user_id <- users,
@@ -1016,22 +1015,32 @@ defmodule Padocs.Document do
   def delete_empty_document(id) do
     result =
       Repo.transact(fn ->
-        eligible? =
-          Repo.exists?(
+        row =
+          Repo.one(
             from d in Document,
               as: :document,
               where:
                 d.id == ^id and
                   is_nil(d.deleted_at) and
-                  fragment("coalesce(trim(?, char(32, 9, 10, 13)), '') = ''", d.title) and
-                  not exists(from c in Document, where: c.parent_id == parent_as(:document).id)
+                  not exists(from c in Document, where: c.parent_id == parent_as(:document).id),
+              select: {:found, d.title}
           )
 
-        if eligible? do
-          {:ok, deleted} = delete_document_in_tx(id)
-          {:ok, {:deleted, deleted}}
-        else
-          {:ok, :skipped}
+        case row do
+          {:found, title} when is_nil(title) ->
+            {:ok, deleted} = delete_document_in_tx(id)
+            {:ok, {:deleted, deleted}}
+
+          {:found, title} when is_binary(title) ->
+            if String.trim(title) == "" do
+              {:ok, deleted} = delete_document_in_tx(id)
+              {:ok, {:deleted, deleted}}
+            else
+              {:ok, :skipped}
+            end
+
+          nil ->
+            {:ok, :skipped}
         end
       end)
 

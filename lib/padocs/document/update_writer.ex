@@ -110,11 +110,31 @@ defmodule Padocs.Document.UpdateWriter do
     rows = Enum.reverse(state.pending)
     start = System.monotonic_time()
     left = insert(rows, state.insert_fun)
+
+    {status, left, dropped, retries} =
+      cond do
+        left == [] ->
+          {:ok, [], 0, 0}
+
+        state.retries + 1 >= state.max_retries ->
+          # Isolate poison rows so one persistently invalid update cannot wedge
+          # every other document forever, while preserving rows that fail for
+          # transient DB/lock reasons (ADR 0009).
+          {kept, dropped} = isolate_and_write(left, state.insert_fun)
+          status = if(kept == [] and dropped == 0, do: :ok, else: :error)
+          {status, kept, dropped, 0}
+
+        true ->
+          {:error, left, 0, state.retries + 1}
+      end
+
     duration = System.monotonic_time() - start
+    failed = length(left) + dropped
+    written = length(rows) - failed
 
     :telemetry.execute(
       [:padocs, :update_writer, :stop],
-      %{duration: duration, rows: length(rows) - length(left), failed: length(left)},
+      %{duration: duration, rows: written, failed: failed},
       %{}
     )
 
@@ -128,23 +148,6 @@ defmodule Padocs.Document.UpdateWriter do
           "(#{queue} messages waiting)"
       )
     end
-
-    {status, left, retries} =
-      cond do
-        left == [] ->
-          {:ok, [], 0}
-
-        state.retries + 1 >= state.max_retries ->
-          # Isolate poison rows so one persistently invalid update cannot wedge
-          # every other document forever, while preserving rows that fail for
-          # transient DB/lock reasons (ADR 0009).
-          {kept, dropped} = isolate_and_write(left, state.insert_fun)
-          status = if(kept == [] and dropped == 0, do: :ok, else: :error)
-          {status, kept, 0}
-
-        true ->
-          {:error, left, state.retries + 1}
-      end
 
     {status, %{state | pending: Enum.reverse(left), retries: retries}}
   end

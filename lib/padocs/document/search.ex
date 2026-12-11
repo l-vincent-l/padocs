@@ -156,6 +156,17 @@ defmodule Padocs.Document.Search do
   def index_documents([]), do: :ok
 
   def index_documents(ids) do
+    ids
+    |> Enum.chunk_every(@chunk_size)
+    |> Enum.reduce_while(:ok, fn chunk, :ok ->
+      case index_chunk(chunk) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp index_chunk(ids) do
     documents =
       for {document, text} <- Document.list_documents_with_text(ids) do
         {document, text, stems(document.title || ""), stems(text)}
