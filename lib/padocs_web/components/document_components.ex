@@ -39,7 +39,7 @@ defmodule PadocsWeb.DocumentComponents do
       <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
         <h2 class={[
           "line-clamp-2 text-sm font-medium group-hover:underline group-hover:decoration-dotted sm:truncate sm:text-base",
-          if(@document.title, do: "text-base-content", else: "text-base-content/50")
+          if(@document.title, do: "text-base-content", else: "text-base-content/60")
         ]}>
           <.link
             patch={~p"/documents/#{@document.id}"}

@@ -52,11 +52,17 @@
 }
 
 /* A column for reading, centered (--reading-width and --reading-margin, see
-   app.css) */
+   app.css). On narrow mobile screens, use compact side padding instead of
+   BlockNote's 54 px desktop gutter for block drag handles. */
 .bn-root .bn-editor {
   max-width: var(--reading-width);
   margin-left: var(--reading-margin);
   margin-right: auto;
+}
+@media (max-width: 639px) {
+  .bn-root .bn-editor {
+    padding-inline: 1rem;
+  }
 }
 
 /* The text of the documents in a proportional font, the headings keeping the

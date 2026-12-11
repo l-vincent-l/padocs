@@ -243,8 +243,8 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
             phx-value-id={tag.id}
             aria-label={gettext("Remove the tag “%{tag}”", tag: tag.label)}
             class={[
-              "-mr-1 cursor-pointer opacity-0 transition-opacity group-hover:opacity-60 hover:opacity-100",
-              "focus-visible:opacity-100 [@media(hover:none)]:opacity-60"
+              "-my-1 -mr-1.5 inline-flex size-6 cursor-pointer items-center justify-center opacity-0 transition-opacity group-hover:opacity-70 hover:opacity-100",
+              "focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
             ]}
           >
             <.icon name="hero-x-mark-micro" class="size-3" />
@@ -335,12 +335,12 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
           <.action_item id="move-button" icon="hero-arrows-right-left" event="open_move">
             {gettext("Move to…")}
           </.action_item>
-          <div class="my-1 border-t border-dotted border-base-content/30"></div>
+          <div class="my-1 border-t-2 border-dotted border-base-content/30"></div>
         <% end %>
         <.action_item id="history-button" icon="hero-clock" event="open_history">
           {gettext("History…")}
         </.action_item>
-        <div class="my-1 border-t border-dotted border-base-content/30"></div>
+        <div class="my-1 border-t-2 border-dotted border-base-content/30"></div>
         <p class="px-3 pt-1.5 pb-0.5 text-xs text-base-content/70">{gettext("Export as")}</p>
         <%!-- PDF, Markdown and Typst: made on the server, downloaded; Word and
              OpenDocument: made from the editor (see the DocumentEditor hook) --%>
@@ -355,7 +355,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         <.export_link document={@document} format="typ" icon="hero-code-bracket">
           Typst (.typ)
         </.export_link>
-        <div :if={@can_share?} class="my-1 border-t border-dotted border-base-content/30"></div>
+        <div :if={@can_share?} class="my-1 border-t-2 border-dotted border-base-content/30"></div>
         <button
           :if={@can_share?}
           id="trash-button"
@@ -363,7 +363,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
           role="menuitem"
           phx-click={hide_actions() |> JS.push("trash_document")}
           data-confirm={gettext("Put this document and its sub-documents in the trash?")}
-          class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm text-error transition-colors hover:bg-base-200 focus-visible:bg-base-200 focus-visible:outline-none"
+          class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm text-error transition-colors hover:bg-base-200 focus-visible:bg-base-300/60 focus-visible:outline-none"
         >
           <.icon name="hero-trash" class="size-4 shrink-0" /> {gettext("Put in the trash")}
         </button>
@@ -398,7 +398,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         data-skeleton
         role="status"
         aria-label={gettext("Loading the document")}
-        class="mr-auto ml-(--reading-margin) flex w-full max-w-(--reading-width) flex-col gap-3 px-[54px] py-4 motion-safe:animate-pulse"
+        class="mr-auto ml-(--reading-margin) flex w-full max-w-(--reading-width) flex-col gap-3 px-4 py-4 motion-safe:animate-pulse sm:px-[54px]"
       >
         <div class="h-4 w-3/4 bg-base-300"></div>
         <div class="h-4 w-full bg-base-300"></div>
@@ -420,7 +420,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         class={[
           "group pointer-events-none fixed bottom-5 left-1/2 z-30 -translate-x-1/2",
           "flex max-w-[calc(100vw-2rem)] items-center gap-2 border-2 border-base-content px-3 py-1.5",
-          "text-sm font-medium shadow-[3px_3px_0_0_var(--color-base-content)]",
+          "text-sm font-medium shadow-hard-sm",
           "bg-base-100 text-base-content transition duration-300 ease-out",
           "data-[state=hidden]:translate-y-3 data-[state=hidden]:opacity-0",
           "data-[state=offline]:bg-warning data-[state=offline]:text-warning-content",
@@ -461,7 +461,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
       href={~p"/documents/#{@document.id}/export/#{@format}"}
       download
       role="menuitem"
-      class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm no-underline transition-colors hover:bg-base-200 focus-visible:bg-base-200 focus-visible:outline-none"
+      class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm no-underline transition-colors hover:bg-base-200 focus-visible:bg-base-300/60 focus-visible:outline-none"
     >
       <.icon name={@icon} class="size-4 shrink-0" />
       {render_slot(@inner_block)}
@@ -481,7 +481,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
       type="button"
       role="menuitem"
       phx-click={hide_actions() |> JS.push("export", value: %{format: @format})}
-      class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-base-200 focus-visible:bg-base-200 focus-visible:outline-none"
+      class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-base-200 focus-visible:bg-base-300/60 focus-visible:outline-none"
     >
       <.icon name={@icon} class="size-4 shrink-0" />
       {render_slot(@inner_block)}
@@ -502,7 +502,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
       role="menuitem"
       aria-haspopup="dialog"
       phx-click={hide_actions() |> JS.push(@event)}
-      class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-base-200 focus-visible:bg-base-200 focus-visible:outline-none"
+      class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-base-200 focus-visible:bg-base-300/60 focus-visible:outline-none"
     >
       <.icon name={@icon} class="size-4 shrink-0" />
       {render_slot(@inner_block)}

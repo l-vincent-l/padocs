@@ -137,7 +137,7 @@ defmodule PadocsWeb.DocumentLive do
 
             <%!-- The title shares the margins of the BlockNote editor, which takes the theme's colors and font (see blocknote.css) --%>
             <div class="flex flex-1 flex-col">
-              <div class="document-header mr-auto ml-(--reading-margin) w-full max-w-(--reading-width) px-[54px] pt-1">
+              <div class="document-header mr-auto ml-(--reading-margin) w-full max-w-(--reading-width) px-4 pt-1 sm:px-[54px]">
                 <.form
                   for={@title_form}
                   id="title-form"
@@ -152,7 +152,7 @@ defmodule PadocsWeb.DocumentLive do
                     phx-debounce="300"
                     autocomplete="off"
                     readonly={!@can_edit?}
-                    class="w-full bg-transparent text-(--color-document) text-3xl font-medium leading-tight tracking-wide outline-none placeholder:text-base-content/30 sm:text-4xl"
+                    class="w-full bg-transparent text-(--color-document) text-3xl font-medium leading-tight tracking-wide outline-none placeholder:text-base-content/45 sm:text-4xl"
                   />
                 </.form>
                 <%!-- Under the title, on one line: its tags, its last update, and

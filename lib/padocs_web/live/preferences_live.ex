@@ -94,7 +94,7 @@ defmodule PadocsWeb.PreferencesLive do
               id="sign-out"
               href={~p"/sign-out"}
               method="delete"
-              class="btn btn-sm border-base-content bg-base-100 transition-transform hover:-translate-y-px hover:bg-error hover:text-error-content"
+              class="btn btn-sm border-base-content bg-base-100 hover:bg-error hover:text-error-content"
             >
               <.icon name="hero-arrow-right-start-on-rectangle" class="size-4" />
               {gettext("Sign out")}
@@ -125,7 +125,7 @@ defmodule PadocsWeb.PreferencesLive do
               phx-click="resend_confirmation"
               phx-disable-with={gettext("Sending…")}
               disabled={@confirmation_sent}
-              class="btn btn-sm border-base-content bg-base-100 transition-transform hover:-translate-y-px hover:bg-base-300 disabled:translate-y-0 disabled:opacity-60"
+              class="btn btn-sm border-base-content bg-base-100 hover:bg-base-300 hover:text-base-content disabled:opacity-60"
             >
               <.icon
                 name={if(@confirmation_sent, do: "hero-check", else: "hero-envelope")}
@@ -178,7 +178,7 @@ defmodule PadocsWeb.PreferencesLive do
       aria-pressed={@pressed != nil && to_string(@pressed)}
       class={[
         "flex cursor-pointer items-center justify-center gap-2 border-2 px-3 py-2.5 text-sm transition",
-        "hover:-translate-y-px hover:border-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-base-content",
+        "hover:-translate-y-px hover:border-base-content motion-reduce:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-base-content",
         if(@pressed,
           do: "border-base-content bg-base-300 font-medium",
           else: "border-base-content/30 bg-base-100"

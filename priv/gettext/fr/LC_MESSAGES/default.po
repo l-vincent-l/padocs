@@ -1050,6 +1050,7 @@ msgstr "↑ ↓ pour choisir · Entrée pour ouvrir · Échap pour fermer"
 msgid "Account"
 msgstr "Compte"
 
+#: lib/padocs_web/controllers/error_html.ex
 #: lib/padocs_web/live/preferences_live.ex
 #, elixir-autogen, elixir-format
 msgid "Back to the documents"
@@ -1260,3 +1261,33 @@ msgstr "%d-%m-%Y"
 #, elixir-autogen, elixir-format
 msgid "Notes from %{date}"
 msgstr "Notes du %{date}"
+
+#: lib/padocs_web/controllers/error_html.ex
+#, elixir-autogen, elixir-format
+msgid "An unexpected error occurred. Try again in a moment."
+msgstr "Une erreur inattendue est survenue. Réessayez dans un instant."
+
+#: lib/padocs_web/controllers/auth_html.ex
+#, elixir-autogen, elixir-format
+msgid "Back to sign in"
+msgstr "Retour à la connexion"
+
+#: lib/padocs_web/controllers/error_html.ex
+#, elixir-autogen, elixir-format
+msgid "Page not found"
+msgstr "Page introuvable"
+
+#: lib/padocs_web/controllers/auth_html.ex
+#, elixir-autogen, elixir-format
+msgid "Sign in without a password:"
+msgstr "Connexion sans mot de passe :"
+
+#: lib/padocs_web/controllers/error_html.ex
+#, elixir-autogen, elixir-format
+msgid "Something went wrong"
+msgstr "Une erreur est survenue"
+
+#: lib/padocs_web/controllers/error_html.ex
+#, elixir-autogen, elixir-format
+msgid "The page you are looking for does not exist or was moved."
+msgstr "La page demandée n’existe pas ou a été déplacée."

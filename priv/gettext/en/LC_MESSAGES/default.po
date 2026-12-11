@@ -1050,6 +1050,7 @@ msgstr ""
 msgid "Account"
 msgstr ""
 
+#: lib/padocs_web/controllers/error_html.ex
 #: lib/padocs_web/live/preferences_live.ex
 #, elixir-autogen, elixir-format
 msgid "Back to the documents"
@@ -1259,4 +1260,34 @@ msgstr ""
 #: lib/padocs/document/history.ex
 #, elixir-autogen, elixir-format
 msgid "Notes from %{date}"
+msgstr ""
+
+#: lib/padocs_web/controllers/error_html.ex
+#, elixir-autogen, elixir-format
+msgid "An unexpected error occurred. Try again in a moment."
+msgstr ""
+
+#: lib/padocs_web/controllers/auth_html.ex
+#, elixir-autogen, elixir-format
+msgid "Back to sign in"
+msgstr ""
+
+#: lib/padocs_web/controllers/error_html.ex
+#, elixir-autogen, elixir-format
+msgid "Page not found"
+msgstr ""
+
+#: lib/padocs_web/controllers/auth_html.ex
+#, elixir-autogen, elixir-format
+msgid "Sign in without a password:"
+msgstr ""
+
+#: lib/padocs_web/controllers/error_html.ex
+#, elixir-autogen, elixir-format
+msgid "Something went wrong"
+msgstr ""
+
+#: lib/padocs_web/controllers/error_html.ex
+#, elixir-autogen, elixir-format
+msgid "The page you are looking for does not exist or was moved."
 msgstr ""
