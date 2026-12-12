@@ -13,10 +13,11 @@
   documents changed.
 - **Performance.** Rights on "Shared with me" and the move panel still come
   from the top-down recursive CTE (`readable_by/1`), plus one query per user
-  concerned on a move or a member change. `get_document/2`,
-  `list_ancestors/2`, `list_recent_documents/2`, and `last_opened/1` now walk
-  up ancestors instead ([ADR 0023](docs/adr/0023-walk-up-ancestors-for-access.md)),
-  and `SearchModal`'s scopes are capped at 50; measure again on large trees.
+  concerned on a member change (`move_document/4` now computes role diffs over
+  the moved subtree in O(1) queries). `get_document/2`, `list_ancestors/2`,
+  `list_recent_documents/2`, and `last_opened/1` now walk up ancestors instead
+  ([ADR 0023](docs/adr/0023-walk-up-ancestors-for-access.md)), and
+  `SearchModal`'s scopes are capped at 50; measure again on large trees.
 
 ## History
 
@@ -28,6 +29,16 @@ DocServer and SQLite.
   client"), to find it again and compare with it (y/hub's versions).
 - **Suggestions.** A copy of the document where a user proposes changes,
   accepted or not by an editor, then merged: y/hub's branches.
+- **Visual diff between versions.** `y_ex` 0.14 adds byte-compatible Yjs
+  snapshots (`Yex.Snapshot.encode_v1/1`) and `Yex.XmlText.to_delta/3` with
+  `"ychange"` marks, which could highlight insertions and deletions between two
+  history points. Requires `skip_gc: true` on documents (trading off larger
+  snapshots).
+- **Compact v2 update storage.** `y_ex` 0.13+ exposes
+  `Yex.convert_update_format_v1_to_v2/1` and `Yex.merge_updates_v2/1`, which
+  can shrink stored updates and snapshots by ~30–50%. `Files.mentioned_ids/1`
+  and `mentioned_elsewhere?/2` currently scan raw v1 binaries directly and
+  would need to decode or track file references separately.
 - **Who wrote what.** y/hub's attributions (who inserted or deleted each
   piece, when) and the undo of one user's changes need Yjs 14: wait until
   yrs (y_ex) and BlockNote support it.
@@ -448,3 +459,29 @@ and GitHub alike.
   `text-xs` with `/60` or `/50` opacity can look thin and low-contrast on
   non-Retina screens and in dark mode: review small muted text contrast and
   weights.
+
+## Security and maintenance
+
+- **CSP and authentication rate limiting.** Add a `Content-Security-Policy` to
+  `put_secure_browser_headers` in `router.ex`, and rate-limit `/sign-in`,
+  `/register`, and `/magic-link` (`POST /magic-link` creates an unconfirmed
+  user and sends an email for any address).
+- **Purge expired `users_tokens`.** Expired session and email tokens stay in
+  the database forever: clean them up in a periodic sweeper job.
+- **Production email adapter.** Configure a real Swoosh SMTP/API adapter in
+  `config/runtime.exs` to replace `Swoosh.Adapters.Logger` in
+  `config/prod.exs` when deploying beyond a test instance.
+- **Multi-node `:syn` conflict handler.** Before running multiple nodes, add a
+  custom `:syn` event handler for `:doc_servers` so a netsplit does not `:kill`
+  the losing `DocServer` bypassing `trap_exit` and `terminate/2`.
+- **Auth HTTP test coverage.** Add end-to-end HTTP tests for `OAuthController`
+  (`authorize`/`callback`) and `UserAuth` (`remember_me` cookie lifecycle and
+  7-day session token reissue).
+- **Layer boundaries and API cleanup.** Decouple `Padocs` from
+  `PadocsWeb.Gettext`, break the light `Document` ↔ `Files` dependency cycle,
+  rename `PadocsWeb.DocServerSupervisor` to a domain name, avoid broadcasting
+  all document lifecycle events on a global `"documents"` PubSub topic,
+  standardize actor-first `(user, ...)` arguments and a `Document` changeset,
+  and clean up minor LiveView leftovers (direct `handle_info/2` call from
+  `handle_event/3`, recursive `handle_params/3`, raw `<form method="post">` in
+  `PreferencesLive` and `Layouts`).

@@ -15,11 +15,11 @@ every 0.5 to 1.5 s, one update per word (the editor sends one per keystroke).
 
 | Test | Measured | Held | Broke at | What broke |
 |---|---|---|---|---|
-| One document, every VU writing | 2026-11-10 | 100 VUs, propagation p95 11 ms | 200 | propagation p95 5.0 s |
-| One document, 10 writers, the others reading | 2026-11-10 | 600 VUs, propagation p95 28 ms | 800 | joining p95 1.7 s |
-| Documents of 5 writers, SQLite | 2026-11-10 | 1,500 VUs (300 documents), propagation p95 10 ms | 1,750 | out of memory (512 MB), the container killed |
-| Documents of 5 writers, libSQL (Hrana) | 2026-11-10 | 1,000 VUs (200 documents), propagation p95 2 ms, the most tried | | |
-| Search, 200 documents of 1,600 words | 2026-12-09 | 240 VUs, next searches p95 0.47 s | 280 | out of memory (512 MB), the container killed |
+| One document, every VU writing | 2026-12-11 | 100 VUs, propagation p95 9 ms | 150 | propagation p95 14.8 s (load test itself 100% busy; 200 broke on server before) |
+| One document, 10 writers, the others reading | 2026-12-11 | 600 VUs, propagation p95 35 ms | 800 | joining p95 1.58 s |
+| Documents of 5 writers, SQLite | 2026-12-11 | 1,000 VUs (200 documents), propagation p95 3 ms | 1,250 | SQLite pool of 3 dropping requests (`DBConnection.ConnectionError`, 138 HTTP 500) during simultaneous reconnects, compactions and FTS5 indexing |
+| Documents of 5 writers, libSQL (Hrana) | 2026-12-11 | 1,000 VUs (200 documents), propagation p95 2 ms | 1,250 | joining p95 1.48 s (0 errors, 483 MB, CPU 98%) |
+| Search, 200 documents of 1,600 words | 2026-12-11 | 200 VUs, next searches p95 0.11 s (under 44 ms up to 180) | 220 | SQLite pool of 3 dropping requests (147 HTTP 500, 250 MB) |
 
 What limits each one now:
 
@@ -28,12 +28,17 @@ What limits each one now:
   messages grow as the square of the VUs.
 - **Readers of a busy document**: joining slows down first; each join and
   leave sends a presence diff to everyone in the document.
-- **Several documents**: on SQLite, memory rather than the database; the
-  updates of all the documents are written by `Padocs.Document.UpdateWriter`
-  in one `INSERT` a second. libSQL ran in a container next to the
-  application, without the network latency of Bunny Database.
-- **Search**: the CPU; a search takes 15 ms alone, with FTS5 (29 ms with
-  Tantivy before).
+- **Several documents**: on SQLite, the pool of 3 connections
+  (`queue_target: 50 ms`) drops requests during bursts of reconnects,
+  compactions and FTS5 indexing before memory runs out; the updates of all the
+  documents are written by `Padocs.Document.UpdateWriter` in one `INSERT` a
+  second. On libSQL (running in a container next to the application, without
+  the network latency of Bunny Database), joining slows down near the CPU and
+  512 MB memory limits with zero errors.
+- **Search**: a search alone takes 10.4 ms mean / 14.0 ms p95 with FTS5 and
+  the `memberships(user_id)` index (down from 15.5 ms / 22.1 ms); under load,
+  the SQLite pool of 3 connections (`queue_target: 50 ms`) drops requests
+  before hitting the 512 MB memory limit.
 
 The details are in the history below.
 
@@ -243,6 +248,47 @@ a copy of the same database for both versions; `search.exs` from 5 VUs
 
 The searches still failed at 5 VUs there: Tantivy takes 356 ms a search with
 20,000 readable documents (see the search with FTS5 above).
+
+### After access indexes, `y_ex` 0.14, and DocServer/LiveView hardening
+
+2026-12-11, same machine (1 CPU, 512 MB), `--find-limit --hold 30s`, after
+adding the `memberships(user_id)` and `documents(owner_id, updated_at)`
+indexes + ancestor walk ([ADR 0023](adr/0023-walk-up-ancestors-for-access.md)),
+`mode: :deferred` read transactions, `y_ex` 0.14 (`Yex.EventBuffer`,
+`:hibernate`), dirty-only `:flush` on `DocServer`, and splitting
+`Document`/`DocumentLive`.
+
+| Test | Held | Broke at | What broke |
+|---|---|---|---|
+| One document, every VU writing | 100 VUs, propagation p95 9.1 ms | 150 (step 50) | propagation p95 14.8 s (load test 100% busy) |
+| One document, 10 writers, the others reading | 600 VUs, join p95 56 ms, propagation p95 35 ms | 800 | joining p95 1.58 s |
+| Documents of 5 writers, SQLite | 1,000 VUs (200 documents), join p95 10 ms, propagation p95 3 ms | 1,250 | 138 HTTP 500 (`DBConnection.ConnectionError` after 125–880 ms on pool of 3), 458 MB |
+| Documents of 5 writers, libSQL (Hrana) | 1,000 VUs (200 documents), join p95 18 ms, propagation p95 2 ms | 1,250 | joining p95 1.48 s (0 errors, 483 MB, CPU 98%) |
+| Search, 200 documents of 1,600 words (`--start 20 --step 20`) | 200 VUs, first p95 178 ms, next p95 106 ms (under 44 ms up to 180) | 220 | 147 HTTP 500 (`DBConnection.ConnectionError` on pool of 3), 250 MB |
+
+Single-query benchmarks in the container on 200 documents of 1,600 words:
+
+- `loadtest/search_time.exs` (320 searches): **mean 10.4 ms / p95 14.0 ms**
+  (was 15.5 ms / 22.1 ms on 2026-12-09 — **33% faster** thanks to the
+  `memberships(user_id)` index); full re-index 0.99 s, container at rest 103 MB.
+- Individual DB calls: `get_document/2` 0.21 ms, `list_recent_documents/1`
+  0.46 ms, `list_children/2` 0.22 ms, `opened/2` 0.17 ms, `top_tags/2` 0.34 ms,
+  `search_tags/2` 0.21 ms, `access_rights/1` 0.17 ms.
+
+Why the two SQLite ceiling steps moved slightly lower despite faster queries
+and lower memory (~250 MB at 220 search VUs vs. OOM at 280 before):
+
+- **Multi-document SQLite (1,000 vs. 1,500 VUs)**: the 2026-11-10 run used
+  in-memory Tantivy (zero SQLite writes for indexing). With FTS5 in SQLite
+  (ADR 0020), indexing writes every 5 s share the same 3-connection pool as
+  compactions and reconnect waves (`t = 160 s`), hitting `DBConnection`'s
+  queue drops (triggered around ~100 ms with the default `queue_target: 50 ms`)
+  before memory runs out.
+- **Search SQLite (200 vs. 240 VUs)**: same `DBConnection` pool-of-3 drop
+  during simultaneous session reconnects (147 HTTP 500 at 220 VUs while RAM
+  is only 250 MB / 512 MB). Raising `queue_target` (see
+  [TODO](../TODO.md#performance)) avoids dropping requests under bursty
+  reconnects.
 
 ### Memory at rest (VM tables, allocators, Bandit acceptors)
 

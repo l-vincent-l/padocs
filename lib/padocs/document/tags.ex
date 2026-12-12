@@ -165,6 +165,61 @@ defmodule Padocs.Document.Tags do
     end
   end
 
+  @doc """
+  Normalizes and deduplicates raw tag `labels` outside of any write
+  transaction, returning a list of `{key, label}` pairs for
+  `insert_prepared_tags_in_tx/2`.
+  """
+  def prepare_tags(labels) when is_list(labels) do
+    labels
+    |> Enum.reduce(%{}, fn raw, acc ->
+      case Tag.normalize_label(raw) do
+        nil -> acc
+        label -> Map.put_new(acc, Tag.key(label), label)
+      end
+    end)
+    |> Map.to_list()
+  end
+
+  def prepare_tags(_labels), do: []
+
+  @doc """
+  Attaches pre-normalized `{key, label}` pairs to `document_id` inside an
+  existing write transaction (used by `Padocs.Document.import_document/5`).
+  """
+  def insert_prepared_tags_in_tx(_document_id, []), do: :ok
+
+  def insert_prepared_tags_in_tx(document_id, prepared) when is_list(prepared) do
+    now = DateTime.utc_now()
+
+    for chunk <- Enum.chunk_every(prepared, 500) do
+      tag_rows =
+        for {key, label} <- chunk do
+          %{
+            id: Ecto.UUID.generate(),
+            label: label,
+            key: key,
+            color: Tag.color_for(label),
+            inserted_at: now,
+            updated_at: now
+          }
+        end
+
+      Repo.insert_all(Tag, tag_rows, on_conflict: :nothing, conflict_target: :key)
+
+      keys = Enum.map(chunk, &elem(&1, 0))
+      tag_ids = Repo.all(from t in Tag, where: t.key in ^keys, select: t.id)
+
+      link_rows =
+        for tag_id <- tag_ids,
+            do: %{document_id: document_id, tag_id: tag_id, inserted_at: now}
+
+      Repo.insert_all(TagDocument, link_rows, on_conflict: :nothing)
+    end
+
+    :ok
+  end
+
   @doc "Deletes tags that are no longer linked to any document."
   def delete_unused_tags do
     Repo.delete_all(

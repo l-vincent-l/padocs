@@ -156,11 +156,11 @@ defmodule Padocs.Document.Queries do
   The document of `id`, if `user` can read it, with their `role` on it:
   `{:ok, document}` or `{:error, :not_found}`.
   """
-  def get_document(id, user) do
+  def get_document(id, user, fields \\ @fields) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          {document, rank} when is_integer(rank) <-
            from(d in Document, as: :document, where: d.id == ^id and is_nil(d.deleted_at))
-           |> role_up(user)
+           |> role_up(user, fields)
            |> Repo.one() do
       {:ok, %{document | role: role(rank)}}
     else

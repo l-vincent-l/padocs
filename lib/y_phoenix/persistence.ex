@@ -18,6 +18,9 @@ defmodule YPhoenix.Persistence do
               doc :: Yex.Doc.t()
             ) :: term()
   @callback flush(state :: term(), doc_name :: String.t(), doc :: Yex.Doc.t()) :: term()
+  @callback flush_pending?(state :: term()) :: boolean()
+
+  @optional_callbacks flush_pending?: 1
 
   def origin, do: :persistence
 end

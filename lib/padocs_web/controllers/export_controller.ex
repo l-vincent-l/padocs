@@ -20,8 +20,7 @@ defmodule PadocsWeb.ExportController do
     do: redirect(conn, to: ~p"/sign-in")
 
   def show(conn, %{"id" => id, "format" => format}) when is_map_key(@formats, format) do
-    with {:ok, _readable} <- Document.get_document(id, conn.assigns.current_user),
-         %{} = document <- Document.fetch_document(id),
+    with {:ok, document} <- Document.get_document_with_content(id, conn.assigns.current_user),
          {:ok, content} <- content(document, format) do
       conn
       |> put_resp_header("cache-control", "private, no-store")
@@ -30,9 +29,6 @@ defmodule PadocsWeb.ExportController do
         content_type: @formats[format]
       )
     else
-      nil ->
-        conn |> put_status(:not_found) |> text(gettext("Document not found"))
-
       {:error, :not_found} ->
         conn |> put_status(:not_found) |> text(gettext("Document not found"))
 

@@ -54,6 +54,35 @@ defmodule Padocs.Files.MetadataTest do
       assert Metadata.strip(<<0xFF, 0xD8, "no marker">>, "image/jpeg") ==
                {:error, :unsupported_type}
     end
+
+    test "drops trailing bytes after EOI and inter-scan metadata", %{photo: photo} do
+      assert {:ok, stripped} = Metadata.strip(photo <> "hidden-after-eoi", "image/jpeg")
+      refute stripped =~ "hidden-after-eoi"
+      assert String.ends_with?(stripped, <<0xFF, 0xD9>>)
+
+      comment = "secret-between-scans"
+
+      progressive =
+        <<0xFF, 0xD8, 0xFF, 0xDA, 0, 2, "scan1", 0xFF, 0x00, "more", 0xFF, 0xFE,
+          byte_size(comment) + 2::16, comment::binary, 0xFF, 0xDA, 0, 2, "scan2", 0xFF, 0xD9,
+          "trailing">>
+
+      assert {:ok, stripped} = Metadata.strip(progressive, "image/jpeg")
+      refute stripped =~ comment
+      refute stripped =~ "trailing"
+
+      assert stripped ==
+               <<0xFF, 0xD8, 0xFF, 0xDA, 0, 2, "scan1", 0xFF, 0x00, "more", 0xFF, 0xDA, 0, 2,
+                 "scan2", 0xFF, 0xD9>>
+    end
+
+    test "skips long 0xFF fill-byte runs in linear time" do
+      fill = :binary.copy(<<0xFF>>, 80_000)
+      jpeg = <<0xFF, 0xD8, fill::binary, 0xDA, 0, 2, "scan", fill::binary, 0xD9>>
+
+      assert {:ok, stripped} = Metadata.strip(jpeg, "image/jpeg")
+      assert stripped == <<0xFF, 0xD8, 0xFF, 0xDA, 0, 2, "scan", 0xFF, 0xD9>>
+    end
   end
 
   describe "PNG" do
@@ -105,8 +134,33 @@ defmodule Padocs.Files.MetadataTest do
     end
   end
 
-  test "keeps a GIF as is" do
-    gif = Fixtures.image("plain.gif")
-    assert Metadata.strip(gif, "image/gif") == {:ok, gif}
+  describe "GIF" do
+    test "keeps a plain GIF as is" do
+      gif = Fixtures.image("plain.gif")
+      assert Metadata.strip(gif, "image/gif") == {:ok, gif}
+    end
+
+    test "drops comment extensions, XMP extensions and trailing bytes, keeping NETSCAPE2.0" do
+      plain = Fixtures.image("plain.gif")
+      prefix = binary_part(plain, 0, byte_size(plain) - 1)
+      comment = <<0x21, 0xFE, 6, "secret", 0>>
+      xmp = <<0x21, 0xFF, 11, "XMP DataXMP", 4, "meta", 0>>
+      netscape = <<0x21, 0xFF, 11, "NETSCAPE2.0", 3, 1, 0, 0, 0>>
+
+      dirty = prefix <> comment <> xmp <> netscape <> <<0x3B, "hidden">>
+      assert {:ok, stripped} = Metadata.strip(dirty, "image/gif")
+
+      refute stripped =~ "secret"
+      refute stripped =~ "XMP DataXMP"
+      refute stripped =~ "hidden"
+      assert stripped =~ "NETSCAPE2.0"
+      assert stripped == prefix <> netscape <> <<0x3B>>
+    end
+
+    test "refuses a truncated GIF" do
+      plain = Fixtures.image("plain.gif")
+      truncated = binary_part(plain, 0, byte_size(plain) - 2)
+      assert Metadata.strip(truncated, "image/gif") == {:error, :unsupported_type}
+    end
   end
 end

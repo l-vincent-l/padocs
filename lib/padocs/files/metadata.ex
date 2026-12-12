@@ -7,12 +7,15 @@ defmodule Padocs.Files.Metadata do
   are dropped, the others kept byte for byte.
 
     * JPEG: the APP1 segments (EXIF, XMP), APP13 (IPTC, Photoshop) and the
-      comments. The EXIF orientation, which tells how to turn a phone's
-      photo, is kept in a minimal EXIF of its own.
+      comments (including between progressive scans), and anything after `EOI`.
+      The EXIF orientation, which tells how to turn a phone's photo, is kept in
+      a minimal EXIF of its own.
     * PNG: the `eXIf`, `tEXt`, `zTXt`, `iTXt` and `tIME` chunks, and
       anything after `IEND`.
     * WebP: the `EXIF` and `XMP ` chunks, and their flags in `VP8X`.
-    * GIF: kept as is.
+    * GIF: comment extensions, metadata application extensions (e.g. XMP), and
+      anything after the trailer (`0x3B`), keeping animation controls and
+      `NETSCAPE2.0` / `ANIMEXTS1.0` loop extensions.
 
   An image whose structure cannot be read is refused rather than stored with
   its metadata.
@@ -26,7 +29,7 @@ defmodule Padocs.Files.Metadata do
   def strip(data, "image/jpeg"), do: strip_jpeg(data)
   def strip(data, "image/png"), do: strip_png(data)
   def strip(data, "image/webp"), do: strip_webp(data)
-  def strip(data, "image/gif"), do: {:ok, data}
+  def strip(data, "image/gif"), do: strip_gif(data)
   def strip(_data, _content_type), do: {:error, :unsupported_type}
 
   ## JPEG
@@ -44,14 +47,43 @@ defmodule Padocs.Files.Metadata do
   defp strip_jpeg(_data), do: {:error, :unsupported_type}
 
   # `oriented?`: the minimal EXIF has been written, or there was none to keep.
-  # Fill bytes before a marker.
-  defp jpeg_segments(<<0xFF, 0xFF, rest::binary>>, acc, oriented?),
-    do: jpeg_segments(<<0xFF, rest::binary>>, acc, oriented?)
+  # Skip any run of 0xFF fill bytes before a marker in one linear pass without
+  # copying the remaining suffix.
+  defp jpeg_segments(<<0xFF, 0xFF, _::binary>> = data, acc, oriented?) do
+    marker_pos = skip_ff_fill(data, 2)
 
-  # The start of the scan, or the end: the rest is image data, kept as is.
-  defp jpeg_segments(<<0xFF, marker, _::binary>> = rest, acc, _oriented?)
-       when marker in [0xDA, 0xD9],
-       do: {:ok, Enum.reverse([rest | acc])}
+    if marker_pos >= byte_size(data) do
+      :error
+    else
+      # Leave the single 0xFF immediately preceding the marker byte.
+      rest = binary_part(data, marker_pos - 1, byte_size(data) - (marker_pos - 1))
+      jpeg_segments(rest, acc, oriented?)
+    end
+  end
+
+  # End of image: anything following EOI is dropped.
+  defp jpeg_segments(<<0xFF, 0xD9, _trailing::binary>>, acc, _oriented?),
+    do: {:ok, Enum.reverse([<<0xFF, 0xD9>> | acc])}
+
+  # Start of scan: keep the SOS header and its entropy-coded data, then resume
+  # parsing markers (progressive JPEGs have multiple scans and may carry
+  # metadata between them, or trailing bytes after EOI).
+  defp jpeg_segments(<<0xFF, 0xDA, length::16, rest::binary>>, acc, oriented?)
+       when length >= 2 and byte_size(rest) >= length - 2 do
+    <<header::binary-size(^length - 2), scan_rest::binary>> = rest
+
+    case jpeg_scan(scan_rest, 0) do
+      {:ok, scan_data, after_scan} ->
+        jpeg_segments(
+          after_scan,
+          [scan_data, <<0xFF, 0xDA, length::16, header::binary>> | acc],
+          oriented?
+        )
+
+      :error ->
+        :error
+    end
+  end
 
   # Markers without length
   defp jpeg_segments(<<0xFF, marker, rest::binary>>, acc, oriented?)
@@ -76,6 +108,42 @@ defmodule Padocs.Files.Metadata do
   end
 
   defp jpeg_segments(_data, _acc, _oriented?), do: :error
+
+  # Finds the next non-stuffed, non-restart marker ending an entropy scan.
+  defp jpeg_scan(data, pos) when pos < byte_size(data) do
+    case :binary.match(data, <<0xFF>>, scope: {pos, byte_size(data) - pos}) do
+      :nomatch ->
+        :error
+
+      {ff_pos, 1} ->
+        marker_pos = skip_ff_fill(data, ff_pos + 1)
+
+        if marker_pos >= byte_size(data) do
+          :error
+        else
+          marker = :binary.at(data, marker_pos)
+
+          if marker == 0x00 or marker in 0xD0..0xD7 do
+            jpeg_scan(data, marker_pos + 1)
+          else
+            # Start after_scan at the last 0xFF directly before `marker` so
+            # jpeg_segments/3 never re-walks fill bytes.
+            marker_start = marker_pos - 1
+
+            {:ok, binary_part(data, 0, ff_pos),
+             binary_part(data, marker_start, byte_size(data) - marker_start)}
+          end
+        end
+    end
+  end
+
+  defp jpeg_scan(_data, _pos), do: :error
+
+  defp skip_ff_fill(data, pos) when pos < byte_size(data) do
+    if :binary.at(data, pos) == 0xFF, do: skip_ff_fill(data, pos + 1), else: pos
+  end
+
+  defp skip_ff_fill(_data, pos), do: pos
 
   # An EXIF holding the orientation only, or nothing when it is the default.
   defp orientation_segment(tiff) do
@@ -199,4 +267,107 @@ defmodule Padocs.Files.Metadata do
     do: <<flags &&& bnot(@vp8x_metadata) &&& 0xFF, rest::binary>>
 
   defp clear_vp8x_flags(data), do: data
+
+  ## GIF
+
+  @gif_kept_apps ["NETSCAPE2.0", "ANIMEXTS1.0"]
+
+  defp strip_gif(<<header::binary-6, lsd::binary-7, rest::binary>>)
+       when header in ["GIF87a", "GIF89a"] do
+    <<_w::16, _h::16, packed, _bg, _aspect>> = lsd
+    gct_size = gif_color_table_size(packed)
+
+    if byte_size(rest) >= gct_size do
+      <<gct::binary-size(^gct_size), blocks::binary>> = rest
+
+      case gif_blocks(blocks, [gct, lsd, header]) do
+        {:ok, iodata} -> {:ok, IO.iodata_to_binary(iodata)}
+        :error -> {:error, :unsupported_type}
+      end
+    else
+      {:error, :unsupported_type}
+    end
+  end
+
+  defp strip_gif(_data), do: {:error, :unsupported_type}
+
+  # Trailer: anything after 0x3B is dropped.
+  defp gif_blocks(<<0x3B, _trailing::binary>>, acc), do: {:ok, Enum.reverse([<<0x3B>> | acc])}
+
+  # Image descriptor + optional local color table + LZW image data.
+  defp gif_blocks(<<0x2C, desc::binary-9, rest::binary>>, acc) do
+    <<_left::16, _top::16, _w::16, _h::16, packed>> = desc
+    lct_size = gif_color_table_size(packed)
+
+    if byte_size(rest) >= lct_size + 1 do
+      <<lct::binary-size(^lct_size), lzw_min, sub_blocks::binary>> = rest
+
+      case gif_sub_blocks(sub_blocks, []) do
+        {:ok, sub_iodata, rest} ->
+          gif_blocks(rest, [sub_iodata, <<lzw_min>>, lct, desc, <<0x2C>> | acc])
+
+        :error ->
+          :error
+      end
+    else
+      :error
+    end
+  end
+
+  # Comment extension: dropped.
+  defp gif_blocks(<<0x21, 0xFE, rest::binary>>, acc) do
+    case gif_sub_blocks(rest, []) do
+      {:ok, _dropped, rest} -> gif_blocks(rest, acc)
+      :error -> :error
+    end
+  end
+
+  # Application extension: keep animation loop extensions only, drop XMP and others.
+  defp gif_blocks(<<0x21, 0xFF, 11, app_id::binary-11, rest::binary>>, acc) do
+    case gif_sub_blocks(rest, []) do
+      {:ok, sub_iodata, rest} ->
+        acc =
+          if app_id in @gif_kept_apps do
+            [sub_iodata, app_id, <<0x21, 0xFF, 11>> | acc]
+          else
+            acc
+          end
+
+        gif_blocks(rest, acc)
+
+      :error ->
+        :error
+    end
+  end
+
+  # Graphic Control (0xF9) and Plain Text (0x01) extensions: kept.
+  defp gif_blocks(<<0x21, label, rest::binary>>, acc) when label in [0xF9, 0x01] do
+    case gif_sub_blocks(rest, []) do
+      {:ok, sub_iodata, rest} -> gif_blocks(rest, [sub_iodata, <<0x21, label>> | acc])
+      :error -> :error
+    end
+  end
+
+  # Other unknown extensions: dropped.
+  defp gif_blocks(<<0x21, _label, rest::binary>>, acc) do
+    case gif_sub_blocks(rest, []) do
+      {:ok, _dropped, rest} -> gif_blocks(rest, acc)
+      :error -> :error
+    end
+  end
+
+  defp gif_blocks(_data, _acc), do: :error
+
+  defp gif_sub_blocks(<<0, rest::binary>>, acc), do: {:ok, Enum.reverse([<<0>> | acc]), rest}
+
+  defp gif_sub_blocks(<<size, rest::binary>>, acc) when size > 0 and byte_size(rest) >= size do
+    <<chunk::binary-size(^size), rest::binary>> = rest
+    gif_sub_blocks(rest, [<<size, chunk::binary>> | acc])
+  end
+
+  defp gif_sub_blocks(_data, _acc), do: :error
+
+  defp gif_color_table_size(packed) do
+    if band(packed, 0x80) != 0, do: 3 * (1 <<< (band(packed, 0x07) + 1)), else: 0
+  end
 end

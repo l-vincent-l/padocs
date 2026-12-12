@@ -104,5 +104,74 @@ defmodule YexBlockNote.MarkdownTest do
 
       assert YexBlockNote.to_markdown(fragment) == "**a" <> spaces <> "b**"
     end
+
+    test "escapes code fences, inline backticks, link URLs and labels" do
+      fragment =
+        fragment_with([
+          {"codeBlock", "before\n```\nafter", [], %{"language" => "elixir\n`evil"}},
+          {"image", "", [],
+           %{
+             "url" => "https://example.com/a (1).png",
+             "caption" => "Cat [1]"
+           }}
+        ])
+
+      assert YexBlockNote.to_markdown(fragment) ==
+               "````elixirevil\nbefore\n```\nafter\n````\n\n![Cat \\[1\\]](https://example.com/a%20%281%29.png)"
+
+      blocks = [
+        %{
+          type: "heading",
+          props: %{"level" => 99},
+          content: [%{text: "Deep", styles: %{}}],
+          children: []
+        },
+        %{
+          type: "paragraph",
+          props: %{},
+          content: [
+            %{text: "`code`", styles: %{"code" => true}},
+            %{text: " ", styles: %{}},
+            %{
+              text: "Wiki [en]",
+              styles: %{"link" => %{"href" => "https://example.com/Elixir_(lang)"}}
+            },
+            %{text: " ", styles: %{}},
+            %{
+              text: "a[b]",
+              styles: %{"code" => true, "link" => %{"href" => "https://example.com/code"}}
+            },
+            %{text: " ", styles: %{}},
+            %{
+              text: "`a[b]`",
+              styles: %{"link" => %{"href" => "https://example.com/plain"}}
+            }
+          ],
+          children: []
+        }
+      ]
+
+      assert YexBlockNote.Markdown.to_markdown(blocks) ==
+               "###### Deep\n\n`` `code` `` [Wiki \\[en\\]](https://example.com/Elixir_%28lang%29) [`a[b]`](https://example.com/code) [\\`a\\[b\\]\\`](https://example.com/plain)"
+    end
+
+    test "normalizes line breaks inside inline code so backticks never open a fenced block" do
+      blocks = [
+        %{
+          type: "paragraph",
+          props: %{},
+          content: [%{text: "a\n``b", styles: %{"code" => true}}],
+          children: []
+        },
+        %{
+          type: "paragraph",
+          props: %{},
+          content: [%{text: "after", styles: %{}}],
+          children: []
+        }
+      ]
+
+      assert YexBlockNote.Markdown.to_markdown(blocks) == "```a ``b```\n\nafter"
+    end
   end
 end

@@ -29,7 +29,7 @@ defmodule YexBlockNote.Markdown do
   end
 
   defp block("heading", block, _number) do
-    text_block(:block, String.duplicate("#", block.props["level"] || 1) <> " ", block)
+    text_block(:block, String.duplicate("#", clamp_level(block.props["level"])) <> " ", block)
   end
 
   defp block("bulletListItem", block, _number), do: text_block(:list, "- ", block)
@@ -48,8 +48,14 @@ defmodule YexBlockNote.Markdown do
   end
 
   defp block("codeBlock", block, _number) do
-    language = block.props["language"] || ""
-    {:block, "```#{language}\n#{Text.inline(block.content)}\n```"}
+    language =
+      (block.props["language"] || "")
+      |> to_string()
+      |> String.replace(~r/[\r\n`]/, "")
+
+    body = Text.inline(block.content)
+    fence = String.duplicate("`", max(3, max_backticks(body) + 1))
+    {:block, "#{fence}#{language}\n#{body}\n#{fence}"}
   end
 
   defp block("table", block, _number), do: {:block, table(block.content.rows)}
@@ -62,8 +68,8 @@ defmodule YexBlockNote.Markdown do
 
     cond do
       url in [nil, ""] -> nil
-      type == "image" -> {:block, "![#{name}](#{url})"}
-      true -> {:block, "[#{name}](#{url})"}
+      type == "image" -> {:block, "![#{escape_label(name)}](#{escape_url(url)})"}
+      true -> {:block, "[#{escape_label(name)}](#{escape_url(url)})"}
     end
   end
 
@@ -151,9 +157,18 @@ defmodule YexBlockNote.Markdown do
         leading = binary_part(text, 0, leading_len)
         trailing = binary_part(text, byte_size(text) - trailing_len, trailing_len)
 
+        # Escape brackets only outside inline code: in CommonMark, backslashes
+        # inside a code span are literal characters.
+        core =
+          if is_map(styles["link"]) and not mark?(styles, "code") do
+            escape_label(core)
+          else
+            core
+          end
+
         core =
           [
-            {"code", &"`#{&1}`"},
+            {"code", &inline_code/1},
             {"bold", &"**#{&1}**"},
             {"italic", &"_#{&1}_"},
             {"strike", &"~~#{&1}~~"}
@@ -169,6 +184,48 @@ defmodule YexBlockNote.Markdown do
 
   defp mark?(styles, mark), do: styles[mark] not in [nil, false]
 
-  defp link(text, %{"href" => href}) when is_binary(href), do: "[#{text}](#{href})"
+  defp link(text, %{"href" => href}) when is_binary(href),
+    do: "[#{text}](#{escape_url(href)})"
+
   defp link(text, _), do: text
+
+  defp clamp_level(level) when is_integer(level), do: level |> max(1) |> min(6)
+  defp clamp_level(level) when is_float(level), do: level |> trunc() |> clamp_level()
+  defp clamp_level(_), do: 1
+
+  defp inline_code(text) do
+    # CommonMark normalizes line endings to spaces inside inline code spans;
+    # doing it before adding fences prevents a newline followed by `` from
+    # becoming a fenced code block that swallows following paragraphs.
+    text = String.replace(text, ~r/\r\n|\r|\n/, " ")
+    ticks = String.duplicate("`", max_backticks(text) + 1)
+
+    if String.starts_with?(text, "`") or String.ends_with?(text, "`") do
+      "#{ticks} #{text} #{ticks}"
+    else
+      "#{ticks}#{text}#{ticks}"
+    end
+  end
+
+  defp max_backticks(text) do
+    ~r/`+/
+    |> Regex.scan(text)
+    |> Enum.reduce(0, fn [run], acc -> max(acc, byte_size(run)) end)
+  end
+
+  defp escape_label(text) do
+    text
+    |> String.replace("\\", "\\\\")
+    |> String.replace("`", "\\`")
+    |> String.replace("[", "\\[")
+    |> String.replace("]", "\\]")
+  end
+
+  defp escape_url(url) do
+    url
+    |> String.replace(~r/[\r\n]/, "")
+    |> String.replace("(", "%28")
+    |> String.replace(")", "%29")
+    |> String.replace(" ", "%20")
+  end
 end

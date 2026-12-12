@@ -14,6 +14,7 @@ defmodule Padocs.Files.StoredFile do
     belongs_to :owner, Padocs.Accounts.User
     field :content_type, :string
     field :size, :integer
+    field :deleting_at, :utc_datetime_usec
     timestamps(type: :utc_datetime_usec, updated_at: false)
   end
 end

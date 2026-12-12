@@ -244,6 +244,37 @@ defmodule Padocs.Document do
   """
   def get_document!(id), do: Repo.get!(Document, id) |> with_content()
 
+  @doc """
+  The document of `id` that `user` can read, with its full reconstructed
+  `snapshot` content (see `History.content/1`). Reads the role, snapshot, and
+  uncompacted updates in one deferred read transaction, then merges outside it.
+  """
+  def get_document_with_content(id, user) do
+    result =
+      Repo.transact(
+        fn ->
+          with {:ok, document} <- Queries.get_document(id, user),
+               {snapshot, snapshot_update_id} <-
+                 Repo.one(
+                   from d in Document,
+                     where: d.id == ^document.id,
+                     select: {d.snapshot, d.snapshot_update_id}
+                 ) do
+            document = %{document | snapshot: snapshot, snapshot_update_id: snapshot_update_id}
+            {:ok, {document, History.tail_updates(document)}}
+          else
+            nil -> {:error, :not_found}
+            error -> error
+          end
+        end,
+        mode: :deferred
+      )
+
+    with {:ok, {document, updates}} <- result do
+      {:ok, %{document | snapshot: History.merge_content(document.snapshot, updates)}}
+    end
+  end
+
   @doc "Same as `get_document!/1`, `nil` for a document deleted for good."
   def fetch_document(id), do: if(document = Repo.get(Document, id), do: with_content(document))
 
@@ -301,11 +332,8 @@ defmodule Padocs.Document do
 
       Yex.apply_update(doc, snapshot) == :ok ->
         changeset = Changeset.put_change(changeset, :excerpt, Body.excerpt(doc))
-
-        with {:ok, document} <- insert_import(changeset, user, snapshot, file_ids, opts) do
-          for label <- Keyword.get(opts, :tags, []), do: Tags.add_tag(document.id, user, label)
-          {:ok, document}
-        end
+        prepared_tags = Tags.prepare_tags(Keyword.get(opts, :tags, []))
+        insert_import(changeset, user, snapshot, file_ids, prepared_tags, opts)
 
       true ->
         {:error,
@@ -313,7 +341,7 @@ defmodule Padocs.Document do
     end
   end
 
-  defp insert_import(changeset, user, snapshot, file_ids, opts) do
+  defp insert_import(changeset, user, snapshot, file_ids, prepared_tags, opts) do
     Repo.transact(fn ->
       with {:ok, changeset} <- put_parent(changeset, user, opts[:parent_id]),
            {:ok, document} <- Repo.insert(changeset) do
@@ -331,8 +359,10 @@ defmodule Padocs.Document do
           set: [snapshot_update_id: update.id]
         )
 
-        Files.attach(user, file_ids, document.id)
-        {:ok, %{document | snapshot_update_id: update.id}}
+        with :ok <- Files.attach(user, file_ids, document.id) do
+          Tags.insert_prepared_tags_in_tx(document.id, prepared_tags)
+          {:ok, %{document | snapshot_update_id: update.id}}
+        end
       end
     end)
     |> tap(fn

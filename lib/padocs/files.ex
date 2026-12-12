@@ -88,7 +88,7 @@ defmodule Padocs.Files do
     pending =
       Repo.one(
         from f in StoredFile,
-          where: f.owner_id == ^user.id and is_nil(f.document_id),
+          where: f.owner_id == ^user.id and is_nil(f.document_id) and is_nil(f.deleting_at),
           select: coalesce(sum(f.size), 0)
       )
 
@@ -150,7 +150,7 @@ defmodule Padocs.Files do
   """
   def get_readable(id, user) do
     with {:ok, id} <- Ecto.UUID.cast(id),
-         %StoredFile{} = file <- Repo.get(StoredFile, id),
+         %StoredFile{deleting_at: nil} = file <- Repo.get(StoredFile, id),
          true <- readable?(file, user) do
       {:ok, file}
     else
@@ -188,14 +188,28 @@ defmodule Padocs.Files do
         :ok
 
       ids ->
-        Repo.update_all(
-          from(f in StoredFile,
-            where: f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id)
-          ),
-          set: [document_id: document_id]
-        )
+        deleting? =
+          Repo.exists?(
+            from f in StoredFile,
+              where:
+                f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id) and
+                  not is_nil(f.deleting_at)
+          )
 
-        :ok
+        if deleting? do
+          {:error, :file_deleted}
+        else
+          Repo.update_all(
+            from(f in StoredFile,
+              where:
+                f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id) and
+                  is_nil(f.deleting_at)
+            ),
+            set: [document_id: document_id]
+          )
+
+          :ok
+        end
     end
   end
 
@@ -209,34 +223,60 @@ defmodule Padocs.Files do
         :ok
 
       ids ->
-        {_count, deleted} =
-          Repo.delete_all(
+        now = DateTime.utc_now()
+
+        # Reserve atomically before touching storage so a concurrent `attach/3`
+        # cannot attach a file whose bytes are being deleted; any failed blob
+        # deletion keeps `deleting_at` set for `delete_pending/1` to retry.
+        {_count, reserved} =
+          Repo.update_all(
             from(f in StoredFile,
-              where: f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id),
+              where:
+                f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id) and
+                  is_nil(f.deleting_at),
               select: f.id
-            )
+            ),
+            set: [deleting_at: now]
           )
 
-        delete_stored(deleted)
+        case delete_stored_ids(reserved) do
+          [] ->
+            :ok
+
+          deleted ->
+            Repo.delete_all(
+              from(f in StoredFile,
+                where: f.id in ^deleted and is_nil(f.document_id) and not is_nil(f.deleting_at)
+              )
+            )
+
+            :ok
+        end
     end
   end
 
   @doc """
   Deletes the files without document uploaded before `before`, a
-  `DateTime`, rows and bytes: those of imports never done. The number
-  deleted.
+  `DateTime`, rows and bytes: those of imports never done (and any previous
+  deletions whose storage call failed). The number deleted.
   """
   def delete_pending(before) do
-    {count, deleted} =
-      Repo.delete_all(
+    now = DateTime.utc_now()
+
+    {_count, reserved} =
+      Repo.update_all(
         from(f in StoredFile,
-          where: is_nil(f.document_id) and f.inserted_at < ^before,
+          where:
+            (is_nil(f.document_id) and is_nil(f.deleting_at) and f.inserted_at < ^before) or
+              not is_nil(f.deleting_at),
           select: f.id
-        )
+        ),
+        set: [deleting_at: now]
       )
 
-    delete_stored(deleted)
-    count
+    reserved
+    |> delete_stored_ids()
+    |> delete_reserved_rows(nil)
   end
 
   @doc "The ids of the files of the documents of `document_ids`."
@@ -251,16 +291,34 @@ defmodule Padocs.Files do
   documents. A failure is logged: the bytes stay, unreachable.
   """
   def delete_stored(ids) do
+    _ = delete_stored_ids(ids)
+    :ok
+  end
+
+  defp delete_stored_ids([]), do: []
+
+  defp delete_stored_ids(ids) do
     {module, opts} = storage()
 
-    for id <- ids do
-      case module.delete(opts, key(id)) do
-        :ok -> :ok
-        {:error, reason} -> Logger.warning("File #{id} not deleted: #{inspect(reason)}")
-      end
-    end
+    ids
+    |> Task.async_stream(
+      fn id -> {id, module.delete(opts, key(id))} end,
+      max_concurrency: 8,
+      ordered: false,
+      timeout: :infinity
+    )
+    |> Enum.reduce([], fn
+      {:ok, {id, :ok}}, acc ->
+        [id | acc]
 
-    :ok
+      {:ok, {id, {:error, reason}}}, acc ->
+        Logger.warning("File #{id} not deleted: #{inspect(reason)}")
+        acc
+
+      {:exit, reason}, acc ->
+        Logger.warning("File deletion task exited: #{inspect(reason)}")
+        acc
+    end)
   end
 
   ## Files no version uses
@@ -289,25 +347,64 @@ defmodule Padocs.Files do
   for a document to be left a day.
   """
   def delete_unused(id) do
-    own = Repo.all(from f in StoredFile, where: f.document_id == ^id, select: f.id)
+    own =
+      Repo.all(
+        from f in StoredFile,
+          where: f.document_id == ^id and is_nil(f.deleting_at),
+          select: f.id
+      )
 
     with [_ | _] <- own,
          used = History.reduce_states(id, MapSet.new(), &MapSet.union(mentioned_ids(&1), &2)),
          [_ | _] = unused <- Enum.reject(own, &MapSet.member?(used, &1)),
          [_ | _] = unused <- Enum.reject(unused, &mentioned_elsewhere?(&1, id)) do
-      {count, deleted} =
-        Repo.delete_all(
-          from(f in StoredFile,
-            where: f.id in ^unused and f.document_id == ^id,
-            select: f.id
-          )
-        )
+      now = DateTime.utc_now()
 
-      delete_stored(deleted)
-      count
+      # Reserve files before touching remote storage so failed deletions keep
+      # `deleting_at` set and are retried by `delete_pending/1` without
+      # resetting `files_checked_at` (which would starve other documents).
+      reserved =
+        unused
+        |> Enum.chunk_every(500)
+        |> Enum.flat_map(fn chunk ->
+          {_count, ids} =
+            Repo.update_all(
+              from(f in StoredFile,
+                where: f.id in ^chunk and f.document_id == ^id and is_nil(f.deleting_at),
+                select: f.id
+              ),
+              set: [deleting_at: now]
+            )
+
+          ids
+        end)
+
+      reserved
+      |> delete_stored_ids()
+      |> delete_reserved_rows(id)
     else
       _ -> 0
     end
+  end
+
+  defp delete_reserved_rows([], _document_id), do: 0
+
+  defp delete_reserved_rows(ids, document_id) do
+    ids
+    |> Enum.chunk_every(500)
+    |> Enum.reduce(0, fn chunk, total ->
+      query =
+        if document_id do
+          from(f in StoredFile,
+            where: f.id in ^chunk and f.document_id == ^document_id and not is_nil(f.deleting_at)
+          )
+        else
+          from(f in StoredFile, where: f.id in ^chunk and not is_nil(f.deleting_at))
+        end
+
+      {count, _} = Repo.delete_all(query)
+      total + count
+    end)
   end
 
   # In the log of another document: the raw updates, which keep even what

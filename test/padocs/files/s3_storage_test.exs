@@ -39,6 +39,12 @@ defmodule Padocs.Files.S3StorageTest do
     assert {:ok, ~s({"not": "decoded"})} = S3Storage.read(@opts, "files/abc")
   end
 
+  test "read gives :enoent on 404" do
+    Req.Test.stub(__MODULE__, &Plug.Conn.send_resp(&1, 404, ""))
+
+    assert {:error, :enoent} = S3Storage.read(@opts, "files/missing")
+  end
+
   test "an error status is an error" do
     Req.Test.stub(__MODULE__, &Plug.Conn.send_resp(&1, 403, "denied"))
 
