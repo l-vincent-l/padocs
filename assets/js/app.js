@@ -26,13 +26,14 @@ import {hooks as colocatedHooks} from "phoenix-colocated/padocs"
 import topbar from "../vendor/topbar"
 import {DocumentEditor} from "./document_editor"
 import {DocumentImport} from "./document_import"
+import {ModalFocus} from "./modal_focus"
 import {SearchNav} from "./search_nav"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, DocumentEditor, DocumentImport, SearchNav},
+  hooks: {...colocatedHooks, DocumentEditor, DocumentImport, ModalFocus, SearchNav},
 })
 
 // Firefox closes the websocket as soon as a full page navigation starts
@@ -57,9 +58,15 @@ window.addEventListener("phx:static-changed", _e => {
   window.location.reload()
 })
 
-// Show progress bar on live navigation and form submits
-topbar.config({barColors: {0: "#29d"}, shadowColor: "rgba(0, 0, 0, .3)"})
-window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
+// Show progress bar in the active theme's ink color, without soft shadow
+const topbarColor = () =>
+  getComputedStyle(document.documentElement).getPropertyValue("--color-primary").trim() || "#250e51"
+
+topbar.config({barColors: {0: topbarColor()}, shadowColor: "transparent", barThickness: 2})
+window.addEventListener("phx:page-loading-start", _info => {
+  topbar.config({barColors: {0: topbarColor()}})
+  topbar.show(300)
+})
 window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 
 // connect if there are any LiveViews on the page

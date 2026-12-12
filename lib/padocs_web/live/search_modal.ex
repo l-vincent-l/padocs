@@ -86,6 +86,7 @@ defmodule PadocsWeb.SearchModal do
         role="dialog"
         aria-modal="true"
         aria-labelledby="search-title"
+        phx-hook="ModalFocus"
         class="modal-box flex max-h-[85dvh] w-11/12 max-w-4xl flex-col border-2 border-base-content bg-base-100 p-4 shadow-hard sm:max-h-[80dvh] sm:p-6"
       >
         <div class="flex items-start justify-between gap-4">
@@ -109,7 +110,7 @@ defmodule PadocsWeb.SearchModal do
           class="mt-3"
         >
           <label class="flex items-center gap-3 border-2 border-base-content/40 bg-base-100 px-3 py-2 transition-colors focus-within:border-base-content sm:px-4 sm:py-2.5">
-            <.icon name="hero-magnifying-glass" class="size-5 shrink-0 text-base-content/50" />
+            <.icon name="hero-magnifying-glass" class="size-5 shrink-0 text-base-content/65" />
             <span
               :if={@scope}
               id="search-active-scope"
@@ -161,7 +162,7 @@ defmodule PadocsWeb.SearchModal do
               aria-expanded="true"
               aria-autocomplete="list"
               aria-controls="search-results"
-              class="min-w-0 grow bg-transparent text-sm outline-none placeholder:text-base-content/50"
+              class="min-w-0 grow bg-transparent text-sm outline-none placeholder:text-base-content/60"
             />
             <span
               :if={@loading?}
@@ -208,7 +209,7 @@ defmodule PadocsWeb.SearchModal do
             }
             title={gettext("All the tags")}
             aria-label={gettext("Show all the tags")}
-            class="cursor-pointer px-1 text-xs tracking-widest text-base-content/50 transition-colors hover:text-base-content"
+            class="cursor-pointer px-1 text-xs tracking-widest text-base-content/70 transition-colors hover:text-base-content"
           >
             …
           </button>
@@ -223,7 +224,7 @@ defmodule PadocsWeb.SearchModal do
             }
             title={gettext("All the tags")}
             aria-label={gettext("Show all the tags")}
-            class="cursor-pointer px-1 text-xs tracking-widest text-base-content/50 transition-colors hover:text-base-content sm:hidden"
+            class="cursor-pointer px-1 text-xs tracking-widest text-base-content/70 transition-colors hover:text-base-content sm:hidden"
           >
             …
           </button>
@@ -242,7 +243,7 @@ defmodule PadocsWeb.SearchModal do
               JS.push("pick_scope", value: %{scope: name}, target: @myself)
               |> JS.focus(to: "#search-modal-query")
             }
-            class="flex cursor-pointer items-center gap-1.5 border border-base-content/40 px-2.5 py-1 text-xs text-base-content/80 transition-colors hover:border-base-content hover:bg-base-200 hover:text-base-content"
+            class="flex cursor-pointer items-center gap-1.5 border-2 border-base-content/40 px-2.5 py-1 text-xs text-base-content/80 transition-colors hover:border-base-content hover:bg-base-200 hover:text-base-content"
           >
             <.icon name={icon} class="size-3.5" /> {label}
           </button>
@@ -331,7 +332,7 @@ defmodule PadocsWeb.SearchModal do
       <div class="min-w-0">
         <h3 class={[
           "line-clamp-2 text-sm font-medium sm:truncate sm:text-base",
-          if(@document.title, do: "text-base-content/80", else: "text-base-content/50")
+          if(@document.title, do: "text-base-content/80", else: "text-base-content/60")
         ]}>
           {@document.title || gettext("Untitled")}
         </h3>

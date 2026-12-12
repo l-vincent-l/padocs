@@ -127,7 +127,7 @@ defmodule PadocsWeb.Layouts do
         <span class="min-w-0 flex-1 truncate">{@current_user.email}</span>
         <.icon
           name="hero-cog-6-tooth"
-          class="size-4 shrink-0 text-base-content/70 transition-transform duration-300 group-hover:rotate-45 group-hover:text-base-content"
+          class="size-4 shrink-0 text-base-content/70 transition-transform duration-300 group-hover:rotate-45 group-hover:text-base-content motion-reduce:transition-none motion-reduce:group-hover:rotate-0"
         />
         <span class="sr-only">{gettext("Preferences")}</span>
       </.link>
@@ -231,30 +231,36 @@ defmodule PadocsWeb.Layouts do
   def theme_toggle(assigns) do
     ~H"""
     <div class="relative flex flex-row items-center border-2 border-base-content">
-      <div class="absolute h-full w-1/3 bg-base-300 left-0 [[data-theme=light]_&]:left-1/3 [[data-theme=dark]_&]:left-2/3 [[data-theme-source=system]_&]:!left-0 transition-[left]" />
+      <div class="absolute h-full w-1/3 bg-base-300 left-0 [[data-theme=light]_&]:left-1/3 [[data-theme=dark]_&]:left-2/3 [[data-theme-source=system]_&]:!left-0 transition-[left] motion-reduce:transition-none" />
 
       <button
+        type="button"
         class="relative flex w-1/3 cursor-pointer p-1.5"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="system"
+        aria-pressed="false"
         aria-label={gettext("System theme")}
       >
         <.icon name="hero-computer-desktop-micro" class="size-4" />
       </button>
 
       <button
+        type="button"
         class="relative flex w-1/3 cursor-pointer p-1.5"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="light"
+        aria-pressed="false"
         aria-label={gettext("Light theme")}
       >
         <.icon name="hero-sun-micro" class="size-4" />
       </button>
 
       <button
+        type="button"
         class="relative flex w-1/3 cursor-pointer p-1.5"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="dark"
+        aria-pressed="false"
         aria-label={gettext("Dark theme")}
       >
         <.icon name="hero-moon-micro" class="size-4" />

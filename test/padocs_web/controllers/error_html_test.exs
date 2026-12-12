@@ -5,10 +5,16 @@ defmodule PadocsWeb.ErrorHTMLTest do
   import Phoenix.Template, only: [render_to_string: 4]
 
   test "renders 404.html" do
-    assert render_to_string(PadocsWeb.ErrorHTML, "404", "html", []) == "Not Found"
+    html = render_to_string(PadocsWeb.ErrorHTML, "404", "html", [])
+    assert html =~ "404"
+    assert html =~ "padocs"
+    assert html =~ ~s(href="/documents")
   end
 
   test "renders 500.html" do
-    assert render_to_string(PadocsWeb.ErrorHTML, "500", "html", []) == "Internal Server Error"
+    html = render_to_string(PadocsWeb.ErrorHTML, "500", "html", [])
+    assert html =~ "500"
+    assert html =~ "padocs"
+    assert html =~ ~s(href="/documents")
   end
 end

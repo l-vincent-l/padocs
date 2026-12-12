@@ -24,7 +24,7 @@ defmodule PadocsWeb.DocumentLive.SidebarComponents do
       <div
         id="sidebar"
         class={[
-          "relative flex min-h-full w-64 flex-col border-r border-base-content/20 bg-base-100 p-4 lg:w-(--sidebar-width)",
+          "relative flex min-h-full w-64 flex-col border-r-2 border-base-content/20 bg-base-100 p-4 lg:w-(--sidebar-width)",
           "lg:group-data-[ready]/drawer:transition-[margin-left,visibility] lg:duration-200 lg:ease-out",
           "lg:group-data-[resizing]/drawer:transition-none",
           "lg:group-data-[collapsed]/drawer:invisible lg:group-data-[collapsed]/drawer:-ml-(--sidebar-width)"
@@ -193,22 +193,24 @@ defmodule PadocsWeb.DocumentLive.SidebarComponents do
               <.link
                 :if={@sidebar_scope != :trash}
                 patch={~p"/documents/#{document.id}"}
+                title={document.title || gettext("Untitled")}
                 class={[
                   "group flex w-full min-w-0 items-center gap-2 py-1 pl-1",
                   @document && @document.id == document.id && "menu-active"
                 ]}
               >
                 <.icon name="hero-document-text" class="size-4 shrink-0" />
-                <span class="min-w-0 flex-1 truncate group-hover:whitespace-normal group-hover:[overflow-wrap:anywhere] group-focus-visible:whitespace-normal group-focus-visible:[overflow-wrap:anywhere]">
+                <span class="min-w-0 flex-1 truncate">
                   {document.title || gettext("Untitled")}
                 </span>
               </.link>
               <div
                 :if={@sidebar_scope == :trash}
+                title={document.title || gettext("Untitled")}
                 class="group flex w-full min-w-0 items-center gap-2 py-1 pr-1 pl-1 text-base-content/70 hover:bg-transparent"
               >
                 <.icon name="hero-document-text" class="size-4 shrink-0" />
-                <span class="min-w-0 flex-1 truncate group-hover:whitespace-normal group-hover:[overflow-wrap:anywhere]">
+                <span class="min-w-0 flex-1 truncate">
                   {document.title || gettext("Untitled")}
                 </span>
                 <button
@@ -260,9 +262,9 @@ defmodule PadocsWeb.DocumentLive.SidebarComponents do
       title={gettext("Fold the menu (Ctrl+\\)")}
       class={[
         "fixed top-1/2 left-[calc(var(--sidebar-width)-0.625rem)] z-40 hidden h-10 w-5 -translate-y-1/2",
-        "cursor-pointer items-center justify-center border border-base-content/40 bg-base-100 text-base-content/70",
+        "cursor-pointer items-center justify-center border-2 border-base-content/40 bg-base-100 text-base-content/70",
         "transition-colors hover:border-base-content hover:bg-base-200 hover:text-base-content",
-        "focus-visible:border-base-content focus-visible:outline-none",
+        "focus-visible:border-base-content",
         "lg:flex lg:group-data-[collapsed]/drawer:hidden"
       ]}
     >
@@ -277,9 +279,9 @@ defmodule PadocsWeb.DocumentLive.SidebarComponents do
       title={gettext("Unfold the menu (Ctrl+\\)")}
       class={[
         "fixed top-1/2 left-0 z-40 hidden h-10 w-5 -translate-y-1/2",
-        "cursor-pointer items-center justify-center border border-l-0 border-base-content/40 bg-base-100 text-base-content/70",
+        "cursor-pointer items-center justify-center border-2 border-l-0 border-base-content/40 bg-base-100 text-base-content/70",
         "transition-colors hover:border-base-content hover:bg-base-200 hover:text-base-content",
-        "focus-visible:border-base-content focus-visible:outline-none",
+        "focus-visible:border-base-content",
         "lg:group-data-[collapsed]/drawer:flex"
       ]}
     >
@@ -335,7 +337,7 @@ defmodule PadocsWeb.DocumentLive.SidebarComponents do
       phx-hook=".SubDocuments"
       aria-labelledby="tree-title"
       class={[
-        "hidden flex-col border-b border-base-content/20 px-4 py-4",
+        "hidden flex-col border-b-2 border-base-content/20 px-4 py-4",
         !@history_open? &&
           [
             "group-data-[tree-pinned]/drawer:order-first group-data-[tree-pinned]/drawer:flex",
@@ -636,11 +638,11 @@ defmodule PadocsWeb.DocumentLive.SidebarComponents do
         <.link
           patch={~p"/documents/#{document.id}"}
           draggable="false"
+          title={document.title || gettext("Untitled")}
           class="flex min-w-0 flex-1 items-center gap-2"
         >
           <.icon name="hero-document-text" class="size-4 shrink-0" />
-          <%!-- The whole title while pointed at or focused --%>
-          <span class="truncate group-hover:whitespace-normal group-hover:[overflow-wrap:anywhere] group-has-focus-visible:whitespace-normal group-has-focus-visible:[overflow-wrap:anywhere]">
+          <span class="truncate">
             {document.title || gettext("Untitled")}
           </span>
         </.link>

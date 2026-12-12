@@ -26,14 +26,17 @@ defmodule PadocsWeb.PublicDocumentLive do
           id="public-document"
           class="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-(--reading-width) flex-col"
         >
-          <div class="document-header px-[54px] pt-8">
+          <div class="document-header px-4 pt-8 sm:px-[54px]">
             <p
               id="public-badge"
               class="inline-flex items-center gap-1.5 border-2 border-base-content/40 px-2 py-0.5 text-xs text-base-content/70"
             >
               <.icon name="hero-globe-alt" class="size-3.5" /> {gettext("Read only, by a public link")}
             </p>
-            <h1 id="public-title" class="mt-3 text-3xl font-bold break-words text-(--color-document)">
+            <h1
+              id="public-title"
+              class="mt-3 text-3xl font-medium leading-tight tracking-wide break-words text-(--color-document) sm:text-4xl"
+            >
               {@document.title || gettext("Untitled")}
             </h1>
             <hr class="mt-3 mb-1 border-t-2 border-dotted border-base-content/40" />
@@ -56,7 +59,7 @@ defmodule PadocsWeb.PublicDocumentLive do
               data-skeleton
               role="status"
               aria-label={gettext("Loading the document")}
-              class="flex flex-col gap-3 px-[54px] py-4 motion-safe:animate-pulse"
+              class="flex flex-col gap-3 px-4 py-4 motion-safe:animate-pulse sm:px-[54px]"
             >
               <div class="h-4 w-3/4 bg-base-300"></div>
               <div class="h-4 w-full bg-base-300"></div>

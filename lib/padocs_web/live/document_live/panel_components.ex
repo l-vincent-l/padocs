@@ -17,6 +17,7 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
       id="history-panel"
       role="dialog"
       aria-labelledby="history-title"
+      phx-hook="ModalFocus"
       phx-window-keydown="close_history"
       phx-key="Escape"
       phx-mounted={
@@ -95,7 +96,7 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
     <div
       id="version-banner"
       role="status"
-      class="sticky top-14 z-20 mx-2 lg:top-16 mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-2 border-base-content bg-base-200 px-3 py-2 text-sm shadow-hard lg:mx-[54px]"
+      class="sticky top-14 z-20 mx-4 mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-2 border-base-content bg-base-200 px-3 py-2 text-sm shadow-hard lg:top-16 lg:mx-[54px]"
     >
       <.icon name="hero-clock" class="size-4 shrink-0" />
       <span class="min-w-0 flex-1 basis-56">
@@ -145,6 +146,7 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
         role="dialog"
         aria-modal="true"
         aria-labelledby="move-title"
+        phx-hook="ModalFocus"
         phx-mounted={JS.focus_first(to: "#move-destinations")}
         class="modal-box w-11/12 max-w-lg border-2 border-base-content bg-base-100 p-5 shadow-hard sm:p-6"
       >
@@ -229,6 +231,7 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
         role="dialog"
         aria-modal="true"
         aria-labelledby="share-title"
+        phx-hook="ModalFocus"
         phx-mounted={JS.focus(to: "#share_email")}
         class="modal-box w-11/12 max-w-2xl border-2 border-base-content bg-base-100 p-5 shadow-hard sm:p-6"
       >
@@ -314,7 +317,7 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
                   options={role_options()}
                   aria-label={gettext("Role of %{email}", email: member.email)}
                   class={[
-                    "select select-xs w-24 border-base-content",
+                    "select select-xs w-28 border-base-content",
                     if(member.role == :editor,
                       do: "bg-primary text-primary-content",
                       else: "bg-base-100 text-base-content"
@@ -354,7 +357,7 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
                 <span class="truncate text-base-content/80">
                   {access.email}<span
                     :if={access.user_id == @current_user_id}
-                    class="text-base-content/50"
+                    class="text-base-content/65"
                   >{gettext("(you)")}</span>
                 </span>
               </span>
@@ -443,7 +446,7 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
           type="button"
           phx-click="enable_public_link"
           phx-disable-with={gettext("Creating…")}
-          class="btn btn-sm border-base-content bg-base-100 transition-transform hover:-translate-y-px"
+          class="btn btn-sm border-base-content bg-base-100"
         >
           <.icon name="hero-link" class="size-4" /> {gettext("Create a link")}
         </button>
@@ -463,7 +466,7 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
           type="button"
           phx-hook=".CopyLink"
           data-target="#public-link-url"
-          class="group btn btn-sm btn-primary w-24"
+          class="group btn btn-sm btn-primary min-w-28"
         >
           <span class="inline-flex items-center gap-1 group-data-[copied]:hidden">
             <.icon name="hero-clipboard" class="size-4" /> {gettext("Copy")}

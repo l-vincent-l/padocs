@@ -27,7 +27,7 @@
   prefersdark: false;
   color-scheme: "light";
   --color-base-100: #fff8f8;
-  --color-base-200: #f8eef3;
+  --color-base-200: #f2e6f1;
   --color-base-300: #dacff3;
   --color-base-content: #250e51;
   --color-primary: #250e51;
@@ -250,26 +250,71 @@
     background: var(--color-base-300);
     color: var(--color-base-content);
   }
+
+  :focus-visible {
+    outline: 2px solid var(--color-base-content);
+    outline-offset: 2px;
+  }
 }
 
 /* In the utilities layer, where daisyUI puts its components (in sub-layers,
    which these rules override). */
 @layer utilities {
-  /* daisyUI's buttons, squared: ink border, filled on hover, hard shadow
-     when pressed. */
+  /* daisyUI's buttons, squared: ink border, physical press feel (hard shadow
+     on hover, pressed flush on active). Wrapped in :where() so Tailwind hover
+     utilities (e.g. hover:bg-error) always win when explicitly specified. */
   .btn {
     font-weight: 400;
     box-shadow: none;
+    transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out,
+      box-shadow 120ms ease-out, translate 120ms ease-out;
   }
-  .btn:not(.btn-ghost, .btn-link) {
+  :where(.btn:not(.btn-ghost, .btn-link)) {
     border-color: var(--color-base-content);
   }
-  .btn:not(.btn-ghost, .btn-link, .btn-primary, .btn-neutral, .btn-error, .btn-info, .btn-success, .btn-warning) {
+  :where(
+      .btn:not(
+        .btn-ghost,
+        .btn-link,
+        .btn-primary,
+        .btn-neutral,
+        .btn-error,
+        .btn-info,
+        .btn-success,
+        .btn-warning
+      )
+    ) {
     background-color: var(--color-base-100);
   }
-  .btn:not(.btn-ghost, .btn-link, .btn-primary):hover {
+  :where(
+      .btn:not(
+        .btn-ghost,
+        .btn-link,
+        .btn-primary,
+        .btn-error,
+        .btn-info,
+        .btn-success,
+        .btn-warning
+      )
+    ):hover:not(:disabled) {
     background-color: var(--color-primary);
     color: var(--color-primary-content);
+  }
+  :where(.btn:not(.btn-ghost, .btn-link)):hover:not(:disabled) {
+    box-shadow: var(--shadow-hard-sm);
+    translate: -1px -1px;
+  }
+  :where(.btn:not(.btn-ghost, .btn-link)):active:not(:disabled) {
+    box-shadow: none;
+    translate: 1px 1px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn,
+    .btn:hover,
+    .btn:active {
+      transition: none;
+      translate: none;
+    }
   }
 
   /* The active item of a menu (e.g. the open document), in lavender rather
@@ -304,10 +349,6 @@
   .textarea,
   .checkbox {
     border-color: var(--color-base-content);
-  }
-  .btn:active:not(.btn-ghost) {
-    box-shadow: var(--shadow-hard-sm);
-    translate: -1px -1px;
   }
 
   .link,
@@ -344,3 +385,51 @@
 /* The left margin of a document's column: centered, or, beside the
    sub-documents shown on the page, set by DocumentLive (see the tree-panel). */
 :root { --reading-margin: auto; }
+
+/* Print only the document itself, without the navigation chrome or hard shadows. */
+@media print {
+  header,
+  .drawer-side,
+  #document-top-bar,
+  #sidebar-collapse,
+  #sidebar-expand,
+  #sidebar-resize,
+  #tree-panel,
+  #history-panel,
+  #version-banner,
+  #flash-group,
+  #add-tag,
+  #viewers,
+  #public-badge,
+  [data-sync-status],
+  .modal {
+    display: none !important;
+  }
+
+  .drawer-content {
+    display: block !important;
+    padding: 0 !important;
+  }
+
+  .document-header,
+  .bn-root .bn-editor {
+    max-width: none !important;
+    margin: 0 !important;
+    padding-inline: 0 !important;
+  }
+
+  :root,
+  [data-theme="light"],
+  [data-theme="dark"] {
+    --color-base-100: #fff;
+    --color-base-200: #f5f5f5;
+    --color-base-300: #e5e5e5;
+    --color-base-content: #000;
+    --color-document: #000;
+  }
+
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+}
