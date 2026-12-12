@@ -121,17 +121,17 @@ msgstr "ne correspond pas"
 msgid "is not a valid address"
 msgstr "adresse invalide"
 
-#: lib/padocs/document.ex
+#: lib/padocs/document/sharing.ex
 #, elixir-autogen, elixir-format
 msgid "no account has this address"
 msgstr "aucun compte avec cette adresse"
 
-#: lib/padocs/document.ex
+#: lib/padocs/document/sharing.ex
 #, elixir-autogen, elixir-format
 msgid "this account has not confirmed its address yet"
 msgstr "ce compte n'a pas encore confirmé son adresse"
 
-#: lib/padocs/document.ex
+#: lib/padocs/document/sharing.ex
 #, elixir-autogen, elixir-format
 msgid "this is the owner's address"
 msgstr "c'est l'adresse du propriétaire"
