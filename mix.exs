@@ -45,7 +45,7 @@ defmodule Padocs.MixProject do
   defp deps do
     [
       # PDF export: Typst, as a precompiled NIF (see Padocs.Document.pdf/1)
-      {:typst, "0.4.6"},
+      {:typst, "0.4.7"},
       # French stemming for the search index: Snowball, compiled to Elixir
       {:text_stemmer, "~> 0.1"},
       {:y_ex, "~> 0.14.0"},
@@ -89,7 +89,7 @@ defmodule Padocs.MixProject do
       {:jason, "~> 1.2"},
       {:dns_cluster, "~> 0.3.1"},
       {:bandit, "~> 1.5"},
-      {:syn, "== 3.5.0"}
+      {:syn, "== 3.7.0"}
     ]
   end
 
