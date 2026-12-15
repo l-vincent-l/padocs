@@ -5,7 +5,7 @@ defmodule Padocs.Document.Sharing do
   import Ecto.Query
   # The messages of the changesets, translated where shown (see
   # PadocsWeb.CoreComponents.translate_error/1)
-  use Gettext, backend: PadocsWeb.Gettext
+  use Gettext, backend: Padocs.Gettext
 
   alias Ecto.Changeset
   alias Padocs.Accounts
@@ -27,7 +27,7 @@ defmodule Padocs.Document.Sharing do
 
     with {:ok, %{email: email, role: role}} <- Changeset.apply_action(changeset, :insert),
          {:ok, member} <-
-           Queries.authorized(document_id, owner, :share, fn document ->
+           Queries.authorized(owner, document_id, :share, fn document ->
              with {:ok, user} <- member_user(changeset, email, owner, document) do
                %Membership{document_id: document.id, user_id: user.id, role: role}
                |> Repo.insert!(
@@ -48,7 +48,7 @@ defmodule Padocs.Document.Sharing do
   none for another user.
   """
   def list_members(owner, document_id) do
-    case Queries.authorized_read(document_id, owner, :share, &{:ok, members(&1.id)}) do
+    case Queries.authorized_read(owner, document_id, :share, &{:ok, members(&1.id)}) do
       {:ok, members} -> members
       {:error, _} -> []
     end
@@ -63,8 +63,8 @@ defmodule Padocs.Document.Sharing do
   """
   def list_inherited_accesses(user, document_id) do
     case Queries.authorized_read(
-           document_id,
            user,
+           document_id,
            :share,
            &{:ok, inherited_accesses(&1, user)}
          ) do
@@ -84,7 +84,7 @@ defmodule Padocs.Document.Sharing do
              Ecto.Type.cast(Membership.__schema__(:type, :role), role) do
         Repo.transact(fn ->
           with %Membership{} = membership <- Repo.get(Membership, membership_id),
-               {:ok, document} <- Queries.get_document(membership.document_id, owner),
+               {:ok, document} <- Queries.get_document(owner, membership.document_id),
                true <- Policy.can?(document.role, :share) do
             {1, _} =
               Repo.update_all(from(m in Membership, where: m.id == ^membership.id),
@@ -112,7 +112,7 @@ defmodule Padocs.Document.Sharing do
       with {:ok, membership_id} <- Ecto.UUID.cast(membership_id) do
         Repo.transact(fn ->
           with %Membership{} = membership <- Repo.get(Membership, membership_id),
-               {:ok, document} <- Queries.get_document(membership.document_id, owner),
+               {:ok, document} <- Queries.get_document(owner, membership.document_id),
                true <- Policy.can?(document.role, :share) do
             Repo.delete_all(from m in Membership, where: m.id == ^membership.id)
             {:ok, membership}
@@ -251,7 +251,7 @@ defmodule Padocs.Document.Sharing do
       )
       |> Repo.all()
 
-    readable = MapSet.new(Tree.list_ancestors(document, user), & &1.id)
+    readable = MapSet.new(Tree.list_ancestors(user, document), & &1.id)
 
     (owners ++ members)
     |> Enum.group_by(&elem(&1, 0))
@@ -296,7 +296,7 @@ defmodule Padocs.Document.Sharing do
 
   defp put_public_token(user, id, token) do
     with {:ok, document_id} <-
-           Queries.authorized(id, user, :share, fn document ->
+           Queries.authorized(user, id, :share, fn document ->
              Repo.update_all(from(d in Document, where: d.id == ^document.id),
                set: [public_token: token]
              )

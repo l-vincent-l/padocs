@@ -90,7 +90,7 @@ defmodule PadocsWeb.FileController do
   defp error_name(reason), do: to_string(reason)
 
   def show(conn, %{"id" => id}) do
-    case Files.get_readable(id, conn.assigns.current_user) do
+    case Files.get_readable(conn.assigns.current_user, id) do
       {:ok, file} -> send_stored(conn, file)
       {:error, :not_found} -> conn |> put_status(:not_found) |> text(gettext("File not found"))
     end

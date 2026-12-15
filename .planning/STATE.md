@@ -16,5 +16,11 @@ it when starting, pausing, or finishing a phase.
 
 ## Recently completed
 
+- Completed layer boundaries and API cleanup: moved Gettext backend to
+  `Padocs.Gettext`, broke the `Document` ↔ `Files` cycle via
+  `Padocs.Files.Store`, renamed `Padocs.Document.DocServerSupervisor`, replaced
+  the global `"documents"` PubSub topic with `Document.user_topic/1`,
+  standardized actor-first `(user, ...)` signatures and `Document.changeset/2`,
+  and cleaned up LiveView leftovers.
 - Set up `.planning/` with `PROJECT.md`, `ROADMAP.md`, `STATE.md`, `phases/`,
   and migrated `TODO.md` into `backlog/` (16 topic directories).

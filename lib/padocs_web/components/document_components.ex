@@ -3,7 +3,7 @@ defmodule PadocsWeb.DocumentComponents do
   Components displaying documents.
   """
   use Phoenix.Component
-  use Gettext, backend: PadocsWeb.Gettext
+  use Gettext, backend: Padocs.Gettext
 
   alias Phoenix.LiveView.JS
 

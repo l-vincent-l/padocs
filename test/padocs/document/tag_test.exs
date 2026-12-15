@@ -13,7 +13,7 @@ defmodule Padocs.Document.TagTest do
 
   describe "add_tag/3" do
     test "puts a new tag on the document", %{owner: owner, document: document} do
-      assert {:ok, %Tag{label: "Urgent"}} = Document.add_tag(document.id, owner, "  Urgent ")
+      assert {:ok, %Tag{label: "Urgent"}} = Document.add_tag(owner, document.id, "  Urgent ")
 
       assert [%Tag{label: "Urgent", key: "urgent"}] = Document.list_tags(document.id)
     end
@@ -23,16 +23,16 @@ defmodule Padocs.Document.TagTest do
       document: document
     } do
       other = Fixtures.create_document!(owner, %{title: "Other"})
-      {:ok, tag} = Document.add_tag(document.id, owner, "Urgent")
+      {:ok, tag} = Document.add_tag(owner, document.id, "Urgent")
 
-      assert {:ok, ^tag} = Document.add_tag(other.id, owner, "urgent")
-      assert {:ok, ^tag} = Document.add_tag(other.id, owner, "URGENT")
+      assert {:ok, ^tag} = Document.add_tag(owner, other.id, "urgent")
+      assert {:ok, ^tag} = Document.add_tag(owner, other.id, "URGENT")
       assert [^tag] = Document.list_tags(other.id)
       assert Repo.aggregate(Tag, :count) == 1
     end
 
     test "refuses a blank label", %{owner: owner, document: document} do
-      assert {:error, :invalid} = Document.add_tag(document.id, owner, "   ")
+      assert {:error, :invalid} = Document.add_tag(owner, document.id, "   ")
     end
 
     test "is for the users who can write the document", %{owner: owner, document: document} do
@@ -41,15 +41,15 @@ defmodule Padocs.Document.TagTest do
       Fixtures.share!(owner, document, editor, :editor)
       Fixtures.share!(owner, document, viewer, :viewer)
 
-      assert {:ok, _} = Document.add_tag(document.id, editor, "Edited")
-      assert {:error, :forbidden} = Document.add_tag(document.id, viewer, "Viewed")
-      assert {:error, :forbidden} = Document.add_tag(document.id, Fixtures.confirmed_user(), "X")
+      assert {:ok, _} = Document.add_tag(editor, document.id, "Edited")
+      assert {:error, :forbidden} = Document.add_tag(viewer, document.id, "Viewed")
+      assert {:error, :forbidden} = Document.add_tag(Fixtures.confirmed_user(), document.id, "X")
       assert [%Tag{label: "Edited"}] = Document.list_tags(document.id)
     end
 
     test "is broadcast", %{owner: owner, document: document} do
       Phoenix.PubSub.subscribe(Padocs.PubSub, Document.YPersistence.topic(document.id))
-      {:ok, _} = Document.add_tag(document.id, owner, "Urgent")
+      {:ok, _} = Document.add_tag(owner, document.id, "Urgent")
 
       assert_receive {:document_tags_changed, document_id}
       assert document_id == document.id
@@ -60,29 +60,29 @@ defmodule Padocs.Document.TagTest do
     test "takes the tag off, deleting it with its last document",
          %{owner: owner, document: document} do
       other = Fixtures.create_document!(owner, %{title: "Other"})
-      {:ok, tag} = Document.add_tag(document.id, owner, "Urgent")
-      {:ok, _} = Document.add_tag(other.id, owner, "Urgent")
+      {:ok, tag} = Document.add_tag(owner, document.id, "Urgent")
+      {:ok, _} = Document.add_tag(owner, other.id, "Urgent")
 
-      assert :ok = Document.remove_tag(document.id, owner, tag.id)
+      assert :ok = Document.remove_tag(owner, document.id, tag.id)
       assert Document.list_tags(document.id) == []
       assert Repo.get(Tag, tag.id)
 
-      assert :ok = Document.remove_tag(other.id, owner, tag.id)
+      assert :ok = Document.remove_tag(owner, other.id, tag.id)
       refute Repo.get(Tag, tag.id)
     end
 
     test "is refused to a viewer", %{owner: owner, document: document} do
       viewer = Fixtures.confirmed_user()
       Fixtures.share!(owner, document, viewer, :viewer)
-      {:ok, tag} = Document.add_tag(document.id, owner, "Urgent")
+      {:ok, tag} = Document.add_tag(owner, document.id, "Urgent")
 
-      assert {:error, :forbidden} = Document.remove_tag(document.id, viewer, tag.id)
+      assert {:error, :forbidden} = Document.remove_tag(viewer, document.id, tag.id)
       assert [_tag] = Document.list_tags(document.id)
     end
   end
 
   test "deleting a document deletes the tags only it had", %{owner: owner, document: document} do
-    {:ok, tag} = Document.add_tag(document.id, owner, "Urgent")
+    {:ok, tag} = Document.add_tag(owner, document.id, "Urgent")
 
     Document.delete_document(document.id)
 
@@ -95,10 +95,10 @@ defmodule Padocs.Document.TagTest do
     shared = Fixtures.create_document!(owner, %{title: "Shared"})
     Fixtures.share!(owner, shared, user, :viewer)
     own = Fixtures.create_document!(user, %{title: "Mine"})
-    {:ok, _} = Document.add_tag(document.id, owner, "Secret")
-    {:ok, _} = Document.add_tag(shared.id, owner, "Shared")
-    {:ok, _} = Document.add_tag(own.id, user, "Mine")
-    {:ok, _} = Document.add_tag(own.id, user, "Shared")
+    {:ok, _} = Document.add_tag(owner, document.id, "Secret")
+    {:ok, _} = Document.add_tag(owner, shared.id, "Shared")
+    {:ok, _} = Document.add_tag(user, own.id, "Mine")
+    {:ok, _} = Document.add_tag(user, own.id, "Shared")
 
     assert user |> Document.visible_tags() |> Enum.map(& &1.label) == ["Mine", "Shared"]
   end
@@ -108,10 +108,10 @@ defmodule Padocs.Document.TagTest do
     user = Fixtures.confirmed_user()
     shared = Fixtures.create_document!(owner, %{title: "Shared"})
     Fixtures.share!(owner, shared, user, :viewer)
-    {:ok, _} = Document.add_tag(shared.id, owner, "Recettes")
-    {:ok, _} = Document.add_tag(shared.id, owner, "Récréation")
-    {:ok, _} = Document.add_tag(shared.id, owner, "100%")
-    {:ok, _} = Document.add_tag(document.id, owner, "Recettes secrètes")
+    {:ok, _} = Document.add_tag(owner, shared.id, "Recettes")
+    {:ok, _} = Document.add_tag(owner, shared.id, "Récréation")
+    {:ok, _} = Document.add_tag(owner, shared.id, "100%")
+    {:ok, _} = Document.add_tag(owner, document.id, "Recettes secrètes")
 
     assert user |> Document.search_tags(" REC ") |> Enum.map(& &1.label) == ["Recettes"]
     assert user |> Document.search_tags("réc") |> Enum.map(& &1.label) == ["Récréation"]
@@ -125,8 +125,8 @@ defmodule Padocs.Document.TagTest do
     shared = Fixtures.create_document!(owner, %{title: "Shared"})
     Fixtures.share!(owner, shared, user, :viewer)
     untagged = Fixtures.create_document!(user, %{title: "Untagged"})
-    {:ok, tag} = Document.add_tag(shared.id, owner, "Recettes")
-    {:ok, _} = Document.add_tag(document.id, owner, "Recettes")
+    {:ok, tag} = Document.add_tag(owner, shared.id, "Recettes")
+    {:ok, _} = Document.add_tag(owner, document.id, "Recettes")
 
     assert [%{id: id}] = Document.list_documents_tagged(user, tag.id)
     assert id == shared.id
@@ -139,10 +139,10 @@ defmodule Padocs.Document.TagTest do
       other = Fixtures.create_document!(owner, %{title: "Other"})
 
       for label <- ["Bleu", "Arbre", "Ciel", "Dune"],
-          do: Document.add_tag(document.id, owner, label)
+          do: Document.add_tag(owner, document.id, label)
 
-      {:ok, _} = Document.add_tag(other.id, owner, "Dune")
-      {:ok, ciel} = Document.add_tag(other.id, owner, "Ciel")
+      {:ok, _} = Document.add_tag(owner, other.id, "Dune")
+      {:ok, ciel} = Document.add_tag(owner, other.id, "Ciel")
       [bleu] = for t <- Document.list_tags(document.id), t.label == "Bleu", do: t
 
       Document.record_tag_search(owner, bleu.id)
@@ -158,8 +158,8 @@ defmodule Padocs.Document.TagTest do
     test "only counts the user's own searches", %{owner: owner, document: document} do
       user = Fixtures.confirmed_user()
       Fixtures.share!(owner, document, user, :viewer)
-      {:ok, _} = Document.add_tag(document.id, owner, "Arbre")
-      {:ok, bleu} = Document.add_tag(document.id, owner, "Bleu")
+      {:ok, _} = Document.add_tag(owner, document.id, "Arbre")
+      {:ok, bleu} = Document.add_tag(owner, document.id, "Bleu")
       Document.record_tag_search(owner, bleu.id)
 
       assert user |> Document.top_tags(10) |> Enum.map(& &1.label) == ["Arbre", "Bleu"]

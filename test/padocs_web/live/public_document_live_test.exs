@@ -87,14 +87,14 @@ defmodule PadocsWeb.PublicDocumentLiveTest do
     token: token
   } do
     {:ok, view, _html} = live(conn, ~p"/p/#{token}")
-    :ok = Document.trash_document(document.id, owner)
+    :ok = Document.trash_document(owner, document.id)
 
     assert has_element?(view, "#public-unavailable")
   end
 
   test "a rename shows at once", %{conn: conn, owner: owner, document: document, token: token} do
     {:ok, view, _html} = live(conn, ~p"/p/#{token}")
-    {:ok, _} = Document.rename_document(document, owner, "Nouveau titre")
+    {:ok, _} = Document.rename_document(owner, document, "Nouveau titre")
 
     assert has_element?(view, "#public-title", "Nouveau titre")
   end

@@ -7,7 +7,7 @@ config :padocs, Padocs.SqliteRepo,
   pool_size: 10
 
 # The files of the documents (see Padocs.Files), in a local folder.
-config :padocs, Padocs.Files,
+config :padocs, Padocs.Files.Store,
   storage: {Padocs.Files.LocalStorage, root: Path.join(__DIR__, "../files")}
 
 # For development, we disable any cache and enable

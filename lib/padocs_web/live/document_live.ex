@@ -445,7 +445,7 @@ defmodule PadocsWeb.DocumentLive do
 
   def mount(_params, _session, socket) do
     if connected?(socket) do
-      Phoenix.PubSub.subscribe(Padocs.PubSub, YPersistence.documents_topic())
+      Phoenix.PubSub.subscribe(Padocs.PubSub, Document.user_topic(socket.assigns.current_user.id))
     end
 
     recent = Document.list_recent_documents(socket.assigns.current_user, @recent)
@@ -522,8 +522,8 @@ defmodule PadocsWeb.DocumentLive do
 
   # The trash, in the search modal. The address keeps its parameter while it
   # is open (a reload opens it again), and loses it when it closes.
-  def handle_params(%{"id" => id, "search" => "trash"}, uri, socket) do
-    {:noreply, socket} = handle_params(%{"id" => id}, uri, socket)
+  def handle_params(%{"id" => id, "search" => "trash"}, _uri, socket) do
+    socket = apply_document_param(socket, id)
 
     if socket.assigns.document && socket.assigns.document.id == id do
       {:noreply, assign(socket, search_open?: true, search_tag: nil, search_scope: :trash)}
@@ -536,22 +536,25 @@ defmodule PadocsWeb.DocumentLive do
   # leaves the previous document and opens the next one. Patching to the
   # document already open still closes the search modal (e.g. clicking the
   # current document in the search results).
-  def handle_params(%{"id" => id}, _uri, %{assigns: %{document: %{id: id}}} = socket) do
-    if socket.assigns.search_open?,
-      do: {:noreply, socket |> close_search() |> reload_trash()},
-      else: {:noreply, socket}
+  def handle_params(%{"id" => id}, _uri, socket) do
+    {:noreply, apply_document_param(socket, id)}
   end
 
-  def handle_params(%{"id" => id}, _uri, socket) do
-    case Document.get_document(id, socket.assigns.current_user) do
+  defp apply_document_param(%{assigns: %{document: %{id: id}}} = socket, id) do
+    if socket.assigns.search_open?,
+      do: socket |> close_search() |> reload_trash(),
+      else: socket
+  end
+
+  defp apply_document_param(socket, id) do
+    case Document.get_document(socket.assigns.current_user, id) do
       {:ok, document} ->
-        {:noreply, socket |> leave_document() |> open_document(document)}
+        socket |> leave_document() |> open_document(document)
 
       {:error, _} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, gettext("Document not found"))
-         |> push_navigate(to: ~p"/documents")}
+        socket
+        |> put_flash(:error, gettext("Document not found"))
+        |> push_navigate(to: ~p"/documents")
     end
   end
 
@@ -567,7 +570,7 @@ defmodule PadocsWeb.DocumentLive do
     end
 
     # its parents, unfolded in the sidebar, where it shows in their tree
-    ancestors = Document.list_ancestors(document, socket.assigns.current_user)
+    ancestors = Document.list_ancestors(socket.assigns.current_user, document)
 
     socket =
       if socket.assigns.search_open?,
@@ -625,7 +628,7 @@ defmodule PadocsWeb.DocumentLive do
   defp open_history(socket) do
     %{document: document, current_user: user} = socket.assigns
 
-    case Document.list_versions(document.id, user) do
+    case Document.list_versions(user, document.id) do
       {:ok, versions} ->
         versions =
           versions
@@ -774,11 +777,7 @@ defmodule PadocsWeb.DocumentLive do
   # A document restored from the trash (see SearchModal): the sidebar may show
   # it again.
   def handle_info({:document_restored, message}, socket) do
-    {:noreply,
-     socket
-     |> reload_sidebar()
-     |> reload_trash()
-     |> put_flash(:info, message)}
+    {:noreply, apply_document_restored(socket, message)}
   end
 
   # Sub-documents ordered or moved, on this page or another: the sidebar shows
@@ -841,6 +840,13 @@ defmodule PadocsWeb.DocumentLive do
   # listed again.
   def handle_info({Presence, {event, _user}}, socket) when event in [:join, :leave] do
     {:noreply, stream(socket, :viewers, viewers(socket.assigns.document.id), reset: true)}
+  end
+
+  defp apply_document_restored(socket, message) do
+    socket
+    |> reload_sidebar()
+    |> reload_trash()
+    |> put_flash(:info, message)
   end
 
   # Shows the title given by the save to an untitled document. A title being
@@ -997,7 +1003,7 @@ defmodule PadocsWeb.DocumentLive do
     socket = put_flash(socket, if(imported > 0, do: :info, else: :error), message)
 
     case params["root_id"] &&
-           Document.get_document(params["root_id"], socket.assigns.current_user) do
+           Document.get_document(socket.assigns.current_user, params["root_id"]) do
       {:ok, root} -> {:noreply, push_patch(socket, to: ~p"/documents/#{root.id}")}
       _ -> {:noreply, socket}
     end
@@ -1066,7 +1072,7 @@ defmodule PadocsWeb.DocumentLive do
   def handle_event("add_tag", %{"label" => label}, socket) do
     %{document: document, current_user: user} = socket.assigns
 
-    case Document.add_tag(document.id, user, label) do
+    case Document.add_tag(user, document.id, label) do
       {:ok, _tag} ->
         {:noreply, close_tag_form(socket)}
 
@@ -1082,7 +1088,7 @@ defmodule PadocsWeb.DocumentLive do
   def handle_event("remove_tag", %{"id" => tag_id}, socket) do
     %{document: document, current_user: user} = socket.assigns
 
-    case Document.remove_tag(document.id, user, tag_id) do
+    case Document.remove_tag(user, document.id, tag_id) do
       :ok ->
         {:noreply, socket}
 
@@ -1128,7 +1134,7 @@ defmodule PadocsWeb.DocumentLive do
 
   # Opened at once, under its parent unfolded.
   def handle_event("new_sub_document", %{"id" => parent_id}, socket) do
-    case Document.create_sub_document(parent_id, socket.assigns.current_user) do
+    case Document.create_sub_document(socket.assigns.current_user, parent_id) do
       {:ok, document} ->
         {:noreply,
          socket
@@ -1173,13 +1179,10 @@ defmodule PadocsWeb.DocumentLive do
 
   # From the sidebar's trash
   def handle_event("restore_document", %{"id" => id}, socket) do
-    case Document.restore_document(id, socket.assigns.current_user) do
+    case Document.restore_document(socket.assigns.current_user, id) do
       {:ok, document} ->
-        handle_info(
-          {:document_restored,
-           gettext("“%{title}” restored", title: document.title || gettext("Untitled"))},
-          socket
-        )
+        message = gettext("“%{title}” restored", title: document.title || gettext("Untitled"))
+        {:noreply, apply_document_restored(socket, message)}
 
       {:error, _} ->
         {:noreply, reload_trash(socket)}
@@ -1218,7 +1221,7 @@ defmodule PadocsWeb.DocumentLive do
   def handle_event("trash_document", _params, socket) do
     document = socket.assigns.document
 
-    case Document.trash_document(document.id, socket.assigns.current_user) do
+    case Document.trash_document(socket.assigns.current_user, document.id) do
       :ok ->
         {:noreply,
          socket
@@ -1246,7 +1249,7 @@ defmodule PadocsWeb.DocumentLive do
     %{document: document, current_user: user, versions: versions} = socket.assigns
 
     with {:ok, version} <- Map.fetch(versions, id),
-         {:ok, state} <- Document.version_state(document.id, id, user) do
+         {:ok, state} <- Document.version_state(user, document.id, id) do
       {:noreply,
        socket
        |> assign(viewed_version: version)
@@ -1316,7 +1319,7 @@ defmodule PadocsWeb.DocumentLive do
       when place in ["before", "after"] do
     place = if place == "before", do: :before, else: :after
 
-    case Document.place_document(id, sibling_id, place, socket.assigns.current_user) do
+    case Document.place_document(socket.assigns.current_user, id, sibling_id, place) do
       {:ok, _document} ->
         {:noreply, socket}
 
@@ -1338,7 +1341,7 @@ defmodule PadocsWeb.DocumentLive do
   def handle_event("move_document", %{"id" => id} = params, socket) do
     parent_id = if params["parent_id"] in [nil, ""], do: nil, else: params["parent_id"]
 
-    case Document.move_document(id, parent_id, socket.assigns.current_user) do
+    case Document.move_document(socket.assigns.current_user, id, parent_id) do
       {:ok, document} ->
         {:noreply,
          socket
@@ -1453,7 +1456,7 @@ defmodule PadocsWeb.DocumentLive do
   end
 
   def handle_event("update_title", %{"title" => title}, socket) when is_binary(title) do
-    case Document.rename_document(socket.assigns.document, socket.assigns.current_user, title) do
+    case Document.rename_document(socket.assigns.current_user, socket.assigns.document, title) do
       {:ok, document} ->
         {:noreply, put_title(socket, document)}
 
@@ -1513,7 +1516,7 @@ defmodule PadocsWeb.DocumentLive do
 
         # moved under a document whose sub-documents the sidebar lists
         MapSet.member?(socket.assigns.loaded, parent_id) ->
-          case Document.get_document(id, socket.assigns.current_user) do
+          case Document.get_document(socket.assigns.current_user, id) do
             {:ok, moved} ->
               put_documents(socket, [%{moved | has_children: Document.has_children?(id)}])
 
@@ -1531,7 +1534,7 @@ defmodule PadocsWeb.DocumentLive do
 
       document.id == id or Enum.any?(ancestors, &(&1.id == id)) ->
         document = if document.id == id, do: %{document | parent_id: parent_id}, else: document
-        ancestors = Document.list_ancestors(document, socket.assigns.current_user)
+        ancestors = Document.list_ancestors(socket.assigns.current_user, document)
 
         socket
         |> assign(
@@ -1631,7 +1634,7 @@ defmodule PadocsWeb.DocumentLive do
          at,
          retries_left
        ) do
-    case Document.get_document(document_id, socket.assigns.current_user) do
+    case Document.get_document(socket.assigns.current_user, document_id) do
       {:ok, fresh} ->
         last_update =
           socket.assigns.last_update

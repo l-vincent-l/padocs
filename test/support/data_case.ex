@@ -55,9 +55,9 @@ defmodule Padocs.DataCase do
   # stopped too.
   defp stop_doc_servers do
     for {_id, pid, _type, _modules} <-
-          DynamicSupervisor.which_children(PadocsWeb.DocServerSupervisor),
+          DynamicSupervisor.which_children(Padocs.Document.DocServerSupervisor),
         is_pid(pid) do
-      DynamicSupervisor.terminate_child(PadocsWeb.DocServerSupervisor, pid)
+      DynamicSupervisor.terminate_child(Padocs.Document.DocServerSupervisor, pid)
     end
   end
 

@@ -27,7 +27,7 @@ defmodule PadocsWeb.CoreComponents do
 
   """
   use Phoenix.Component
-  use Gettext, backend: PadocsWeb.Gettext
+  use Gettext, backend: Padocs.Gettext
 
   alias Phoenix.LiveView.JS
 
@@ -506,9 +506,9 @@ defmodule PadocsWeb.CoreComponents do
     # with our gettext backend as first argument. Translations are
     # available in the errors.po file (as we use the "errors" domain).
     if count = opts[:count] do
-      Gettext.dngettext(PadocsWeb.Gettext, "errors", msg, msg, count, opts)
+      Gettext.dngettext(Padocs.Gettext, "errors", msg, msg, count, opts)
     else
-      Gettext.dgettext(PadocsWeb.Gettext, "errors", msg, opts)
+      Gettext.dgettext(Padocs.Gettext, "errors", msg, opts)
     end
   end
 

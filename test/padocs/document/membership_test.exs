@@ -20,16 +20,16 @@ defmodule Padocs.Document.MembershipTest do
 
       assert {:ok, %{role: :editor}} = share(owner, document, editor.email, :editor)
 
-      assert {:ok, %{role: :editor} = document} = Document.get_document(document.id, editor)
-      assert {:ok, _} = Document.rename_document(document, editor, "Renamed")
+      assert {:ok, %{role: :editor} = document} = Document.get_document(editor, document.id)
+      assert {:ok, _} = Document.rename_document(editor, document, "Renamed")
     end
 
     test "gives a viewer the right to read only", %{owner: owner, document: document} do
       viewer = register_user()
       Fixtures.share!(owner, document, viewer, :viewer)
 
-      assert {:ok, %{role: :viewer} = document} = Document.get_document(document.id, viewer)
-      assert {:error, :forbidden} = Document.rename_document(document, viewer, "Renamed")
+      assert {:ok, %{role: :viewer} = document} = Document.get_document(viewer, document.id)
+      assert {:error, :forbidden} = Document.rename_document(viewer, document, "Renamed")
     end
 
     test "changes the role of a member", %{owner: owner, document: document} do
@@ -70,9 +70,9 @@ defmodule Padocs.Document.MembershipTest do
     end
 
     test "leaves the document's last update unchanged", %{owner: owner, document: document} do
-      {:ok, before} = Document.get_document(document.id, owner)
+      {:ok, before} = Document.get_document(owner, document.id)
       Fixtures.share!(owner, document, register_user(), :viewer)
-      {:ok, after_share} = Document.get_document(document.id, owner)
+      {:ok, after_share} = Document.get_document(owner, document.id)
 
       assert after_share.updated_at == before.updated_at
     end
@@ -96,12 +96,12 @@ defmodule Padocs.Document.MembershipTest do
       Phoenix.PubSub.subscribe(Padocs.PubSub, Document.members_topic(document.id))
 
       assert {:ok, %{role: :editor}} = Document.change_member_role(owner, membership.id, "editor")
-      assert {:ok, %{role: :editor}} = Document.get_document(document.id, member)
+      assert {:ok, %{role: :editor}} = Document.get_document(member, document.id)
       member_id = member.id
       assert_receive {:member_changed, _, ^member_id, :editor}
 
       assert {:ok, %{role: :viewer}} = Document.change_member_role(owner, membership.id, "viewer")
-      assert {:ok, %{role: :viewer}} = Document.get_document(document.id, member)
+      assert {:ok, %{role: :viewer}} = Document.get_document(member, document.id)
     end
 
     test "is reserved to the owner", %{owner: owner, document: document} do
@@ -109,7 +109,7 @@ defmodule Padocs.Document.MembershipTest do
       membership = Fixtures.share!(owner, document, member, :viewer)
 
       assert {:error, :not_found} = Document.change_member_role(member, membership.id, "editor")
-      assert {:ok, %{role: :viewer}} = Document.get_document(document.id, member)
+      assert {:ok, %{role: :viewer}} = Document.get_document(member, document.id)
     end
 
     test "only to editor or viewer", %{owner: owner, document: document} do
@@ -120,7 +120,7 @@ defmodule Padocs.Document.MembershipTest do
         assert {:error, :not_found} = Document.change_member_role(owner, membership.id, role)
       end
 
-      assert {:ok, %{role: :viewer}} = Document.get_document(document.id, member)
+      assert {:ok, %{role: :viewer}} = Document.get_document(member, document.id)
     end
   end
 
@@ -130,7 +130,7 @@ defmodule Padocs.Document.MembershipTest do
       membership = Fixtures.share!(owner, document, member, :viewer)
 
       assert :ok = Document.remove_member(owner, membership.id)
-      assert {:error, _} = Document.get_document(document.id, member)
+      assert {:error, _} = Document.get_document(member, document.id)
     end
 
     test "is reserved to the owner", %{owner: owner, document: document} do
@@ -138,7 +138,7 @@ defmodule Padocs.Document.MembershipTest do
       membership = Fixtures.share!(owner, document, member, :editor)
 
       assert {:error, :not_found} = Document.remove_member(member, membership.id)
-      assert {:ok, _} = Document.get_document(document.id, member)
+      assert {:ok, _} = Document.get_document(member, document.id)
     end
   end
 
@@ -148,7 +148,7 @@ defmodule Padocs.Document.MembershipTest do
   } do
     editor = register_user()
     Fixtures.share!(parent_owner, parent, editor, :editor)
-    {:ok, child} = Document.create_sub_document(parent.id, editor)
+    {:ok, child} = Document.create_sub_document(editor, parent.id)
 
     assert {:error, %Ecto.Changeset{}} =
              Document.share_document(parent_owner, child.id, %{

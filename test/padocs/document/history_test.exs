@@ -197,8 +197,8 @@ defmodule Padocs.Document.HistoryTest do
       Fixtures.share!(owner, document, viewer, :viewer)
       append(document, source(), "a", 10)
 
-      assert {:ok, [version]} = Document.list_versions(document.id, viewer)
-      assert {:ok, state} = Document.version_state(document.id, version.id, viewer)
+      assert {:ok, [version]} = Document.list_versions(viewer, document.id)
+      assert {:ok, state} = Document.version_state(viewer, document.id, version.id)
       assert text(state) == "a"
     end
 
@@ -207,14 +207,14 @@ defmodule Padocs.Document.HistoryTest do
       [version] = History.versions(document.id)
       stranger = Fixtures.register_user()
 
-      assert Document.list_versions(document.id, stranger) == {:error, :forbidden}
-      assert Document.version_state(document.id, version.id, stranger) == {:error, :forbidden}
+      assert Document.list_versions(stranger, document.id) == {:error, :forbidden}
+      assert Document.version_state(stranger, document.id, version.id) == {:error, :forbidden}
     end
 
     test "a version merged since is not found", %{document: document} do
       owner = Repo.preload(document, :owner).owner
 
-      assert Document.version_state(document.id, 123_456, owner) == {:error, :not_found}
+      assert Document.version_state(owner, document.id, 123_456) == {:error, :not_found}
     end
   end
 end

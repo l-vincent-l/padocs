@@ -33,6 +33,9 @@ defmodule Padocs.Document.Document do
   it has sub-documents (see `Padocs.Document.list_children/2`).
   """
   use Ecto.Schema
+  import Ecto.Changeset
+
+  @max_title_length 500
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -55,5 +58,15 @@ defmodule Padocs.Document.Document do
     has_many :memberships, Padocs.Document.Membership
     many_to_many :tags, Padocs.Document.Tag, join_through: Padocs.Document.TagDocument
     timestamps(type: :utc_datetime_usec)
+  end
+
+  @doc "Maximum allowed length for a document title."
+  def max_title_length, do: @max_title_length
+
+  @doc "Validates a document's editable attributes (`:title`)."
+  def changeset(document, attrs) do
+    document
+    |> cast(attrs, [:title])
+    |> validate_length(:title, max: @max_title_length)
   end
 end

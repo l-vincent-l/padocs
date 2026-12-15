@@ -40,7 +40,7 @@ defmodule PadocsWeb.ErrorHTML do
   defp error_page(assigns) do
     ~H"""
     <!DOCTYPE html>
-    <html lang={Gettext.get_locale(PadocsWeb.Gettext)}>
+    <html lang={Gettext.get_locale(Padocs.Gettext)}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />

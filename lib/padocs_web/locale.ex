@@ -1,6 +1,6 @@
 defmodule PadocsWeb.Locale do
   @moduledoc """
-  The language of the interface, for Gettext (`PadocsWeb.Gettext`): the one
+  The language of the interface, for Gettext (`Padocs.Gettext`): the one
   the user chose, kept on their account (or in the session when signed out,
   see `PadocsWeb.LocaleController`), else the browser's first language we
   have (`Accept-Language`), else French.
@@ -29,7 +29,7 @@ defmodule PadocsWeb.Locale do
         accepted(get_req_header(conn, "accept-language")) ||
         @default
 
-    Gettext.put_locale(PadocsWeb.Gettext, locale)
+    Gettext.put_locale(Padocs.Gettext, locale)
 
     conn
     |> put_session("locale", locale)
@@ -40,7 +40,7 @@ defmodule PadocsWeb.Locale do
     locale =
       user_locale(socket.assigns[:current_user]) || known(session["locale"]) || @default
 
-    Gettext.put_locale(PadocsWeb.Gettext, locale)
+    Gettext.put_locale(Padocs.Gettext, locale)
     {:cont, Phoenix.Component.assign(socket, :locale, locale)}
   end
 

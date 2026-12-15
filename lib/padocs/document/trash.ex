@@ -5,8 +5,8 @@ defmodule Padocs.Document.Trash do
   """
   import Ecto.Query
 
-  alias Padocs.Document.{Document, Queries, SearchIndex, Tags, YPersistence}
-  alias Padocs.Files
+  alias Padocs.Document.{Document, Queries, SearchIndex, Tags}
+  alias Padocs.Files.Store, as: FileStore
   alias Padocs.SqliteRepo, as: Repo
 
   @doc """
@@ -40,13 +40,15 @@ defmodule Padocs.Document.Trash do
 
         case row do
           {:found, title} when is_nil(title) ->
+            user_ids = Queries.access_user_ids(id)
             {:ok, deleted} = delete_document_in_tx(id)
-            {:ok, {:deleted, deleted}}
+            {:ok, {:deleted, deleted, user_ids}}
 
           {:found, title} when is_binary(title) ->
             if String.trim(title) == "" do
+              user_ids = Queries.access_user_ids(id)
               {:ok, deleted} = delete_document_in_tx(id)
-              {:ok, {:deleted, deleted}}
+              {:ok, {:deleted, deleted, user_ids}}
             else
               {:ok, :skipped}
             end
@@ -57,8 +59,10 @@ defmodule Padocs.Document.Trash do
       end)
 
     case result do
-      {:ok, {:deleted, deleted}} ->
+      {:ok, {:deleted, deleted, user_ids}} ->
         finalize_delete(deleted)
+        Queries.broadcast_access_reloaded(id)
+        Queries.broadcast_to_users(user_ids, {:document_deleted, id})
         :deleted
 
       {:ok, :skipped} ->
@@ -70,14 +74,15 @@ defmodule Padocs.Document.Trash do
   Puts the document of `id` in the trash, with those of its sub-documents not
   there yet, if `user` can share it (its owner, maybe by inheritance). Nobody
   reads them then. `{:document_deleted, id}` is broadcast on
-  `YPersistence.documents_topic/0` for each, for the pages showing them.
+  `Queries.user_topic/1` for the affected users, for the pages showing them.
   """
-  def trash_document(id, user) do
+  def trash_document(user, id) do
     now = DateTime.utc_now()
 
     result =
-      Queries.authorized(id, user, :share, fn document ->
+      Queries.authorized(user, id, :share, fn document ->
         ids = Queries.subtree_ids(document.id)
+        user_ids = Queries.subtree_access_user_ids(document.id, ids)
 
         {_, trashed} =
           Repo.update_all(
@@ -88,19 +93,14 @@ defmodule Padocs.Document.Trash do
             set: [deleted_at: now, deleted_by_id: user.id]
           )
 
-        {:ok, trashed}
+        {:ok, {trashed, user_ids}}
       end)
 
-    with {:ok, trashed} <- result do
+    with {:ok, {trashed, user_ids}} <- result do
       for id <- trashed do
         # Their DocServers, if running, drop all the roles: the clients leave
         Queries.broadcast_access_reloaded(id)
-
-        Phoenix.PubSub.broadcast(
-          Padocs.PubSub,
-          YPersistence.documents_topic(),
-          {:document_deleted, id}
-        )
+        Queries.broadcast_to_users(user_ids, {:document_deleted, id})
       end
 
       :ok
@@ -125,10 +125,10 @@ defmodule Padocs.Document.Trash do
   deleted along with it. `{:ok, document}`, or `{:error, :not_found}` for a
   document not in their trash.
   """
-  def restore_document(id, user) do
+  def restore_document(user, id) do
     result =
       Repo.transact(fn ->
-        with {:ok, document} <- in_trash(id, user) do
+        with {:ok, document} <- in_trash(user, id) do
           ids = Queries.subtree_ids(document.id)
 
           {_, restored} =
@@ -154,10 +154,10 @@ defmodule Padocs.Document.Trash do
   Deletes for good the document of `id`, in `user`'s trash, with its
   sub-documents. `:ok`, or `{:error, :not_found}`.
   """
-  def purge_document(id, user) do
+  def purge_document(user, id) do
     result =
       Repo.transact(fn ->
-        with {:ok, document} <- in_trash(id, user) do
+        with {:ok, document} <- in_trash(user, id) do
           delete_document_in_tx(document.id)
         end
       end)
@@ -169,20 +169,20 @@ defmodule Padocs.Document.Trash do
 
   @doc "Deletes for good the documents of `user`'s trash."
   def empty_trash(user) do
-    for document <- list_trash(user), do: purge_document(document.id, user)
+    for document <- list_trash(user), do: purge_document(user, document.id)
     :ok
   end
 
   defp delete_document_in_tx(id) do
     ids = Queries.subtree_ids(id)
-    file_ids = Files.list_ids(ids)
+    file_ids = FileStore.list_ids(ids)
     Repo.delete_all(from d in Document, where: d.id == ^id)
     Tags.delete_unused_tags()
     {:ok, {ids, file_ids}}
   end
 
   defp finalize_delete({ids, file_ids}) do
-    Files.delete_stored(file_ids)
+    FileStore.delete_stored(file_ids)
     Enum.each(ids, &SearchIndex.changed/1)
     :ok
   end
@@ -206,7 +206,7 @@ defmodule Padocs.Document.Trash do
 
   # Checks ownership by walking up only `id`'s ancestors (`O(depth)`) rather
   # than recomputing `ranks/1` across the entire tree under the write lock.
-  defp in_trash(id, user) do
+  defp in_trash(user, id) do
     fields = Queries.listed_fields()
 
     with {:ok, id} <- Ecto.UUID.cast(id),

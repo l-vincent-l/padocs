@@ -17,11 +17,11 @@ user = Padocs.Accounts.get_user_by_email("loadtest-2@example.com")
 :ok = SearchIndex.sync()
 
 # warm up
-Enum.each(words, &Search.search(&1, user))
+Enum.each(words, &Search.search(user, &1))
 
 times =
   for _ <- 1..20, word <- words do
-    {us, _documents} = :timer.tc(fn -> Search.search(word, user) end)
+    {us, _documents} = :timer.tc(fn -> Search.search(user, word) end)
     us
   end
 

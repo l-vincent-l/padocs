@@ -15,7 +15,7 @@ defmodule Padocs.Document.SearchIndexTest do
   # The documents changed so far indexed, then the ids of those found.
   defp search(query, user, tag_id \\ nil) do
     :ok = SearchIndex.sync()
-    query |> Search.search(user, tag_id) |> Enum.map(& &1.id)
+    user |> Search.search(query, tag_id) |> Enum.map(& &1.id)
   end
 
   test "searches the documents of its user", %{user: user, document: document} do
@@ -50,7 +50,7 @@ defmodule Padocs.Document.SearchIndexTest do
 
   test "searches among the documents carrying a tag", %{user: user, document: document} do
     for n <- 1..20, do: Fixtures.create_document!(user, %{title: "Tarte n°#{n}"})
-    {:ok, tag} = Document.add_tag(document.id, user, "Desserts")
+    {:ok, tag} = Document.add_tag(user, document.id, "Desserts")
 
     # filtered before the 20 best matches are kept
     assert search("tarte", user, tag.id) == [document.id]
@@ -73,8 +73,8 @@ defmodule Padocs.Document.SearchIndexTest do
   test "finds the sub-documents of a document shared with the user", %{user: user} do
     other = Fixtures.confirmed_user()
     parent = Fixtures.create_document!(other, %{title: "Cuisine"})
-    {:ok, child} = Document.create_sub_document(parent.id, other)
-    {:ok, _} = Document.rename_document(child, other, "Tarte au citron")
+    {:ok, child} = Document.create_sub_document(other, parent.id)
+    {:ok, _} = Document.rename_document(other, child, "Tarte au citron")
 
     assert search("citron", user) == []
 
@@ -83,7 +83,7 @@ defmodule Padocs.Document.SearchIndexTest do
   end
 
   test "follows the changes of the documents", %{user: user, document: document} do
-    {:ok, _} = Document.rename_document(document, user, "Recette du gâteau")
+    {:ok, _} = Document.rename_document(user, document, "Recette du gâteau")
     assert search("gâteau", user) == [document.id]
     assert search("tarte", user) == []
 
@@ -117,7 +117,7 @@ defmodule Padocs.Document.SearchIndexTest do
     History.append(document.id, state("Mélanger les œufs et le sucre"), "Mélanger")
 
     :ok = SearchIndex.sync()
-    assert [found] = Search.search("oeuf sucres", user)
+    assert [found] = Search.search(user, "oeuf sucres")
     assert found.id == document.id
 
     assert found.snippet == [
@@ -152,8 +152,8 @@ defmodule Padocs.Document.SearchIndexTest do
     user: user,
     document: parent
   } do
-    {:ok, child} = Document.create_sub_document(parent.id, user)
-    {:ok, _} = Document.rename_document(child, user, "Sous-document unique")
+    {:ok, child} = Document.create_sub_document(user, parent.id)
+    {:ok, _} = Document.rename_document(user, child, "Sous-document unique")
     :ok = SearchIndex.sync()
 
     assert Padocs.SqliteRepo.get_by(Padocs.Document.SearchDocument, document_id: child.id)
@@ -167,7 +167,7 @@ defmodule Padocs.Document.SearchIndexTest do
 
   test "invalid tag_id returns no results instead of crashing", %{user: user} do
     :ok = SearchIndex.sync()
-    assert Search.search("tarte", user, "not-a-uuid") == []
+    assert Search.search(user, "tarte", "not-a-uuid") == []
   end
 
   test "keeps remaining pending ids when a second batch fails after the first commits" do

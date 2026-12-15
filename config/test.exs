@@ -18,7 +18,7 @@ config :padocs, Padocs.SqliteRepo,
 
 # The files of the documents (see Padocs.Files), in a folder of the system's
 # temporary directory.
-config :padocs, Padocs.Files,
+config :padocs, Padocs.Files.Store,
   storage: {Padocs.Files.LocalStorage, root: Path.join(System.tmp_dir!(), "padocs_test_files")}
 
 # We don't run a server during test. If one is required,

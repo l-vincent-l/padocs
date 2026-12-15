@@ -110,14 +110,14 @@ defmodule Padocs.Document.Tags do
   if no document has it yet. `{:document_tags_changed, document_id}` is
   broadcast on `YPersistence.topic/1`.
   """
-  def add_tag(document_id, user, label) do
+  def add_tag(user, document_id, label) do
     case Tag.normalize_label(label) do
       nil ->
         {:error, :invalid}
 
       label ->
         with {:ok, tag} <-
-               Queries.authorized(document_id, user, :write, fn document ->
+               Queries.authorized(user, document_id, :write, fn document ->
                  tag = get_or_create_tag(label)
 
                  Repo.insert!(%TagDocument{document_id: document.id, tag_id: tag.id},
@@ -136,10 +136,10 @@ defmodule Padocs.Document.Tags do
   Takes a tag off a document that `user` can write; the tag is deleted with its
   last document. Broadcast as `add_tag/3`.
   """
-  def remove_tag(document_id, user, tag_id) do
+  def remove_tag(user, document_id, tag_id) do
     with {:ok, tag_id} <- Ecto.UUID.cast(tag_id),
          {:ok, _} <-
-           Queries.authorized(document_id, user, :write, fn document ->
+           Queries.authorized(user, document_id, :write, fn document ->
              {deleted, _} =
                Repo.delete_all(
                  from l in TagDocument,

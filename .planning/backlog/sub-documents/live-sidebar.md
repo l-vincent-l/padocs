@@ -15,6 +15,6 @@ time.
 
 ## Notes
 
-- Coordinates with [Layer boundaries and API cleanup](../security-and-maintenance/layer-boundaries-and-cleanup.md)
-  (which also aims to avoid broadcasting all document lifecycle events on a
-  global `"documents"` PubSub topic).
+- Builds on `Padocs.Document.user_topic/1` (`"user_documents:<user_id>"`), which
+  already carries `{:document_deleted, id}`, `{:document_moved, id, parent_id}`,
+  and `{:children_reordered, parent_id, ids}` for affected users.

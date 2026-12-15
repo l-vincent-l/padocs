@@ -111,7 +111,7 @@ remote_files_storage =
   end
 
 if remote_files_storage do
-  config :padocs, Padocs.Files, storage: remote_files_storage
+  config :padocs, Padocs.Files.Store, storage: remote_files_storage
 end
 
 if config_env() == :dev do
@@ -175,7 +175,7 @@ if config_env() == :prod do
         (database_path && Path.join(Path.dirname(database_path), "files")) ||
         Path.join(System.tmp_dir!(), "padocs_files")
 
-    config :padocs, Padocs.Files, storage: {Padocs.Files.LocalStorage, root: root}
+    config :padocs, Padocs.Files.Store, storage: {Padocs.Files.LocalStorage, root: root}
   end
 
   # The secret key base is used to sign/encrypt cookies and other secrets.
