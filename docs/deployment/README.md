@@ -71,7 +71,7 @@ disk](litestream.md#without-a-persistent-disk), not tried yet), or a libSQL
 database such as Bunny Database. Not two more providers to assemble.
 
 Those set aside, and why: [Hosts not considered](not-considered.md). Those
-still to try: the [to do](../../TODO.md#hosts-to-try-and-document).
+still to try: the [planning](../../.planning/backlog/hosts/README.md).
 
 ## Emails
 

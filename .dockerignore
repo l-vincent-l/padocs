@@ -27,6 +27,7 @@
 # Common development/test artifacts
 /cover/
 /doc/
+/.planning/
 /test/
 /tmp/
 .elixir_ls

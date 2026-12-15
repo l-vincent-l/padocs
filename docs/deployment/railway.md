@@ -2,7 +2,7 @@
 
 > **Not tried yet.** What we know of Railway, before trying it;
 > nothing here was deployed. Still to do: see the
-> [to do](../../TODO.md#hosts-to-try-and-document).
+> [planning](../../.planning/backlog/hosts/README.md).
 
 What Padocs needs, the emails and the storage of the images:
 [Deployment](README.md); every variable: [Configuration](../configuration.md).
