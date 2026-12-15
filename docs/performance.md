@@ -3,7 +3,7 @@
 Results of the load tests of `loadtest/` (how to run them: its
 [README](../loadtest/README.md)), against the production image on 1 CPU and
 512 MB, as the Fly.io machine. What remains to do is in the
-[TODO](../TODO.md#performance).
+[planning](../.planning/backlog/performance/README.md).
 
 ## Current performance
 
@@ -287,7 +287,7 @@ and lower memory (~250 MB at 220 search VUs vs. OOM at 280 before):
 - **Search SQLite (200 vs. 240 VUs)**: same `DBConnection` pool-of-3 drop
   during simultaneous session reconnects (147 HTTP 500 at 220 VUs while RAM
   is only 250 MB / 512 MB). Raising `queue_target` (see
-  [TODO](../TODO.md#performance)) avoids dropping requests under bursty
+  [planning](../.planning/backlog/performance/README.md)) avoids dropping requests under bursty
   reconnects.
 
 ### Memory at rest (VM tables, allocators, Bandit acceptors)

@@ -102,7 +102,7 @@ See the [local setup guide](docs/local-setup.md) for the details.
   tests, and their history.
 - [Architecture decisions](docs/adr/README.md): why Padocs is built the way
   it is, and the options set aside.
-- [To do](TODO.md): what comes next.
+- [Planning](.planning/README.md): what comes next.
 
 ## License
 
