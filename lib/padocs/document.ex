@@ -66,6 +66,7 @@ defmodule Padocs.Document do
   defdelegate has_children?(id), to: Queries
   defdelegate access_rights(id), to: Queries
   defdelegate members_topic(document_id), to: Queries
+  defdelegate public_topic(document_id), to: Queries
   defdelegate user_topic(user_id), to: Queries
 
   # Export
@@ -316,6 +317,9 @@ defmodule Padocs.Document do
   def import_document(user, title, snapshot, file_ids \\ [], opts \\ []) do
     doc = Yex.Doc.new()
 
+    title =
+      if is_binary(title), do: String.slice(title, 0, Document.max_title_length()), else: title
+
     changeset =
       %Document{id: opts[:id], owner_id: user.id}
       |> Document.changeset(%{title: title})
@@ -392,7 +396,8 @@ defmodule Padocs.Document do
   `YPersistence.topic/1`, for the other pages showing it.
   """
   def rename_document(user, %Document{id: id}, title) when is_binary(title) do
-    if Document.changeset(%Document{}, %{title: title}).valid? do
+    if Document.changeset(%Document{}, %{title: title}).valid? and
+         String.length(title) <= Document.max_title_length() do
       result =
         Queries.authorized(user, id, :write, fn document ->
           now = DateTime.utc_now()

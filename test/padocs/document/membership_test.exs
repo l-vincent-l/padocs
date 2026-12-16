@@ -158,4 +158,17 @@ defmodule Padocs.Document.MembershipTest do
 
     assert Document.list_members(parent_owner, child.id) == []
   end
+
+  describe "rename_document/3 title length" do
+    test "counts graphemes, rejects whitespace-only titles past the limit, and allows empty titles",
+         %{owner: owner, document: document} do
+      combining = String.duplicate("e\u0301", 251)
+      assert {:ok, %{title: ^combining}} = Document.rename_document(owner, document, combining)
+
+      assert {:error, :too_long} =
+               Document.rename_document(owner, document, String.duplicate(" ", 501))
+
+      assert {:ok, %{title: ""}} = Document.rename_document(owner, document, "")
+    end
+  end
 end

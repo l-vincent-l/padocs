@@ -62,6 +62,7 @@ defmodule Padocs.Document.Trash do
       {:ok, {:deleted, deleted, user_ids}} ->
         finalize_delete(deleted)
         Queries.broadcast_access_reloaded(id)
+        Queries.broadcast_public_deleted(id)
         Queries.broadcast_to_users(user_ids, {:document_deleted, id})
         :deleted
 
@@ -100,6 +101,7 @@ defmodule Padocs.Document.Trash do
       for id <- trashed do
         # Their DocServers, if running, drop all the roles: the clients leave
         Queries.broadcast_access_reloaded(id)
+        Queries.broadcast_public_deleted(id)
         Queries.broadcast_to_users(user_ids, {:document_deleted, id})
       end
 

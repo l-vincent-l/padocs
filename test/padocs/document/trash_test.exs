@@ -14,21 +14,49 @@ defmodule Padocs.Document.TrashTest do
 
   defp ids(documents), do: Enum.map(documents, & &1.id)
 
+  defp subscribe_tagged(tag, topic) do
+    parent = self()
+
+    start_supervised!(
+      Supervisor.child_spec(
+        {Task,
+         fn ->
+           :ok = Phoenix.PubSub.subscribe(Padocs.PubSub, topic)
+           send(parent, {:subscribed, tag})
+           forward_messages(parent, tag)
+         end},
+        id: {:subscriber, tag}
+      )
+    )
+
+    assert_receive {:subscribed, ^tag}
+  end
+
+  defp forward_messages(parent, tag) do
+    receive do
+      msg ->
+        send(parent, {tag, msg})
+        forward_messages(parent, tag)
+    end
+  end
+
   describe "trash_document/2" do
     test "puts a document and its sub-documents in the trash, read by nobody",
          %{owner: owner, parent: parent, child: child} do
       member = Fixtures.confirmed_user()
       stranger = Fixtures.confirmed_user()
       Fixtures.share!(owner, parent, member, :editor)
-      Phoenix.PubSub.subscribe(Padocs.PubSub, Document.user_topic(member.id))
-      Phoenix.PubSub.subscribe(Padocs.PubSub, Document.user_topic(stranger.id))
+      subscribe_tagged(:member, Document.user_topic(member.id))
+      subscribe_tagged(:stranger, Document.user_topic(stranger.id))
+      subscribe_tagged(:public, Document.public_topic(parent.id))
 
       assert :ok = Document.trash_document(owner, parent.id)
 
       {parent_id, child_id} = {parent.id, child.id}
-      assert_receive {:document_deleted, ^parent_id}
-      assert_receive {:document_deleted, ^child_id}
-      refute_receive {:document_deleted, _}
+      assert_receive {:member, {:document_deleted, ^parent_id}}
+      assert_receive {:member, {:document_deleted, ^child_id}}
+      assert_receive {:public, {:document_deleted, ^parent_id}}
+      refute_receive {:stranger, {:document_deleted, _}}
 
       for user <- [owner, member] do
         assert {:error, :not_found} = Document.get_document(user, parent.id)

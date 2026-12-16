@@ -239,6 +239,22 @@ defmodule Padocs.Document.Queries do
   end
 
   @doc """
+  PubSub topic for public document viewers (`PublicDocumentLive`) to receive
+  direct deletion notifications (`{:document_deleted, document_id}`) without
+  requiring a database round trip.
+  """
+  def public_topic(document_id), do: "document_public:#{document_id}"
+
+  @doc "Broadcasts `{:document_deleted, document_id}` on `public_topic/1`."
+  def broadcast_public_deleted(document_id) do
+    Phoenix.PubSub.broadcast(
+      Padocs.PubSub,
+      public_topic(document_id),
+      {:document_deleted, document_id}
+    )
+  end
+
+  @doc """
   PubSub topic for document lifecycle events relevant to a specific user:
   `{:document_deleted, document_id}`, `{:document_moved, document_id, parent_id}`,
   and `{:children_reordered, parent_id, ids}`.

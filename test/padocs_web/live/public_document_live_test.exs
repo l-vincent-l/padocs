@@ -92,6 +92,19 @@ defmodule PadocsWeb.PublicDocumentLiveTest do
     assert has_element?(view, "#public-unavailable")
   end
 
+  test "a direct deletion broadcast on public_topic closes the page without reading the database",
+       %{conn: conn, document: document, token: token} do
+    {:ok, view, _html} = live(conn, ~p"/p/#{token}")
+
+    Phoenix.PubSub.broadcast(
+      Padocs.PubSub,
+      Document.public_topic(document.id),
+      {:document_deleted, document.id}
+    )
+
+    assert has_element?(view, "#public-unavailable")
+  end
+
   test "a rename shows at once", %{conn: conn, owner: owner, document: document, token: token} do
     {:ok, view, _html} = live(conn, ~p"/p/#{token}")
     {:ok, _} = Document.rename_document(owner, document, "Nouveau titre")

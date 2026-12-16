@@ -97,4 +97,10 @@ defmodule Padocs.Document.ImportTest do
 
     assert "content too large" in errors_on(changeset).snapshot
   end
+
+  test "truncates a title longer than the maximum length", %{user: user} do
+    long_title = String.duplicate("a", 600)
+    assert {:ok, document} = Document.import_document(user, long_title, state("x"))
+    assert String.length(document.title) == Padocs.Document.Document.max_title_length()
+  end
 end

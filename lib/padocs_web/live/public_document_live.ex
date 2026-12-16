@@ -101,6 +101,7 @@ defmodule PadocsWeb.PublicDocumentLive do
         if connected?(socket) do
           Phoenix.PubSub.subscribe(Padocs.PubSub, YPersistence.topic(document.id))
           Phoenix.PubSub.subscribe(Padocs.PubSub, Document.members_topic(document.id))
+          Phoenix.PubSub.subscribe(Padocs.PubSub, Document.public_topic(document.id))
         end
 
         {:ok,
@@ -123,6 +124,7 @@ defmodule PadocsWeb.PublicDocumentLive do
       id = socket.assigns.document.id
       Phoenix.PubSub.unsubscribe(Padocs.PubSub, YPersistence.topic(id))
       Phoenix.PubSub.unsubscribe(Padocs.PubSub, Document.members_topic(id))
+      Phoenix.PubSub.unsubscribe(Padocs.PubSub, Document.public_topic(id))
     end
 
     assign(socket, document: nil, token: nil, page_title: gettext("Link unavailable"))

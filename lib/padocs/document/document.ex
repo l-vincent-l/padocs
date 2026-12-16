@@ -67,6 +67,6 @@ defmodule Padocs.Document.Document do
   def changeset(document, attrs) do
     document
     |> cast(attrs, [:title])
-    |> validate_length(:title, max: @max_title_length)
+    |> validate_length(:title, max: @max_title_length, count: :graphemes)
   end
 end

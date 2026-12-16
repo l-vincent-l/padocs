@@ -3,9 +3,9 @@ defmodule Padocs.Files.Storage do
   Where the bytes of the files are kept (see `Padocs.Files`): a local folder
   (`Padocs.Files.LocalStorage`, the default), an S3 bucket
   (`Padocs.Files.S3Storage`) or a Bunny Storage zone
-  (`Padocs.Files.BunnyStorage`), chosen by the `:padocs, Padocs.Files` config:
+  (`Padocs.Files.BunnyStorage`), chosen by the `:padocs, Padocs.Files.Store` config:
 
-      config :padocs, Padocs.Files, storage: {Padocs.Files.LocalStorage, root: "/data/files"}
+      config :padocs, Padocs.Files.Store, storage: {Padocs.Files.LocalStorage, root: "/data/files"}
 
   Each takes its options as first argument.
   """
