@@ -156,7 +156,7 @@ defmodule Padocs.Document.Queries do
   The document of `id`, if `user` can read it, with their `role` on it:
   `{:ok, document}` or `{:error, :not_found}`.
   """
-  def get_document(id, user, fields \\ @fields) do
+  def get_document(user, id, fields \\ @fields) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          {document, rank} when is_integer(rank) <-
            from(d in Document, as: :document, where: d.id == ^id and is_nil(d.deleted_at))
@@ -239,6 +239,78 @@ defmodule Padocs.Document.Queries do
   end
 
   @doc """
+  PubSub topic for public document viewers (`PublicDocumentLive`) to receive
+  direct deletion notifications (`{:document_deleted, document_id}`) without
+  requiring a database round trip.
+  """
+  def public_topic(document_id), do: "document_public:#{document_id}"
+
+  @doc "Broadcasts `{:document_deleted, document_id}` on `public_topic/1`."
+  def broadcast_public_deleted(document_id) do
+    Phoenix.PubSub.broadcast(
+      Padocs.PubSub,
+      public_topic(document_id),
+      {:document_deleted, document_id}
+    )
+  end
+
+  @doc """
+  PubSub topic for document lifecycle events relevant to a specific user:
+  `{:document_deleted, document_id}`, `{:document_moved, document_id, parent_id}`,
+  and `{:children_reordered, parent_id, ids}`.
+  """
+  def user_topic(user_id), do: "user_documents:#{user_id}"
+
+  @doc "Broadcasts `message` on `user_topic/1` for each unique user id."
+  def broadcast_to_users(user_ids, message) do
+    for user_id <- Enum.uniq(user_ids) do
+      Phoenix.PubSub.broadcast(Padocs.PubSub, user_topic(user_id), message)
+    end
+
+    :ok
+  end
+
+  @doc "The ids of the users with access to `document_id` (via it or its ancestors)."
+  def access_user_ids(document_id) do
+    case access_rights(document_id) do
+      {:ok, roles} -> Map.keys(roles)
+      :error -> []
+    end
+  end
+
+  @doc """
+  The ids of the users with direct ownership or membership on any document in
+  `document_ids`.
+  """
+  def direct_access_user_ids([]), do: []
+
+  def direct_access_user_ids(document_ids) do
+    owners =
+      Repo.all(
+        from d in Document,
+          where: d.id in ^document_ids,
+          select: d.owner_id
+      )
+
+    members =
+      Repo.all(
+        from m in Membership,
+          where: m.document_id in ^document_ids,
+          select: m.user_id
+      )
+
+    Enum.uniq(owners ++ members)
+  end
+
+  @doc """
+  The ids of all users who have access to `root_id` (via its ancestors) or
+  directly to any document in `document_ids`.
+  """
+  def subtree_access_user_ids(root_id, document_ids) do
+    Enum.uniq(access_user_ids(root_id) ++ direct_access_user_ids(document_ids))
+  end
+
+  @doc """
   PubSub topic on which `{:member_changed, document_id, user_id, role}` is
   broadcast when the role of a user on a document changed: a member added,
   changed or removed, on it or one of its ancestors. `role` is the user's
@@ -307,8 +379,8 @@ defmodule Padocs.Document.Queries do
   Runs `fun` if `user` may do `action` on the document of `id`, in the same
   write transaction as the reading of their role.
   """
-  def authorized(id, user, action, fun) do
-    Repo.transact(fn -> check_authorized(id, user, action, fun) end)
+  def authorized(user, id, action, fun) do
+    Repo.transact(fn -> check_authorized(user, id, action, fun) end)
   end
 
   @doc """
@@ -316,12 +388,12 @@ defmodule Padocs.Document.Queries do
   consistent snapshot across the role check and `fun`'s reads without
   acquiring SQLite's write lock.
   """
-  def authorized_read(id, user, action, fun) do
-    Repo.transact(fn -> check_authorized(id, user, action, fun) end, mode: :deferred)
+  def authorized_read(user, id, action, fun) do
+    Repo.transact(fn -> check_authorized(user, id, action, fun) end, mode: :deferred)
   end
 
-  defp check_authorized(id, user, action, fun) do
-    case get_document(id, user) do
+  defp check_authorized(user, id, action, fun) do
+    case get_document(user, id) do
       {:ok, document} ->
         if Policy.can?(document.role, action), do: fun.(document), else: {:error, :forbidden}
 

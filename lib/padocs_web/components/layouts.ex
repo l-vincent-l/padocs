@@ -189,17 +189,17 @@ defmodule PadocsWeb.Layouts do
   to `PadocsWeb.LocaleController`, which keeps it and reloads the page.
   """
   def locale_switch(assigns) do
-    assigns = assign(assigns, :current, Gettext.get_locale(PadocsWeb.Gettext))
+    assigns = assign(assigns, :current, Gettext.get_locale(Padocs.Gettext))
 
     ~H"""
-    <form
+    <.form
+      for={%{}}
       id="locale-switch"
       action={~p"/locale"}
       method="post"
       class="flex border-2 border-base-content text-xs"
       aria-label={gettext("Language")}
     >
-      <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
       <button
         :for={{locale, label, name} <- [{"fr", "FR", "Français"}, {"en", "EN", "English"}]}
         id={"locale-#{locale}"}
@@ -219,7 +219,7 @@ defmodule PadocsWeb.Layouts do
       >
         {label}
       </button>
-    </form>
+    </.form>
     """
   end
 

@@ -40,7 +40,7 @@ defmodule PadocsWeb do
     quote do
       use Phoenix.Controller, formats: [:html, :json]
 
-      use Gettext, backend: PadocsWeb.Gettext
+      use Gettext, backend: Padocs.Gettext
 
       import Plug.Conn
 
@@ -80,7 +80,7 @@ defmodule PadocsWeb do
   defp html_helpers do
     quote do
       # Translation
-      use Gettext, backend: PadocsWeb.Gettext
+      use Gettext, backend: Padocs.Gettext
 
       # HTML escaping functionality
       import Phoenix.HTML

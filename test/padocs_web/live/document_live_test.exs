@@ -132,7 +132,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       Phoenix.PubSub.broadcast(
         Padocs.PubSub,
-        Padocs.Document.YPersistence.documents_topic(),
+        Document.user_topic(user.id),
         {:document_deleted, document.id}
       )
 
@@ -141,13 +141,13 @@ defmodule PadocsWeb.DocumentLiveTest do
 
     test "a deleted empty document leaves the sidebar", %{conn: conn, user: user} do
       document = Fixtures.create_document!(user, %{title: "Notes"})
-      {:ok, other} = Document.create_sub_document(document.id, user)
+      {:ok, other} = Document.create_sub_document(user, document.id)
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
       assert has_element?(view, "#documents-#{other.id}")
 
       Phoenix.PubSub.broadcast(
         Padocs.PubSub,
-        Padocs.Document.YPersistence.documents_topic(),
+        Document.user_topic(user.id),
         {:document_deleted, other.id}
       )
 
@@ -256,7 +256,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert has_element?(view, "#members li", to_string(editor.email))
       assert has_element?(view, "#members li", "Éditeur")
 
-      assert {:ok, %{role: :editor}} = Document.get_document(document.id, editor)
+      assert {:ok, %{role: :editor}} = Document.get_document(editor, document.id)
     end
 
     test "the owner creates, replaces and removes a public link", %{
@@ -321,7 +321,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       view |> element("#remove-#{membership.id}") |> render_click()
 
       refute has_element?(view, "#members-#{membership.id}")
-      assert {:error, _} = Document.get_document(document.id, viewer)
+      assert {:error, _} = Document.get_document(viewer, document.id)
     end
 
     test "the search modal finds documents by their text", %{
@@ -350,7 +350,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       owner: owner,
       document: document
     } do
-      {:ok, _} = Document.rename_document(document, owner, "Document courant")
+      {:ok, _} = Document.rename_document(owner, document, "Document courant")
       :ok = Document.SearchIndex.sync()
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
 
@@ -395,14 +395,14 @@ defmodule PadocsWeb.DocumentLiveTest do
       |> render_change()
 
       assert has_element?(view, "#role-#{membership.id} option[selected][value=editor]")
-      assert {:ok, %{role: :editor}} = Document.get_document(document.id, member)
+      assert {:ok, %{role: :editor}} = Document.get_document(member, document.id)
 
       view
       |> form("#role-#{membership.id}", member: %{role: "viewer"})
       |> render_change()
 
       assert has_element?(view, "#role-#{membership.id} option[selected][value=viewer]")
-      assert {:ok, %{role: :viewer}} = Document.get_document(document.id, member)
+      assert {:ok, %{role: :viewer}} = Document.get_document(member, document.id)
     end
 
     test "a member removed is sent back to the list", %{owner: owner, document: document} do
@@ -484,8 +484,8 @@ defmodule PadocsWeb.DocumentLiveTest do
          %{conn: conn, user: user} do
       other = register_user()
       own = Fixtures.create_document!(user, %{title: "Mine"})
-      {:ok, child} = Document.create_sub_document(own.id, user)
-      {:ok, grandchild} = Document.create_sub_document(child.id, user)
+      {:ok, child} = Document.create_sub_document(user, own.id)
+      {:ok, grandchild} = Document.create_sub_document(user, child.id)
       sibling = Fixtures.create_document!(user, %{title: "Another"})
       shared = Fixtures.create_document!(other, %{title: "Shared"})
       Fixtures.share!(other, shared, user, :viewer)
@@ -560,7 +560,7 @@ defmodule PadocsWeb.DocumentLiveTest do
          %{conn: conn, user: user} do
       document = Fixtures.create_document!(user, %{title: "Open"})
       trashed = Fixtures.create_document!(user, %{title: "Trashed"})
-      :ok = Document.trash_document(trashed.id, user)
+      :ok = Document.trash_document(user, trashed.id)
 
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
       refute has_element?(view, "#sidebar-#{trashed.id}")
@@ -633,8 +633,8 @@ defmodule PadocsWeb.DocumentLiveTest do
 
     test "the breadcrumb's menus list the sub-documents, and create one",
          %{conn: conn, owner: owner, parent: parent} do
-      {:ok, child} = Document.create_sub_document(parent.id, owner)
-      {:ok, sibling} = Document.create_sub_document(parent.id, owner)
+      {:ok, child} = Document.create_sub_document(owner, parent.id)
+      {:ok, sibling} = Document.create_sub_document(owner, parent.id)
       {:ok, view, _html} = live(conn, ~p"/documents/#{child.id}")
 
       # no menu before the first document of the path
@@ -697,7 +697,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
     test "an empty document shows it will be deleted, then goes when left",
          %{conn: conn, owner: owner, parent: parent} do
-      {:ok, child} = Document.create_sub_document(parent.id, owner)
+      {:ok, child} = Document.create_sub_document(owner, parent.id)
       {:ok, view, _html} = live(conn, ~p"/documents/#{child.id}")
       editor = "#document-editor-#{child.id}[data-report-empty]"
 
@@ -733,8 +733,8 @@ defmodule PadocsWeb.DocumentLiveTest do
       view |> element(editor) |> render_hook("body_emptiness", %{id: parent.id, empty: true})
       refute has_element?(view, "#documents-#{parent.id}-empty")
 
-      {:ok, child} = Document.create_sub_document(parent.id, owner)
-      {:ok, _} = Document.rename_document(parent, owner, "")
+      {:ok, child} = Document.create_sub_document(owner, parent.id)
+      {:ok, _} = Document.rename_document(owner, parent, "")
       {:ok, view, _html} = live(conn, ~p"/documents/#{parent.id}")
       view |> element(editor) |> render_hook("body_emptiness", %{id: parent.id, empty: true})
 
@@ -746,8 +746,8 @@ defmodule PadocsWeb.DocumentLiveTest do
 
     test "the sub-documents of a sub-document unfold on demand",
          %{conn: conn, owner: owner, parent: parent} do
-      {:ok, child} = Document.create_sub_document(parent.id, owner)
-      {:ok, grandchild} = Document.create_sub_document(child.id, owner)
+      {:ok, child} = Document.create_sub_document(owner, parent.id)
+      {:ok, grandchild} = Document.create_sub_document(owner, child.id)
       {:ok, view, _html} = live(conn, ~p"/documents/#{parent.id}")
 
       assert has_element?(view, "#documents-#{parent.id} #documents-#{child.id}")
@@ -762,8 +762,8 @@ defmodule PadocsWeb.DocumentLiveTest do
 
     test "a sub-document shows its parents in the breadcrumb",
          %{conn: conn, owner: owner, parent: parent} do
-      {:ok, child} = Document.create_sub_document(parent.id, owner)
-      {:ok, grandchild} = Document.create_sub_document(child.id, owner)
+      {:ok, child} = Document.create_sub_document(owner, parent.id)
+      {:ok, grandchild} = Document.create_sub_document(owner, child.id)
 
       {:ok, view, _html} = live(conn, ~p"/documents/#{grandchild.id}")
 
@@ -780,8 +780,8 @@ defmodule PadocsWeb.DocumentLiveTest do
 
     test "the tree starts below a parent the user cannot read",
          %{owner: owner, parent: parent} do
-      {:ok, child} = Document.create_sub_document(parent.id, owner)
-      {:ok, grandchild} = Document.create_sub_document(child.id, owner)
+      {:ok, child} = Document.create_sub_document(owner, parent.id)
+      {:ok, grandchild} = Document.create_sub_document(owner, child.id)
       member = register_user()
       Fixtures.share!(owner, child, member, :editor)
 
@@ -794,7 +794,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
     test "a viewer sees the sub-documents, without creating any",
          %{owner: owner, parent: parent} do
-      {:ok, child} = Document.create_sub_document(parent.id, owner)
+      {:ok, child} = Document.create_sub_document(owner, parent.id)
       viewer = register_user()
       Fixtures.share!(owner, parent, viewer, :viewer)
 
@@ -815,7 +815,7 @@ defmodule PadocsWeb.DocumentLiveTest do
     setup %{conn: conn} do
       owner = register_user()
       parent = Fixtures.create_document!(owner, %{title: "Projet"})
-      {:ok, child} = Document.create_sub_document(parent.id, owner)
+      {:ok, child} = Document.create_sub_document(owner, parent.id)
       %{conn: log_in(conn, owner), owner: owner, parent: parent, child: child}
     end
 
@@ -851,14 +851,14 @@ defmodule PadocsWeb.DocumentLiveTest do
     setup %{conn: conn} do
       owner = register_user()
       parent = Fixtures.create_document!(owner, %{title: "Projet"})
-      {:ok, child} = Document.create_sub_document(parent.id, owner)
+      {:ok, child} = Document.create_sub_document(owner, parent.id)
       other = Fixtures.create_document!(owner, %{title: "Autre"})
       %{conn: log_in(conn, owner), owner: owner, parent: parent, child: child, other: other}
     end
 
     test "a sub-document dropped onto another goes under it, unfolded",
          %{conn: conn, owner: owner, parent: parent, child: child} do
-      {:ok, sibling} = Document.create_sub_document(parent.id, owner)
+      {:ok, sibling} = Document.create_sub_document(owner, parent.id)
       {:ok, view, _html} = live(conn, ~p"/documents/#{parent.id}")
       assert has_element?(view, ~s(#documents-#{child.id} > div[draggable="true"]))
 
@@ -867,7 +867,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       |> render_hook("move_document", %{"id" => child.id, "parent_id" => sibling.id})
 
       assert has_element?(view, "#documents-#{sibling.id} #documents-#{child.id}")
-      assert {:ok, %{parent_id: parent_id}} = Document.get_document(child.id, owner)
+      assert {:ok, %{parent_id: parent_id}} = Document.get_document(owner, child.id)
       assert parent_id == sibling.id
     end
 
@@ -881,7 +881,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       # no longer a sub-document of the open document
       refute has_element?(view, "#documents-#{child.id}")
-      assert {:ok, %{parent_id: nil}} = Document.get_document(child.id, owner)
+      assert {:ok, %{parent_id: nil}} = Document.get_document(owner, child.id)
     end
 
     test "a document cannot go under one of its descendants",
@@ -931,7 +931,7 @@ defmodule PadocsWeb.DocumentLiveTest do
          %{conn: conn, owner: owner, child: child, other: other} do
       {:ok, view, _html} = live(conn, ~p"/documents/#{other.id}")
 
-      {:ok, _} = Document.move_document(child.id, other.id, owner)
+      {:ok, _} = Document.move_document(owner, child.id, other.id)
 
       # the open document is unfolded
       _ = render(view)
@@ -963,8 +963,8 @@ defmodule PadocsWeb.DocumentLiveTest do
     test "the field suggests the tags of the user's other documents",
          %{owner: owner, document: document, view: view} do
       other = Fixtures.create_document!(owner, %{title: "Other"})
-      {:ok, _} = Document.add_tag(other.id, owner, "Recettes")
-      {:ok, _} = Document.add_tag(document.id, owner, "Urgent")
+      {:ok, _} = Document.add_tag(owner, other.id, "Recettes")
+      {:ok, _} = Document.add_tag(owner, document.id, "Urgent")
 
       view |> element("#add-tag") |> render_click()
 
@@ -973,7 +973,7 @@ defmodule PadocsWeb.DocumentLiveTest do
     end
 
     test "an editor removes a tag", %{owner: owner, document: document, view: view} do
-      {:ok, tag} = Document.add_tag(document.id, owner, "Urgent")
+      {:ok, tag} = Document.add_tag(owner, document.id, "Urgent")
       assert has_element?(view, "#tags-#{tag.id}")
 
       view |> element("#tags-#{tag.id} button[phx-click=remove_tag]") |> render_click()
@@ -986,8 +986,8 @@ defmodule PadocsWeb.DocumentLiveTest do
          %{owner: owner, document: document, view: view} do
       other = Fixtures.create_document!(owner, %{title: "Autre"})
       untagged = Fixtures.create_document!(owner, %{title: "Sans tag"})
-      {:ok, tag} = Document.add_tag(document.id, owner, "Recettes")
-      {:ok, _} = Document.add_tag(other.id, owner, "Recettes")
+      {:ok, tag} = Document.add_tag(owner, document.id, "Recettes")
+      {:ok, _} = Document.add_tag(owner, other.id, "Recettes")
 
       view |> element("#tags-#{tag.id} button[phx-click=search_tag]") |> render_click()
 
@@ -1001,7 +1001,7 @@ defmodule PadocsWeb.DocumentLiveTest do
          %{conn: conn, owner: owner, document: document} do
       viewer = register_user()
       Fixtures.share!(owner, document, viewer, :viewer)
-      {:ok, tag} = Document.add_tag(document.id, owner, "Urgent")
+      {:ok, tag} = Document.add_tag(owner, document.id, "Urgent")
       {:ok, view, _html} = live(log_in(conn, viewer), ~p"/documents/#{document.id}")
 
       assert has_element?(view, "#tags-#{tag.id}", "Urgent")
@@ -1012,7 +1012,7 @@ defmodule PadocsWeb.DocumentLiveTest do
     test "tags changed on another page show here", %{owner: owner, document: document} do
       {:ok, other_view, _html} = live(log_in(build_conn(), owner), ~p"/documents/#{document.id}")
 
-      {:ok, tag} = Document.add_tag(document.id, owner, "Urgent")
+      {:ok, tag} = Document.add_tag(owner, document.id, "Urgent")
 
       assert has_element?(other_view, "#tags-#{tag.id}", "Urgent")
     end
@@ -1193,7 +1193,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       assert_reply(view, reply)
       refute Map.has_key?(reply, :id)
-      assert {:error, :not_found} = Padocs.Files.get_readable(image.id, user)
+      assert {:error, :not_found} = Padocs.Files.get_readable(user, image.id)
     end
 
     test "creates a document of the plan once", %{view: view} do
@@ -1217,7 +1217,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       })
 
       assert_reply(view, %{})
-      assert {:error, :not_found} = Padocs.Files.get_readable(image.id, user)
+      assert {:error, :not_found} = Padocs.Files.get_readable(user, image.id)
     end
 
     test "when done, reports what was imported and opens the root", %{user: user, view: view} do
@@ -1280,8 +1280,8 @@ defmodule PadocsWeb.DocumentLiveTest do
       other = Fixtures.create_document!(user, %{title: "Gaufres"})
       stranger = register_user()
       hidden = Fixtures.create_document!(stranger, %{title: "Leur recette"})
-      {:ok, tag} = Document.add_tag(tagged.id, user, "Recettes")
-      {:ok, _} = Document.add_tag(hidden.id, stranger, "Recettes cachées")
+      {:ok, tag} = Document.add_tag(user, tagged.id, "Recettes")
+      {:ok, _} = Document.add_tag(stranger, hidden.id, "Recettes cachées")
 
       search(view, "rec")
       assert has_element?(view, "#search-tag-#{tag.id}", "Recettes")
@@ -1306,10 +1306,10 @@ defmodule PadocsWeb.DocumentLiveTest do
       both = Fixtures.create_document!(user, %{title: "Crêpes"})
       sweet = Fixtures.create_document!(user, %{title: "Gaufres"})
       quick = Fixtures.create_document!(user, %{title: "Omelette"})
-      {:ok, recipes} = Document.add_tag(both.id, user, "Recettes")
-      {:ok, _} = Document.add_tag(sweet.id, user, "Recettes")
-      {:ok, fast} = Document.add_tag(both.id, user, "Rapide")
-      {:ok, _} = Document.add_tag(quick.id, user, "Rapide")
+      {:ok, recipes} = Document.add_tag(user, both.id, "Recettes")
+      {:ok, _} = Document.add_tag(user, sweet.id, "Recettes")
+      {:ok, fast} = Document.add_tag(user, both.id, "Rapide")
+      {:ok, _} = Document.add_tag(user, quick.id, "Rapide")
 
       search(view, "crêpes")
       card_tag = "#card-tags-#{both.id}-#{recipes.id}"
@@ -1332,10 +1332,10 @@ defmodule PadocsWeb.DocumentLiveTest do
 
     test "a tag the user cannot see does not filter", %{user: user, view: view} do
       own = Fixtures.create_document!(user, %{title: "Ma recette"})
-      {:ok, visible} = Document.add_tag(own.id, user, "Recettes")
+      {:ok, visible} = Document.add_tag(user, own.id, "Recettes")
       stranger = register_user()
       hidden = Fixtures.create_document!(stranger, %{title: "Leur recette"})
-      {:ok, secret} = Document.add_tag(hidden.id, stranger, "Secret")
+      {:ok, secret} = Document.add_tag(stranger, hidden.id, "Secret")
 
       search(view, "recette")
 
@@ -1355,7 +1355,7 @@ defmodule PadocsWeb.DocumentLiveTest do
          %{user: user, view: view} do
       tagged = Fixtures.create_document!(user, %{title: "Crêpes au sucre"})
       other = Fixtures.create_document!(user, %{title: "Gaufres au sucre"})
-      {:ok, tag} = Document.add_tag(tagged.id, user, "Recettes")
+      {:ok, tag} = Document.add_tag(user, tagged.id, "Recettes")
 
       search(view, "rec")
       view |> element("#search-tag-#{tag.id}") |> render_click()
@@ -1372,7 +1372,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       tags =
         for label <- ~w(Épices Arbre Bleu Ciel Dune Feu) do
-          {:ok, tag} = Document.add_tag(document.id, user, label)
+          {:ok, tag} = Document.add_tag(user, document.id, label)
           tag
         end
 
@@ -1392,8 +1392,8 @@ defmodule PadocsWeb.DocumentLiveTest do
 
     test "picking a tag counts as a search of it", %{user: user, view: view} do
       document = Fixtures.create_document!(user, %{title: "Tagué"})
-      for label <- ~w(Arbre Bleu), do: Document.add_tag(document.id, user, label)
-      {:ok, bleu} = Document.add_tag(document.id, user, "Bleu")
+      for label <- ~w(Arbre Bleu), do: Document.add_tag(user, document.id, label)
+      {:ok, bleu} = Document.add_tag(user, document.id, "Bleu")
 
       view |> element("#search-button") |> render_click()
       refute has_element?(view, "#search-more-tags")
@@ -1476,7 +1476,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       view = open_search(conn, open)
 
-      {:ok, tag} = Document.add_tag(open.id, user, "Recettes")
+      {:ok, tag} = Document.add_tag(user, open.id, "Recettes")
 
       view |> element("#search-scope-own") |> render_click()
       # in the field, like a tag
@@ -1501,7 +1501,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
     test "a card shows two tags on small screens, a button unfolding the others",
          %{conn: conn, user: user, open: open} do
-      for label <- ["Un", "Deux", "Trois", "Quatre"], do: Document.add_tag(open.id, user, label)
+      for label <- ["Un", "Deux", "Trois", "Quatre"], do: Document.add_tag(user, open.id, label)
 
       view = open_search(conn, open)
 
@@ -1517,7 +1517,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       Fixtures.share!(other, shared, user, :viewer)
       own = Fixtures.create_document!(user, %{title: "Recette à moi"})
       gone = Fixtures.create_document!(user, %{title: "Recette jetée"})
-      :ok = Document.trash_document(gone.id, user)
+      :ok = Document.trash_document(user, gone.id)
 
       view = open_search(conn, open)
       view |> element("#search-scope-shared") |> render_click()
@@ -1548,7 +1548,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert {:error, {:live_redirect, %{to: "/documents"} = redirect}} =
                view |> element("#trash-button") |> render_click()
 
-      assert {:error, :not_found} = Document.get_document(open.id, user)
+      assert {:error, :not_found} = Document.get_document(user, open.id)
 
       # The message links to the trash: /documents goes on to the last
       # document opened, the message along, with the search open on the trash
@@ -1579,7 +1579,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       refute has_element?(view, "#restore-#{open.id}")
       assert has_element?(view, "#flash-info", "restauré")
-      assert {:ok, _} = Document.get_document(open.id, user)
+      assert {:ok, _} = Document.get_document(user, open.id)
       # back in the sidebar if under the open document: here, not shown
       refute has_element?(view, "#documents-#{open.id}")
     end
@@ -1588,8 +1588,8 @@ defmodule PadocsWeb.DocumentLiveTest do
          %{conn: conn, user: user, open: open} do
       first = Fixtures.create_document!(user, %{title: "Un"})
       second = Fixtures.create_document!(user, %{title: "Deux"})
-      :ok = Document.trash_document(first.id, user)
-      :ok = Document.trash_document(second.id, user)
+      :ok = Document.trash_document(user, first.id)
+      :ok = Document.trash_document(user, second.id)
 
       view = open_search(conn, open)
       view |> element("#search-scope-trash") |> render_click()
@@ -1617,7 +1617,7 @@ defmodule PadocsWeb.DocumentLiveTest do
          %{conn: conn, user: user, open: open} do
       {:ok, view, _html} = live(conn, ~p"/documents/#{open.id}")
 
-      :ok = Document.trash_document(open.id, user)
+      :ok = Document.trash_document(user, open.id)
 
       assert_redirect(view, ~p"/documents")
     end
@@ -1665,8 +1665,8 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       [a, b, c] =
         for title <- ["A", "B", "C"] do
-          {:ok, child} = Document.create_sub_document(parent.id, owner)
-          {:ok, child} = Document.rename_document(child, owner, title)
+          {:ok, child} = Document.create_sub_document(owner, parent.id)
+          {:ok, child} = Document.rename_document(owner, child, title)
           child
         end
 
@@ -1708,7 +1708,7 @@ defmodule PadocsWeb.DocumentLiveTest do
          %{conn: conn, owner: owner, parent: parent, a: a, b: b} do
       {:ok, view, _html} = live(conn, ~p"/documents/#{parent.id}")
 
-      {:ok, _} = Document.place_document(b.id, a.id, :before, owner)
+      {:ok, _} = Document.place_document(owner, b.id, a.id, :before)
 
       assert sidebar_order(view, parent) == ["B", "A", "C"]
     end
@@ -1793,7 +1793,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       render_hook(view, "update_title", %{"title" => String.duplicate("a", 501)})
       assert has_element?(view, "#flash-error")
-      assert {:ok, %{title: "Court"}} = Document.get_document(document.id, owner)
+      assert {:ok, %{title: "Court"}} = Document.get_document(owner, document.id)
     end
   end
 end

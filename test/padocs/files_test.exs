@@ -102,21 +102,21 @@ defmodule Padocs.FilesTest do
       Fixtures.share!(owner, document, viewer, :viewer)
       {:ok, file} = Files.upload(owner, document.id, @png)
 
-      assert {:ok, _} = Files.get_readable(file.id, owner)
-      assert {:ok, _} = Files.get_readable(file.id, viewer)
-      assert {:error, :not_found} = Files.get_readable(file.id, register_user())
-      assert {:error, :not_found} = Files.get_readable(file.id, nil)
-      assert {:error, :not_found} = Files.get_readable("nope", owner)
+      assert {:ok, _} = Files.get_readable(owner, file.id)
+      assert {:ok, _} = Files.get_readable(viewer, file.id)
+      assert {:error, :not_found} = Files.get_readable(register_user(), file.id)
+      assert {:error, :not_found} = Files.get_readable(nil, file.id)
+      assert {:error, :not_found} = Files.get_readable(owner, "nope")
     end
 
     test "anyone, while the document has a public link", %{owner: owner, document: document} do
       {:ok, file} = Files.upload(owner, document.id, @png)
 
       {:ok, _token} = Document.enable_public_link(owner, document.id)
-      assert {:ok, _} = Files.get_readable(file.id, nil)
+      assert {:ok, _} = Files.get_readable(nil, file.id)
 
       :ok = Document.disable_public_link(owner, document.id)
-      assert {:error, :not_found} = Files.get_readable(file.id, nil)
+      assert {:error, :not_found} = Files.get_readable(nil, file.id)
     end
 
     test "nobody but its owner, a file of a document in the trash", %{
@@ -128,10 +128,10 @@ defmodule Padocs.FilesTest do
       {:ok, _token} = Document.enable_public_link(owner, document.id)
       {:ok, file} = Files.upload(owner, document.id, @png)
 
-      :ok = Document.trash_document(document.id, owner)
+      :ok = Document.trash_document(owner, document.id)
 
-      assert {:error, :not_found} = Files.get_readable(file.id, viewer)
-      assert {:error, :not_found} = Files.get_readable(file.id, nil)
+      assert {:error, :not_found} = Files.get_readable(viewer, file.id)
+      assert {:error, :not_found} = Files.get_readable(nil, file.id)
     end
   end
 
@@ -140,8 +140,8 @@ defmodule Padocs.FilesTest do
       {:ok, file} = Files.upload(owner, nil, @png)
       assert file.document_id == nil
 
-      assert {:ok, _} = Files.get_readable(file.id, owner)
-      assert {:error, :not_found} = Files.get_readable(file.id, register_user())
+      assert {:ok, _} = Files.get_readable(owner, file.id)
+      assert {:error, :not_found} = Files.get_readable(register_user(), file.id)
     end
 
     test "the import puts them into the new document", %{owner: owner} do
@@ -180,9 +180,9 @@ defmodule Padocs.FilesTest do
 
       :ok = Files.discard(owner, [file.id, theirs.id, attached.id, "not-an-id", 42])
 
-      assert {:error, :not_found} = Files.get_readable(file.id, owner)
-      assert {:ok, _} = Files.get_readable(theirs.id, stranger)
-      assert {:ok, _} = Files.get_readable(attached.id, owner)
+      assert {:error, :not_found} = Files.get_readable(owner, file.id)
+      assert {:ok, _} = Files.get_readable(stranger, theirs.id)
+      assert {:ok, _} = Files.get_readable(owner, attached.id)
     end
 
     test "those of imports never done are deleted after an hour, bytes included",
@@ -199,10 +199,10 @@ defmodule Padocs.FilesTest do
 
       assert %{pending: 1} = Padocs.Files.Sweeper.sweep()
 
-      assert {:error, :not_found} = Files.get_readable(old.id, owner)
+      assert {:error, :not_found} = Files.get_readable(owner, old.id)
       assert {:error, _} = Files.read(old)
-      assert {:ok, _} = Files.get_readable(recent.id, owner)
-      assert {:ok, _} = Files.get_readable(attached.id, owner)
+      assert {:ok, _} = Files.get_readable(owner, recent.id)
+      assert {:ok, _} = Files.get_readable(owner, attached.id)
     end
 
     test "a user holds a limited size of them at a time", %{owner: owner, document: document} do
@@ -227,12 +227,12 @@ defmodule Padocs.FilesTest do
     owner: owner,
     document: document
   } do
-    {:ok, child} = Document.create_sub_document(document.id, owner)
+    {:ok, child} = Document.create_sub_document(owner, document.id)
     {:ok, file} = Files.upload(owner, document.id, @png)
     {:ok, child_file} = Files.upload(owner, child.id, @png)
 
-    :ok = Document.trash_document(document.id, owner)
-    :ok = Document.purge_document(document.id, owner)
+    :ok = Document.trash_document(owner, document.id)
+    :ok = Document.purge_document(owner, document.id)
 
     assert Files.list_ids([document.id, child.id]) == []
 

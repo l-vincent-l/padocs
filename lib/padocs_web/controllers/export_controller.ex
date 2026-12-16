@@ -20,7 +20,7 @@ defmodule PadocsWeb.ExportController do
     do: redirect(conn, to: ~p"/sign-in")
 
   def show(conn, %{"id" => id, "format" => format}) when is_map_key(@formats, format) do
-    with {:ok, document} <- Document.get_document_with_content(id, conn.assigns.current_user),
+    with {:ok, document} <- Document.get_document_with_content(conn.assigns.current_user, id),
          {:ok, content} <- content(document, format) do
       conn
       |> put_resp_header("cache-control", "private, no-store")
@@ -44,5 +44,5 @@ defmodule PadocsWeb.ExportController do
   defp content(document, "md"), do: {:ok, Document.markdown(document)}
   defp content(document, "typ"), do: {:ok, Document.typst(document, locale())}
 
-  defp locale, do: Gettext.get_locale(PadocsWeb.Gettext)
+  defp locale, do: Gettext.get_locale(Padocs.Gettext)
 end

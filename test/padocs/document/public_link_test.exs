@@ -72,7 +72,7 @@ defmodule Padocs.Document.PublicLinkTest do
   end
 
   test "the owner of a parent gives a sub-document a link", %{owner: owner, document: document} do
-    {:ok, child} = Document.create_sub_document(document.id, owner)
+    {:ok, child} = Document.create_sub_document(owner, document.id)
     member = register_user()
     Fixtures.share!(owner, document, member, :editor)
 
@@ -87,12 +87,12 @@ defmodule Padocs.Document.PublicLinkTest do
 
   test "a document in the trash is not read by its link", %{owner: owner, document: document} do
     {:ok, token} = Document.enable_public_link(owner, document.id)
-    :ok = Document.trash_document(document.id, owner)
+    :ok = Document.trash_document(owner, document.id)
 
     assert {:error, :not_found} = Document.get_public_document(token)
     assert Document.public_token(document.id) == nil
 
-    {:ok, _} = Document.restore_document(document.id, owner)
+    {:ok, _} = Document.restore_document(owner, document.id)
     assert {:ok, _} = Document.get_public_document(token)
   end
 

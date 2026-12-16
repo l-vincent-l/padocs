@@ -47,7 +47,7 @@ defmodule Padocs.Document.Search do
   query of no word matches nothing. With `tag_id`, only among the documents
   carrying that tag.
   """
-  def search(query, user, tag_id \\ nil) do
+  def search(user, query, tag_id \\ nil) do
     with {:ok, terms, match} <- parse(query) do
       for {document, text} <- hits(match, user, tag_id),
           do: %{document | snippet: Snippet.segments(text, terms)}

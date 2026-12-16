@@ -5,7 +5,7 @@ defmodule Padocs.Document.Tree do
   """
   import Ecto.Query
 
-  alias Padocs.Document.{Document, Membership, Policy, Queries, YPersistence}
+  alias Padocs.Document.{Document, Membership, Policy, Queries}
   alias Padocs.SqliteRepo, as: Repo
 
   @doc """
@@ -54,9 +54,9 @@ defmodule Padocs.Document.Tree do
   The ancestors of `document` that `user` can read, from the root down to its
   parent, with their `role`.
   """
-  def list_ancestors(%Document{parent_id: nil}, _user), do: []
+  def list_ancestors(_user, %Document{parent_id: nil}), do: []
 
-  def list_ancestors(%Document{parent_id: parent_id}, user) do
+  def list_ancestors(user, %Document{parent_id: parent_id}) do
     fields = Queries.listed_fields()
     owner_rank = Queries.rank(:owner)
 
@@ -101,18 +101,20 @@ defmodule Padocs.Document.Tree do
   Creates a sub-document of the document of `parent_id`, which `user` must be
   able to write. `user` owns it; the accesses to the parent apply to it.
   """
-  def create_sub_document(parent_id, user) do
-    Queries.authorized(parent_id, user, :write, fn parent ->
+  def create_sub_document(user, parent_id) do
+    Queries.authorized(user, parent_id, :write, fn parent ->
       # after the other sub-documents
       last =
         Repo.one(from d in Document, where: d.parent_id == ^parent.id, select: max(d.position))
 
       with {:ok, document} <-
-             Repo.insert(%Document{
+             %Document{
                owner_id: user.id,
                parent_id: parent.id,
                position: (last || -1) + 1
-             }) do
+             }
+             |> Document.changeset(%{})
+             |> Repo.insert() do
         {:ok, %{document | role: :owner}}
       end
     end)
@@ -127,17 +129,17 @@ defmodule Padocs.Document.Tree do
   write the parent. Under another, it is a move (see `move_document/4`).
   Documents at the root have no order (`{:error, :forbidden}`).
   """
-  def place_document(id, sibling_id, place, user) when place in [:before, :after] do
+  def place_document(user, id, sibling_id, place) when place in [:before, :after] do
     result =
       Repo.transact(fn ->
-        with {:ok, sibling} <- Queries.get_document(sibling_id, user),
-             {:ok, document} <- Queries.get_document(id, user),
+        with {:ok, sibling} <- Queries.get_document(user, sibling_id),
+             {:ok, document} <- Queries.get_document(user, id),
              parent_id when not is_nil(parent_id) <- sibling.parent_id,
              false <- sibling.id == document.id do
           if document.parent_id == parent_id do
-            reorder_document_in_tx(document, parent_id, sibling.id, place, user)
+            reorder_document_in_tx(user, document, parent_id, sibling.id, place)
           else
-            move_document_in_tx(document, parent_id, user, {:sibling, sibling.id, place})
+            move_document_in_tx(user, document, parent_id, {:sibling, sibling.id, place})
           end
         else
           {:error, _} -> {:error, :not_found}
@@ -146,12 +148,12 @@ defmodule Padocs.Document.Tree do
       end)
 
     case result do
-      {:ok, {:reordered, document, parent_id, ids}} ->
-        broadcast_children(parent_id, ids)
+      {:ok, {:reordered, document, parent_id, ids, user_ids}} ->
+        broadcast_children(parent_id, ids, user_ids)
         {:ok, document}
 
-      {:ok, {:moved, document, changes, children}} ->
-        broadcast_move(document, changes, children)
+      {:ok, {:moved, document, changes, children, children_user_ids, user_ids}} ->
+        broadcast_move(document, changes, children, children_user_ids, user_ids)
         {:ok, document}
 
       error ->
@@ -169,20 +171,21 @@ defmodule Padocs.Document.Tree do
   document cannot go under itself or one of its descendants (`:cycle`).
 
   The roles changed by the move are broadcast on `members_topic/1`, and
-  `{:document_moved, id, parent_id}` on `YPersistence.documents_topic/0`.
+  `{:document_moved, id, parent_id}` on `Queries.user_topic/1` for the
+  affected users.
 
   It goes at `position` among the sub-documents of its new parent, at their
   end for `nil`; `{:children_reordered, parent_id, ids}` is then broadcast
   there too, `ids` those sub-documents in order.
   """
-  def move_document(id, parent_id, user, position \\ nil) do
+  def move_document(user, id, parent_id, position \\ nil) do
     result =
-      Queries.authorized(id, user, :share, fn document ->
-        move_document_in_tx(document, parent_id, user, position)
+      Queries.authorized(user, id, :share, fn document ->
+        move_document_in_tx(user, document, parent_id, position)
       end)
 
-    with {:ok, {:moved, document, changes, children}} <- result do
-      broadcast_move(document, changes, children)
+    with {:ok, {:moved, document, changes, children, children_user_ids, user_ids}} <- result do
+      broadcast_move(document, changes, children, children_user_ids, user_ids)
       {:ok, document}
     end
   end
@@ -196,15 +199,16 @@ defmodule Padocs.Document.Tree do
     end
   end
 
-  defp reorder_document_in_tx(document, parent_id, sibling_id, place, user) do
-    with {:parent, {:ok, parent}} <- {:parent, Queries.get_document(parent_id, user)},
+  defp reorder_document_in_tx(user, document, parent_id, sibling_id, place) do
+    with {:parent, {:ok, parent}} <- {:parent, Queries.get_document(user, parent_id)},
          true <- Policy.can?(parent.role, :write),
          {:ok, index, others} <- sibling_index(parent_id, document.id, sibling_id, place) do
       ids = put_position(parent_id, document.id, index, others)
+      user_ids = Queries.subtree_access_user_ids(parent_id, [parent_id | ids])
 
       {:ok,
        {:reordered, %{document | position: Enum.find_index(ids, &(&1 == document.id))}, parent_id,
-        ids}}
+        ids, user_ids}}
     else
       {:parent, _} -> {:error, :forbidden}
       {:error, :not_found} -> {:error, :not_found}
@@ -252,20 +256,16 @@ defmodule Padocs.Document.Tree do
     ids
   end
 
-  # The pages showing them follow the new order (see documents_topic/0).
-  defp broadcast_children(nil, _ids), do: :ok
+  # The pages showing them follow the new order (see user_topic/1).
+  defp broadcast_children(nil, _ids, _user_ids), do: :ok
 
-  defp broadcast_children(parent_id, ids) do
-    Phoenix.PubSub.broadcast(
-      Padocs.PubSub,
-      YPersistence.documents_topic(),
-      {:children_reordered, parent_id, ids}
-    )
+  defp broadcast_children(parent_id, ids, user_ids) do
+    Queries.broadcast_to_users(user_ids, {:children_reordered, parent_id, ids})
   end
 
-  defp move_document_in_tx(document, parent_id, user, position) do
+  defp move_document_in_tx(user, document, parent_id, position) do
     if Policy.can?(document.role, :share) do
-      with {:ok, parent_id} <- destination(document, parent_id, user),
+      with {:ok, parent_id} <- destination(user, document, parent_id),
            {:ok, index, others} <- resolve_position(parent_id, document.id, position) do
         # Only the users whose inherited rank from the parent changes can see
         # their effective role change on the live documents moved.
@@ -291,8 +291,23 @@ defmodule Padocs.Document.Tree do
 
         children = put_position(parent_id, document.id, index, others)
 
+        children_user_ids =
+          if parent_id do
+            Enum.uniq(Map.keys(new_parent_ranks) ++ Queries.direct_access_user_ids(children))
+          else
+            []
+          end
+
+        user_ids =
+          Map.keys(old_parent_ranks) ++
+            Map.keys(new_parent_ranks) ++
+            Queries.direct_access_user_ids(Queries.subtree_ids(document.id))
+
         position = Enum.find_index(children, &(&1 == document.id))
-        {:ok, {:moved, %{document | parent_id: parent_id, position: position}, changes, children}}
+
+        {:ok,
+         {:moved, %{document | parent_id: parent_id, position: position}, changes, children,
+          children_user_ids, Enum.uniq(user_ids)}}
       end
     else
       {:error, :forbidden}
@@ -304,24 +319,19 @@ defmodule Padocs.Document.Tree do
 
   defp resolve_position(_parent_id, _document_id, position), do: {:ok, position, nil}
 
-  defp broadcast_move(document, changes, children) do
+  defp broadcast_move(document, changes, children, children_user_ids, user_ids) do
     for {id, user_id, role} <- changes, do: Queries.broadcast_role(id, user_id, role)
-    broadcast_children(document.parent_id, children)
-
-    Phoenix.PubSub.broadcast(
-      Padocs.PubSub,
-      YPersistence.documents_topic(),
-      {:document_moved, document.id, document.parent_id}
-    )
+    broadcast_children(document.parent_id, children, children_user_ids)
+    Queries.broadcast_to_users(user_ids, {:document_moved, document.id, document.parent_id})
   end
 
-  defp destination(%Document{owner_id: owner_id}, nil, %{id: owner_id}), do: {:ok, nil}
-  defp destination(_document, nil, _user), do: {:error, :forbidden}
+  defp destination(%{id: owner_id}, %Document{owner_id: owner_id}, nil), do: {:ok, nil}
+  defp destination(_user, _document, nil), do: {:error, :forbidden}
 
-  defp destination(%Document{id: id}, parent_id, user) do
+  defp destination(user, %Document{id: id}, parent_id) do
     with {:ok, parent_id} <- Ecto.UUID.cast(parent_id),
          false <- ancestor_of?(id, parent_id),
-         {:ok, parent} <- Queries.get_document(parent_id, user),
+         {:ok, parent} <- Queries.get_document(user, parent_id),
          true <- Policy.can?(parent.role, :write) do
       {:ok, parent_id}
     else

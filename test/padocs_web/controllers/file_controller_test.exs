@@ -32,7 +32,7 @@ defmodule PadocsWeb.FileControllerTest do
   test "an image of an import, without document", %{conn: conn, owner: owner} do
     conn = upload(conn, ~p"/files", @png)
     assert %{"id" => id} = json_response(conn, 201)
-    assert {:ok, %{document_id: nil}} = Files.get_readable(id, owner)
+    assert {:ok, %{document_id: nil}} = Files.get_readable(owner, id)
   end
 
   test "not signed in, nothing is uploaded", %{document: document} do
@@ -134,15 +134,15 @@ defmodule PadocsWeb.FileControllerTest do
 
   describe "from a Bunny Storage zone" do
     setup do
-      previous = Application.fetch_env!(:padocs, Files)
+      previous = Application.fetch_env!(:padocs, Padocs.Files.Store)
 
-      Application.put_env(:padocs, Files,
+      Application.put_env(:padocs, Padocs.Files.Store,
         storage:
           {Padocs.Files.BunnyStorage,
            zone: "zone", access_key: "key", req_options: [plug: {Req.Test, __MODULE__}]}
       )
 
-      on_exit(fn -> Application.put_env(:padocs, Files, previous) end)
+      on_exit(fn -> Application.put_env(:padocs, Padocs.Files.Store, previous) end)
     end
 
     test "the application reads and sends the bytes", %{conn: conn, document: document} do
@@ -204,7 +204,7 @@ defmodule PadocsWeb.FileControllerTest do
     test "is stored for the import, without document", %{conn: conn, owner: owner, site: site} do
       assert %{"id" => id, "url" => url} = conn |> copy("#{site}/plain.png") |> json_response(201)
       assert url == "/files/#{id}"
-      assert {:ok, %{document_id: nil} = file} = Files.get_readable(id, owner)
+      assert {:ok, %{document_id: nil} = file} = Files.get_readable(owner, id)
       assert Files.read(file) == {:ok, @png}
     end
 

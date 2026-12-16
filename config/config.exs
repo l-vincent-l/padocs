@@ -48,7 +48,7 @@ config :phoenix_live_view,
 config :padocs, Padocs.Mailer, adapter: Swoosh.Adapters.Local
 
 # The languages of the interface, French by default (see PadocsWeb.Locale)
-config :padocs, PadocsWeb.Gettext, default_locale: "fr", locales: ~w(fr en)
+config :padocs, Padocs.Gettext, default_locale: "fr", locales: ~w(fr en)
 
 # Configure esbuild (the version is required)
 config :esbuild,

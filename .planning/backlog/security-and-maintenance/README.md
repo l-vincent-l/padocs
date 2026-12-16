@@ -3,7 +3,6 @@
 ## Dedicated specs
 
 - [CSP and authentication rate limiting](csp-and-rate-limiting.md)
-- [Layer boundaries and API cleanup](layer-boundaries-and-cleanup.md)
 
 ## Smaller items
 

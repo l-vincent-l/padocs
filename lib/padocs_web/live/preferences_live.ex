@@ -29,13 +29,13 @@ defmodule PadocsWeb.PreferencesLive do
           <p class="text-xs text-base-content/70">
             {gettext("The language of the interface and of the emails you receive.")}
           </p>
-          <form
+          <.form
+            for={%{}}
             id="language-form"
             action={~p"/locale"}
             method="post"
             class="mt-3 grid grid-cols-2 gap-2"
           >
-            <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
             <.choice
               :for={{locale, name} <- [{"fr", "Français"}, {"en", "English"}]}
               id={"language-#{locale}"}
@@ -47,7 +47,7 @@ defmodule PadocsWeb.PreferencesLive do
             >
               {name}
             </.choice>
-          </form>
+          </.form>
         </.section>
 
         <.section id="preferences-theme" title={gettext("Theme")}>

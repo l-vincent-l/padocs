@@ -252,7 +252,7 @@ defmodule PadocsWeb.YDocRoomChannelTest do
       Process.unlink(socket.channel_pid)
       ref = Process.monitor(socket.channel_pid)
 
-      :ok = Document.trash_document(document.id, owner)
+      :ok = Document.trash_document(owner, document.id)
 
       assert_receive {:DOWN, ^ref, :process, _pid, {:shutdown, :unauthorized}}
     end

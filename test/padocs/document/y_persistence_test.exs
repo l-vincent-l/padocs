@@ -197,7 +197,7 @@ defmodule Padocs.Document.YPersistenceTest do
       doc = Yex.Doc.new()
       state = YPersistence.bind(%{}, document_id, doc)
 
-      Gettext.with_locale(PadocsWeb.Gettext, "en", fn ->
+      Gettext.with_locale(Padocs.Gettext, "en", fn ->
         update = body_update([{"paragraph", "Hello"}])
         Yex.apply_update(doc, update)
         YPersistence.update_v1(state, update, document_id, doc)
@@ -225,7 +225,7 @@ defmodule Padocs.Document.YPersistenceTest do
       state = YPersistence.bind(%{}, document.id, doc)
 
       owner = Padocs.SqliteRepo.get!(Padocs.Accounts.User, document.owner_id)
-      :ok = Document.trash_document(document.id, owner)
+      :ok = Document.trash_document(owner, document.id)
 
       YPersistence.unbind(state, document.id, doc)
 
@@ -301,7 +301,7 @@ defmodule Padocs.Document.YPersistenceTest do
     end
 
     test "deletes a document without title nor body", %{document: document} do
-      Phoenix.PubSub.subscribe(Padocs.PubSub, YPersistence.documents_topic())
+      Phoenix.PubSub.subscribe(Padocs.PubSub, Document.user_topic(document.owner_id))
       document_id = document.id
 
       doc = Yex.Doc.new()
@@ -320,7 +320,7 @@ defmodule Padocs.Document.YPersistenceTest do
 
     test "keeps an empty document that has sub-documents", %{document: document} do
       owner = Padocs.SqliteRepo.preload(document, :owner).owner
-      {:ok, _child} = Document.create_sub_document(document.id, owner)
+      {:ok, _child} = Document.create_sub_document(owner, document.id)
 
       doc = Yex.Doc.new()
       state = YPersistence.bind(%{}, document.id, doc)

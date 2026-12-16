@@ -3,7 +3,7 @@ defmodule Padocs.Document.Export do
   Rendering a document's Yjs snapshot into plain text, Markdown, Typst markup,
   and compiled PDF, plus sanitising its export filename.
   """
-  use Gettext, backend: PadocsWeb.Gettext
+  use Gettext, backend: Padocs.Gettext
 
   alias Padocs.Document.{Body, Document}
 

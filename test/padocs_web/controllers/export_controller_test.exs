@@ -70,7 +70,7 @@ defmodule PadocsWeb.ExportControllerTest do
     conn = build_conn() |> Fixtures.log_in(viewer) |> get(~p"/documents/#{document.id}/export/md")
     assert response(conn, 200) == "Le chat dort"
 
-    :ok = Document.trash_document(document.id, owner)
+    :ok = Document.trash_document(owner, document.id)
     conn = build_conn() |> Fixtures.log_in(owner) |> get(~p"/documents/#{document.id}/export/md")
     assert response(conn, 404)
   end

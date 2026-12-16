@@ -23,7 +23,8 @@ defmodule Padocs.Document.YPersistence do
 
   When the DocServer stops, a document with neither title nor body (typically
   created then left empty) is deleted instead of saved, and
-  `{:document_deleted, document_id}` is broadcast on `documents_topic/0`.
+  `{:document_deleted, document_id}` is broadcast on
+  `Padocs.Document.user_topic/1` for the users who had access.
 
   After a crash, the edits of the last second or two are missing from the
   database; Yjs clients send them again when they resync. A failed write
@@ -57,15 +58,6 @@ defmodule Padocs.Document.YPersistence do
   too (see `Padocs.Document.rename_document/3` and `add_tag/3`).
   """
   def topic(document_id), do: "document:#{document_id}"
-
-  @doc """
-  PubSub topic on which `{:document_deleted, document_id}` is broadcast when an
-  empty document is deleted, `{:document_moved, document_id, parent_id}`
-  when a document is moved (see `Padocs.Document.move_document/4`), and
-  `{:children_reordered, parent_id, ids}` when the order of sub-documents
-  changes (see `Padocs.Document.place_document/4`).
-  """
-  def documents_topic, do: "documents"
 
   @impl true
   def bind(state, document_id, doc) do
@@ -107,11 +99,7 @@ defmodule Padocs.Document.YPersistence do
           not Document.has_children?(document_id) ->
         case timed(:delete, document_id, fn -> Document.delete_empty_document(document_id) end) do
           :deleted ->
-            Phoenix.PubSub.broadcast(
-              Padocs.PubSub,
-              documents_topic(),
-              {:document_deleted, document_id}
-            )
+            :ok
 
           :skipped ->
             save_on_unbind(state, document_id, doc)

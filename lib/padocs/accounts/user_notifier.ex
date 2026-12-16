@@ -3,7 +3,7 @@ defmodule Padocs.Accounts.UserNotifier do
   The emails sent to users: links to confirm, sign in, reset a password. In
   their language (see `PadocsWeb.Locale`).
   """
-  use Gettext, backend: PadocsWeb.Gettext
+  use Gettext, backend: Padocs.Gettext
   import Swoosh.Email
 
   alias Padocs.Mailer
@@ -77,7 +77,7 @@ defmodule Padocs.Accounts.UserNotifier do
   # In the language the user chose, else the one of the request that sends it
   # (the page they are on).
   defp in_locale(%{locale: locale}, fun) when is_binary(locale),
-    do: Gettext.with_locale(PadocsWeb.Gettext, locale, fun)
+    do: Gettext.with_locale(Padocs.Gettext, locale, fun)
 
   defp in_locale(_user, fun), do: fun.()
 

@@ -26,7 +26,7 @@ defmodule Padocs.Document.History do
   `Padocs.Document` check the reader's rights.
   """
   import Ecto.Query
-  use Gettext, backend: PadocsWeb.Gettext
+  use Gettext, backend: Padocs.Gettext
 
   alias Padocs.Document.{Document, SearchIndex, Update}
   alias Padocs.SqliteRepo, as: Repo

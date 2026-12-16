@@ -19,8 +19,8 @@ defmodule Padocs.Document do
 
   A change of a member's role or of the public link is broadcast on
   `members_topic/1`, a rename or a change of tags on
-  `Padocs.Document.YPersistence.topic/1`, a move on
-  `Padocs.Document.YPersistence.documents_topic/0`.
+  `Padocs.Document.YPersistence.topic/1`, and document lifecycle events
+  (moves, reorders, deletions) on `user_topic/1` for the affected users.
 
   Focused responsibilities live in sub-modules behind this facade:
   `Padocs.Document.Queries`, `Padocs.Document.Tree`, `Padocs.Document.Trash`,
@@ -30,11 +30,11 @@ defmodule Padocs.Document do
   import Ecto.Query
   # The messages of the changesets, translated where shown (see
   # PadocsWeb.CoreComponents.translate_error/1)
-  use Gettext, backend: PadocsWeb.Gettext
+  use Gettext, backend: Padocs.Gettext
 
   alias Ecto.Changeset
   alias Padocs.Accounts.User
-  alias Padocs.Files
+  alias Padocs.Files.Store, as: FileStore
 
   alias Padocs.Document.{
     Body,
@@ -56,17 +56,18 @@ defmodule Padocs.Document do
 
   # Largest Yjs state an import accepts.
   @max_import_bytes 5_000_000
-  @max_title_length 500
 
   ## Delegated domain modules
 
   # Queries & access
   defdelegate listed_fields(), to: Queries
   defdelegate readable(query, user), to: Queries
-  defdelegate get_document(id, user), to: Queries
+  defdelegate get_document(user, id), to: Queries
   defdelegate has_children?(id), to: Queries
   defdelegate access_rights(id), to: Queries
   defdelegate members_topic(document_id), to: Queries
+  defdelegate public_topic(document_id), to: Queries
+  defdelegate user_topic(user_id), to: Queries
 
   # Export
   defdelegate markdown(document), to: Export
@@ -76,18 +77,18 @@ defmodule Padocs.Document do
 
   # Hierarchy & ordering
   defdelegate list_children(user, parents), to: Tree
-  defdelegate list_ancestors(document, user), to: Tree
-  defdelegate create_sub_document(parent_id, user), to: Tree
-  defdelegate place_document(id, sibling_id, place, user), to: Tree
-  defdelegate move_document(id, parent_id, user, position \\ nil), to: Tree
+  defdelegate list_ancestors(user, document), to: Tree
+  defdelegate create_sub_document(user, parent_id), to: Tree
+  defdelegate place_document(user, id, sibling_id, place), to: Tree
+  defdelegate move_document(user, id, parent_id, position \\ nil), to: Tree
 
   # Trash & permanent deletion
   defdelegate delete_document(id), to: Trash
   defdelegate delete_empty_document(id), to: Trash
-  defdelegate trash_document(id, user), to: Trash
+  defdelegate trash_document(user, id), to: Trash
   defdelegate list_trash(user), to: Trash
-  defdelegate restore_document(id, user), to: Trash
-  defdelegate purge_document(id, user), to: Trash
+  defdelegate restore_document(user, id), to: Trash
+  defdelegate purge_document(user, id), to: Trash
   defdelegate empty_trash(user), to: Trash
 
   # Members & public links
@@ -111,8 +112,8 @@ defmodule Padocs.Document do
   defdelegate top_tags(user, limit), to: Tags
   defdelegate record_tag_search(user, tag_id), to: Tags
   defdelegate list_documents_tagged(user, tag_id), to: Tags
-  defdelegate add_tag(document_id, user, label), to: Tags
-  defdelegate remove_tag(document_id, user, tag_id), to: Tags
+  defdelegate add_tag(user, document_id, label), to: Tags
+  defdelegate remove_tag(user, document_id, tag_id), to: Tags
 
   ## Reading
 
@@ -207,7 +208,7 @@ defmodule Padocs.Document do
   def last_opened(user) do
     last_id = Repo.one(from u in User, where: u.id == ^user.id, select: u.last_document_id)
 
-    case last_id && Queries.get_document(last_id, user) do
+    case last_id && Queries.get_document(user, last_id) do
       {:ok, document} ->
         %{document | role: nil}
 
@@ -249,11 +250,11 @@ defmodule Padocs.Document do
   `snapshot` content (see `History.content/1`). Reads the role, snapshot, and
   uncompacted updates in one deferred read transaction, then merges outside it.
   """
-  def get_document_with_content(id, user) do
+  def get_document_with_content(user, id) do
     result =
       Repo.transact(
         fn ->
-          with {:ok, document} <- Queries.get_document(id, user),
+          with {:ok, document} <- Queries.get_document(user, id),
                {snapshot, snapshot_update_id} <-
                  Repo.one(
                    from d in Document,
@@ -291,7 +292,7 @@ defmodule Padocs.Document do
 
   def create_document(user, attrs \\ %{}) do
     with {:ok, document} <-
-           %Document{owner_id: user.id} |> Changeset.cast(attrs, [:title]) |> Repo.insert() do
+           %Document{owner_id: user.id} |> Document.changeset(attrs) |> Repo.insert() do
       if document.title, do: SearchIndex.changed(document.id)
       {:ok, document}
     end
@@ -316,9 +317,12 @@ defmodule Padocs.Document do
   def import_document(user, title, snapshot, file_ids \\ [], opts \\ []) do
     doc = Yex.Doc.new()
 
+    title =
+      if is_binary(title), do: String.slice(title, 0, Document.max_title_length()), else: title
+
     changeset =
       %Document{id: opts[:id], owner_id: user.id}
-      |> Changeset.cast(%{title: title}, [:title])
+      |> Document.changeset(%{title: title})
       |> Changeset.put_change(:snapshot, snapshot)
 
     cond do
@@ -359,7 +363,7 @@ defmodule Padocs.Document do
           set: [snapshot_update_id: update.id]
         )
 
-        with :ok <- Files.attach(user, file_ids, document.id) do
+        with :ok <- FileStore.attach(user, file_ids, document.id) do
           Tags.insert_prepared_tags_in_tx(document.id, prepared_tags)
           {:ok, %{document | snapshot_update_id: update.id}}
         end
@@ -375,7 +379,7 @@ defmodule Padocs.Document do
   defp put_parent(changeset, _user, nil), do: {:ok, changeset}
 
   defp put_parent(changeset, user, parent_id) do
-    Queries.authorized(parent_id, user, :write, fn parent ->
+    Queries.authorized(user, parent_id, :write, fn parent ->
       last =
         Repo.one(from d in Document, where: d.parent_id == ^parent.id, select: max(d.position))
 
@@ -391,12 +395,11 @@ defmodule Padocs.Document do
   `{:document_renamed, document_id, title, at}` is broadcast on
   `YPersistence.topic/1`, for the other pages showing it.
   """
-  def rename_document(%Document{id: id}, user, title) when is_binary(title) do
-    if String.length(title) > @max_title_length do
-      {:error, :too_long}
-    else
+  def rename_document(user, %Document{id: id}, title) when is_binary(title) do
+    if Document.changeset(%Document{}, %{title: title}).valid? and
+         String.length(title) <= Document.max_title_length() do
       result =
-        Queries.authorized(id, user, :write, fn document ->
+        Queries.authorized(user, id, :write, fn document ->
           now = DateTime.utc_now()
 
           Repo.update_all(from(d in Document, where: d.id == ^id),
@@ -417,6 +420,8 @@ defmodule Padocs.Document do
 
         {:ok, document}
       end
+    else
+      {:error, :too_long}
     end
   end
 
@@ -427,8 +432,8 @@ defmodule Padocs.Document do
   the last first (see `History.versions/2`): `{:ok, versions}`, or
   `{:error, :forbidden}`.
   """
-  def list_versions(id, user) do
-    Queries.authorized_read(id, user, :read, fn document ->
+  def list_versions(user, id) do
+    Queries.authorized_read(user, id, :read, fn document ->
       {:ok, History.versions(document.id)}
     end)
   end
@@ -439,9 +444,9 @@ defmodule Padocs.Document do
   `{:error, :not_found}` for a point merged since into a later one, or
   `{:error, :forbidden}`.
   """
-  def version_state(id, version_id, user) do
+  def version_state(user, id, version_id) do
     with {:ok, updates} <-
-           Queries.authorized_read(id, user, :read, fn document ->
+           Queries.authorized_read(user, id, :read, fn document ->
              case History.updates_through(document.id, version_id) do
                nil -> {:error, :not_found}
                updates -> {:ok, updates}

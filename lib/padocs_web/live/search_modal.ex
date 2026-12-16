@@ -425,7 +425,7 @@ defmodule PadocsWeb.SearchModal do
   end
 
   def handle_event("restore", %{"id" => id}, socket) do
-    case Document.restore_document(id, socket.assigns.user) do
+    case Document.restore_document(socket.assigns.user, id) do
       {:ok, document} ->
         # The LiveView shows it in its sidebar if it belongs there, and the
         # flash, which a component's would not reach
@@ -443,7 +443,7 @@ defmodule PadocsWeb.SearchModal do
   end
 
   def handle_event("purge", %{"id" => id}, socket) do
-    _ = Document.purge_document(id, socket.assigns.user)
+    _ = Document.purge_document(socket.assigns.user, id)
     {:noreply, search_again(socket)}
   end
 
@@ -561,8 +561,8 @@ defmodule PadocsWeb.SearchModal do
         )
         |> start_async(:search, fn ->
           results =
-            query
-            |> Search.search(user, tag_id)
+            user
+            |> Search.search(query, tag_id)
             |> in_scope(user, scope)
             |> Document.with_tags()
 

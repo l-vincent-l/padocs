@@ -7,7 +7,7 @@ defmodule Padocs.Accounts.User do
   use Ecto.Schema
   # The messages of the changesets, translated where shown (see
   # PadocsWeb.CoreComponents.translate_error/1)
-  use Gettext, backend: PadocsWeb.Gettext
+  use Gettext, backend: Padocs.Gettext
   import Ecto.Changeset
   import Ecto.Query
 

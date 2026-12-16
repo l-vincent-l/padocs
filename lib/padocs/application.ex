@@ -27,7 +27,7 @@ defmodule Padocs.Application do
       Padocs.Document.UpdateWriter,
       # After the Repo: on shutdown, DocServers are stopped (and flushed)
       # before it.
-      {DynamicSupervisor, name: PadocsWeb.DocServerSupervisor, strategy: :one_for_one},
+      {DynamicSupervisor, name: Padocs.Document.DocServerSupervisor, strategy: :one_for_one},
       # Start a worker by calling: Padocs.Worker.start_link(arg)
       # {Padocs.Worker, arg},
       # Start to serve requests, typically the last entry

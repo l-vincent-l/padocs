@@ -8,28 +8,59 @@ defmodule Padocs.Document.TrashTest do
   setup do
     owner = Fixtures.confirmed_user()
     parent = Fixtures.create_document!(owner, %{title: "Projet"})
-    {:ok, child} = Document.create_sub_document(parent.id, owner)
+    {:ok, child} = Document.create_sub_document(owner, parent.id)
     %{owner: owner, parent: parent, child: child}
   end
 
   defp ids(documents), do: Enum.map(documents, & &1.id)
 
+  defp subscribe_tagged(tag, topic) do
+    parent = self()
+
+    start_supervised!(
+      Supervisor.child_spec(
+        {Task,
+         fn ->
+           :ok = Phoenix.PubSub.subscribe(Padocs.PubSub, topic)
+           send(parent, {:subscribed, tag})
+           forward_messages(parent, tag)
+         end},
+        id: {:subscriber, tag}
+      )
+    )
+
+    assert_receive {:subscribed, ^tag}
+  end
+
+  defp forward_messages(parent, tag) do
+    receive do
+      msg ->
+        send(parent, {tag, msg})
+        forward_messages(parent, tag)
+    end
+  end
+
   describe "trash_document/2" do
     test "puts a document and its sub-documents in the trash, read by nobody",
          %{owner: owner, parent: parent, child: child} do
       member = Fixtures.confirmed_user()
+      stranger = Fixtures.confirmed_user()
       Fixtures.share!(owner, parent, member, :editor)
-      Phoenix.PubSub.subscribe(Padocs.PubSub, Document.YPersistence.documents_topic())
+      subscribe_tagged(:member, Document.user_topic(member.id))
+      subscribe_tagged(:stranger, Document.user_topic(stranger.id))
+      subscribe_tagged(:public, Document.public_topic(parent.id))
 
-      assert :ok = Document.trash_document(parent.id, owner)
+      assert :ok = Document.trash_document(owner, parent.id)
 
       {parent_id, child_id} = {parent.id, child.id}
-      assert_receive {:document_deleted, ^parent_id}
-      assert_receive {:document_deleted, ^child_id}
+      assert_receive {:member, {:document_deleted, ^parent_id}}
+      assert_receive {:member, {:document_deleted, ^child_id}}
+      assert_receive {:public, {:document_deleted, ^parent_id}}
+      refute_receive {:stranger, {:document_deleted, _}}
 
       for user <- [owner, member] do
-        assert {:error, :not_found} = Document.get_document(parent.id, user)
-        assert {:error, :not_found} = Document.get_document(child.id, user)
+        assert {:error, :not_found} = Document.get_document(user, parent.id)
+        assert {:error, :not_found} = Document.get_document(user, child.id)
         assert Document.list_documents(user) == []
       end
 
@@ -44,14 +75,14 @@ defmodule Padocs.Document.TrashTest do
       {:ok, rights} = Access.init(child.id)
       assert Access.permission(rights, member) == :write
 
-      :ok = Document.trash_document(parent.id, owner)
+      :ok = Document.trash_document(owner, parent.id)
       child_id = child.id
       assert_receive {:access_reloaded, ^child_id} = message
       {:ok, rights} = Access.handle_info(message, rights)
       assert Access.permission(rights, member) == :none
       assert Access.permission(rights, owner) == :none
 
-      {:ok, _} = Document.restore_document(parent.id, owner)
+      {:ok, _} = Document.restore_document(owner, parent.id)
       assert_receive {:access_reloaded, ^child_id} = message
       {:ok, rights} = Access.handle_info(message, rights)
       assert Access.permission(rights, member) == :write
@@ -59,7 +90,7 @@ defmodule Padocs.Document.TrashTest do
 
     test "a share on an ancestor gives no role to a document in the trash",
          %{owner: owner, parent: parent, child: child} do
-      :ok = Document.trash_document(child.id, owner)
+      :ok = Document.trash_document(owner, child.id)
       Phoenix.PubSub.subscribe(Padocs.PubSub, Document.members_topic(child.id))
 
       newcomer = Fixtures.confirmed_user()
@@ -73,8 +104,8 @@ defmodule Padocs.Document.TrashTest do
       editor = Fixtures.confirmed_user()
       Fixtures.share!(owner, parent, editor, :editor)
 
-      assert {:error, :forbidden} = Document.trash_document(parent.id, editor)
-      assert {:ok, _} = Document.get_document(parent.id, owner)
+      assert {:error, :forbidden} = Document.trash_document(editor, parent.id)
+      assert {:ok, _} = Document.get_document(owner, parent.id)
     end
   end
 
@@ -84,9 +115,9 @@ defmodule Padocs.Document.TrashTest do
       other = Fixtures.confirmed_user()
       Fixtures.share!(owner, parent, other, :editor)
       # owned by `other`, deleted by `owner` along with its parent
-      {:ok, theirs} = Document.create_sub_document(parent.id, other)
+      {:ok, theirs} = Document.create_sub_document(other, parent.id)
 
-      :ok = Document.trash_document(parent.id, owner)
+      :ok = Document.trash_document(owner, parent.id)
 
       assert ids(Document.list_trash(owner)) == [parent.id]
       assert Document.list_trash(other) == []
@@ -99,72 +130,72 @@ defmodule Padocs.Document.TrashTest do
          %{owner: owner, parent: parent} do
       alice = Fixtures.confirmed_user()
       Fixtures.share!(owner, parent, alice, :editor)
-      {:ok, x} = Document.create_sub_document(parent.id, alice)
-      {:ok, c} = Document.create_sub_document(x.id, alice)
+      {:ok, x} = Document.create_sub_document(alice, parent.id)
+      {:ok, c} = Document.create_sub_document(alice, x.id)
 
       # `owner` owns `c` by inheritance, and deletes it
-      :ok = Document.trash_document(c.id, owner)
+      :ok = Document.trash_document(owner, c.id)
       assert c.id in ids(Document.list_trash(owner))
       assert c.id in ids(Document.list_trash(alice))
 
       # `x` leaves `parent`: `owner` has no right on `c` any more
-      {:ok, _} = Document.move_document(x.id, nil, alice)
+      {:ok, _} = Document.move_document(alice, x.id, nil)
 
       refute c.id in ids(Document.list_trash(owner))
-      assert {:error, :not_found} = Document.purge_document(c.id, owner)
-      assert {:error, :not_found} = Document.restore_document(c.id, owner)
+      assert {:error, :not_found} = Document.purge_document(owner, c.id)
+      assert {:error, :not_found} = Document.restore_document(owner, c.id)
       :ok = Document.empty_trash(owner)
       assert Padocs.SqliteRepo.get(Document.Document, c.id)
 
       # its owner still can
-      assert {:ok, _} = Document.restore_document(c.id, alice)
+      assert {:ok, _} = Document.restore_document(alice, c.id)
     end
 
     test "an editor or viewer cannot", %{owner: owner, parent: parent} do
       editor = Fixtures.confirmed_user()
       Fixtures.share!(owner, parent, editor, :editor)
-      :ok = Document.trash_document(parent.id, owner)
+      :ok = Document.trash_document(owner, parent.id)
 
       assert Document.list_trash(editor) == []
-      assert {:error, :not_found} = Document.purge_document(parent.id, editor)
+      assert {:error, :not_found} = Document.purge_document(editor, parent.id)
     end
   end
 
   describe "restore_document/2" do
     test "brings back the document with the sub-documents deleted along",
          %{owner: owner, parent: parent, child: child} do
-      {:ok, grandchild} = Document.create_sub_document(child.id, owner)
+      {:ok, grandchild} = Document.create_sub_document(owner, child.id)
       # deleted before, on its own: it stays in the trash
-      :ok = Document.trash_document(grandchild.id, owner)
-      :ok = Document.trash_document(parent.id, owner)
+      :ok = Document.trash_document(owner, grandchild.id)
+      :ok = Document.trash_document(owner, parent.id)
 
-      assert {:ok, %{deleted_at: nil}} = Document.restore_document(parent.id, owner)
+      assert {:ok, %{deleted_at: nil}} = Document.restore_document(owner, parent.id)
 
-      assert {:ok, _} = Document.get_document(parent.id, owner)
-      assert {:ok, _} = Document.get_document(child.id, owner)
-      assert {:error, :not_found} = Document.get_document(grandchild.id, owner)
+      assert {:ok, _} = Document.get_document(owner, parent.id)
+      assert {:ok, _} = Document.get_document(owner, child.id)
+      assert {:error, :not_found} = Document.get_document(owner, grandchild.id)
       assert ids(Document.list_trash(owner)) == [grandchild.id]
     end
 
     test "only from the user's trash", %{owner: owner, parent: parent, child: child} do
-      :ok = Document.trash_document(parent.id, owner)
+      :ok = Document.trash_document(owner, parent.id)
       stranger = Fixtures.confirmed_user()
 
-      assert {:error, :not_found} = Document.restore_document(parent.id, stranger)
+      assert {:error, :not_found} = Document.restore_document(stranger, parent.id)
       # a sub-document goes back with its parent
-      assert {:error, :not_found} = Document.restore_document(child.id, owner)
-      assert {:error, :not_found} = Document.restore_document("nope", owner)
+      assert {:error, :not_found} = Document.restore_document(owner, child.id)
+      assert {:error, :not_found} = Document.restore_document(owner, "nope")
     end
   end
 
   describe "purge_document/2 and empty_trash/1" do
     test "delete for good", %{owner: owner, parent: parent, child: child} do
       other = Fixtures.create_document!(owner, %{title: "Autre"})
-      :ok = Document.trash_document(parent.id, owner)
-      :ok = Document.trash_document(other.id, owner)
+      :ok = Document.trash_document(owner, parent.id)
+      :ok = Document.trash_document(owner, other.id)
 
-      assert {:error, :not_found} = Document.purge_document(child.id, owner)
-      assert :ok = Document.purge_document(parent.id, owner)
+      assert {:error, :not_found} = Document.purge_document(owner, child.id)
+      assert :ok = Document.purge_document(owner, parent.id)
       refute Padocs.SqliteRepo.get(Document.Document, parent.id)
       refute Padocs.SqliteRepo.get(Document.Document, child.id)
 
@@ -185,14 +216,14 @@ defmodule Padocs.Document.TrashTest do
       Document.opened(owner, child)
       assert ids(Document.list_recent_documents(owner, 2)) == [child.id, parent.id]
 
-      :ok = Document.trash_document(other.id, owner)
+      :ok = Document.trash_document(owner, other.id)
       refute other.id in ids(Document.list_recent_documents(owner))
     end
 
     test "own and shared documents", %{owner: owner, parent: parent, child: child} do
       member = Fixtures.confirmed_user()
       Fixtures.share!(owner, parent, member, :editor)
-      {:ok, theirs} = Document.create_sub_document(parent.id, member)
+      {:ok, theirs} = Document.create_sub_document(member, parent.id)
       own = Fixtures.create_document!(member, %{title: "À moi"})
 
       assert Enum.sort(ids(Document.list_own_documents(member))) ==

@@ -8,7 +8,7 @@ defmodule PadocsWeb.YDocRoomChannel do
     flush_interval_ms: 1_000,
     presence: PadocsWeb.Presence,
     access: Padocs.Document.Access,
-    supervisor: PadocsWeb.DocServerSupervisor,
+    supervisor: Padocs.Document.DocServerSupervisor,
     registry_scope: :doc_servers
   ]
 

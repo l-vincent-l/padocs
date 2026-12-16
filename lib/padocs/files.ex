@@ -29,7 +29,7 @@ defmodule Padocs.Files do
 
   alias Padocs.Document
   alias Padocs.Document.{History, Policy, Update}
-  alias Padocs.Files.{Fetch, Metadata}
+  alias Padocs.Files.{Fetch, Metadata, Store}
   alias Padocs.Files.StoredFile
   alias Padocs.SqliteRepo, as: Repo
 
@@ -44,7 +44,7 @@ defmodule Padocs.Files do
   def max_pending_bytes, do: @max_pending_bytes
 
   @doc "The key of the file of `id` in the storage."
-  def key(id), do: "files/#{id}"
+  defdelegate key(id), to: Store
 
   @doc "The path the browser gets the file of `id` at."
   def url(id), do: "/files/#{id}"
@@ -73,7 +73,7 @@ defmodule Padocs.Files do
   defp check_writable(_user, nil), do: :ok
 
   defp check_writable(user, document_id) do
-    case Document.get_document(document_id, user) do
+    case Document.get_document(user, document_id) do
       {:ok, document} ->
         if Policy.can?(document.role, :write), do: :ok, else: {:error, :forbidden}
 
@@ -108,7 +108,7 @@ defmodule Padocs.Files do
         size: byte_size(data)
       })
 
-    {module, opts} = storage()
+    {module, opts} = Store.storage()
 
     case module.put(opts, key(file.id), data, content_type) do
       :ok ->
@@ -129,7 +129,7 @@ defmodule Padocs.Files do
   """
   def copy(user, url, fetch_opts \\ []) do
     with :ok <- check_pending(user, nil, <<0>>),
-         {:ok, data} <- Fetch.get(url, fetch_opts) do
+         {:ok, data} <- Fetch.get(url, Keyword.put_new(fetch_opts, :max_bytes, @max_bytes)) do
       upload(user, nil, data)
     end
   end
@@ -148,7 +148,7 @@ defmodule Padocs.Files do
   The file of `id`, if `user` (`nil` when not signed in) can read it:
   `{:ok, file}` or `{:error, :not_found}`.
   """
-  def get_readable(id, user) do
+  def get_readable(user, id) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          %StoredFile{deleting_at: nil} = file <- Repo.get(StoredFile, id),
          true <- readable?(file, user) do
@@ -162,19 +162,19 @@ defmodule Padocs.Files do
     do: user != nil and user.id == owner_id
 
   defp readable?(%StoredFile{document_id: document_id}, user) do
-    (user != nil and match?({:ok, _}, Document.get_document(document_id, user))) or
+    (user != nil and match?({:ok, _}, Document.get_document(user, document_id))) or
       Document.public_token(document_id) != nil
   end
 
   @doc "How to send `file` to a browser (see `c:Padocs.Files.Storage.serve/2`)."
   def serve(%StoredFile{id: id}) do
-    {module, opts} = storage()
+    {module, opts} = Store.storage()
     module.serve(opts, key(id))
   end
 
   @doc "The bytes of `file`: `{:ok, data}` or `{:error, reason}`."
   def read(%StoredFile{id: id}) do
-    {module, opts} = storage()
+    {module, opts} = Store.storage()
     module.read(opts, key(id))
   end
 
@@ -182,36 +182,7 @@ defmodule Padocs.Files do
   Puts the files of `ids` that `user` uploaded without document, for an
   import, into the document of `document_id`; the others are left alone.
   """
-  def attach(user, ids, document_id) when is_list(ids) do
-    case for(id <- ids, {:ok, id} <- [Ecto.UUID.cast(id)], do: id) do
-      [] ->
-        :ok
-
-      ids ->
-        deleting? =
-          Repo.exists?(
-            from f in StoredFile,
-              where:
-                f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id) and
-                  not is_nil(f.deleting_at)
-          )
-
-        if deleting? do
-          {:error, :file_deleted}
-        else
-          Repo.update_all(
-            from(f in StoredFile,
-              where:
-                f.id in ^ids and f.owner_id == ^user.id and is_nil(f.document_id) and
-                  is_nil(f.deleting_at)
-            ),
-            set: [document_id: document_id]
-          )
-
-          :ok
-        end
-    end
-  end
+  defdelegate attach(user, ids, document_id), to: Store
 
   @doc """
   Deletes the files of `ids` that `user` uploaded for an import that failed,
@@ -239,7 +210,7 @@ defmodule Padocs.Files do
             set: [deleting_at: now]
           )
 
-        case delete_stored_ids(reserved) do
+        case Store.delete_stored_ids(reserved) do
           [] ->
             :ok
 
@@ -275,51 +246,18 @@ defmodule Padocs.Files do
       )
 
     reserved
-    |> delete_stored_ids()
+    |> Store.delete_stored_ids()
     |> delete_reserved_rows(nil)
   end
 
   @doc "The ids of the files of the documents of `document_ids`."
-  def list_ids([]), do: []
-
-  def list_ids(document_ids) do
-    Repo.all(from f in StoredFile, where: f.document_id in ^document_ids, select: f.id)
-  end
+  defdelegate list_ids(document_ids), to: Store
 
   @doc """
   Deletes the bytes of the files of `ids`, whose rows are gone with their
   documents. A failure is logged: the bytes stay, unreachable.
   """
-  def delete_stored(ids) do
-    _ = delete_stored_ids(ids)
-    :ok
-  end
-
-  defp delete_stored_ids([]), do: []
-
-  defp delete_stored_ids(ids) do
-    {module, opts} = storage()
-
-    ids
-    |> Task.async_stream(
-      fn id -> {id, module.delete(opts, key(id))} end,
-      max_concurrency: 8,
-      ordered: false,
-      timeout: :infinity
-    )
-    |> Enum.reduce([], fn
-      {:ok, {id, :ok}}, acc ->
-        [id | acc]
-
-      {:ok, {id, {:error, reason}}}, acc ->
-        Logger.warning("File #{id} not deleted: #{inspect(reason)}")
-        acc
-
-      {:exit, reason}, acc ->
-        Logger.warning("File deletion task exited: #{inspect(reason)}")
-        acc
-    end)
-  end
+  defdelegate delete_stored(ids), to: Store
 
   ## Files no version uses
 
@@ -380,7 +318,7 @@ defmodule Padocs.Files do
         end)
 
       reserved
-      |> delete_stored_ids()
+      |> Store.delete_stored_ids()
       |> delete_reserved_rows(id)
     else
       _ -> 0
@@ -457,6 +395,4 @@ defmodule Padocs.Files do
     |> Enum.map(&delete_unused/1)
     |> Enum.sum()
   end
-
-  defp storage, do: Application.fetch_env!(:padocs, __MODULE__) |> Keyword.fetch!(:storage)
 end

@@ -8,8 +8,8 @@ defmodule Padocs.Document.SubDocumentTest do
   setup do
     owner = Fixtures.confirmed_user()
     parent = Fixtures.create_document!(owner, %{title: "Projet"})
-    {:ok, child} = Document.create_sub_document(parent.id, owner)
-    {:ok, grandchild} = Document.create_sub_document(child.id, owner)
+    {:ok, child} = Document.create_sub_document(owner, parent.id)
+    {:ok, grandchild} = Document.create_sub_document(owner, child.id)
     %{owner: owner, parent: parent, child: child, grandchild: grandchild}
   end
 
@@ -20,10 +20,10 @@ defmodule Padocs.Document.SubDocumentTest do
 
     viewer = Fixtures.confirmed_user()
     Fixtures.share!(owner, parent, viewer, :viewer)
-    assert {:error, :forbidden} = Document.create_sub_document(parent.id, viewer)
+    assert {:error, :forbidden} = Document.create_sub_document(viewer, parent.id)
 
     stranger = Fixtures.confirmed_user()
-    assert {:error, :forbidden} = Document.create_sub_document(parent.id, stranger)
+    assert {:error, :forbidden} = Document.create_sub_document(stranger, parent.id)
   end
 
   test "the accesses to a document apply to its descendants",
@@ -31,11 +31,11 @@ defmodule Padocs.Document.SubDocumentTest do
     editor = Fixtures.confirmed_user()
     Fixtures.share!(owner, parent, editor, :editor)
 
-    assert {:ok, %{role: :editor}} = Document.get_document(grandchild.id, editor)
+    assert {:ok, %{role: :editor}} = Document.get_document(editor, grandchild.id)
     assert grandchild.id in Enum.map(Document.list_documents(editor), & &1.id)
 
     stranger = Fixtures.confirmed_user()
-    assert {:error, :not_found} = Document.get_document(grandchild.id, stranger)
+    assert {:error, :not_found} = Document.get_document(stranger, grandchild.id)
   end
 
   test "the best role counts, on the document or an ancestor",
@@ -44,8 +44,8 @@ defmodule Padocs.Document.SubDocumentTest do
     Fixtures.share!(owner, parent, member, :viewer)
     Fixtures.share!(owner, child, member, :editor)
 
-    assert {:ok, %{role: :viewer}} = Document.get_document(parent.id, member)
-    assert {:ok, %{role: :editor}} = Document.get_document(child.id, member)
+    assert {:ok, %{role: :viewer}} = Document.get_document(member, parent.id)
+    assert {:ok, %{role: :editor}} = Document.get_document(member, child.id)
   end
 
   test "an access to a sub-document does not give its parent",
@@ -53,17 +53,17 @@ defmodule Padocs.Document.SubDocumentTest do
     member = Fixtures.confirmed_user()
     Fixtures.share!(owner, child, member, :viewer)
 
-    assert {:error, :not_found} = Document.get_document(parent.id, member)
-    assert {:ok, _} = Document.get_document(grandchild.id, member)
+    assert {:error, :not_found} = Document.get_document(member, parent.id)
+    assert {:ok, _} = Document.get_document(member, grandchild.id)
     # the ancestors shown are those the user can read
-    assert [] = Document.list_ancestors(child, member)
-    assert [%{id: id}] = Document.list_ancestors(grandchild, member)
+    assert [] = Document.list_ancestors(member, child)
+    assert [%{id: id}] = Document.list_ancestors(member, grandchild)
     assert id == child.id
   end
 
   test "the ancestors are listed from the root",
        %{owner: owner, parent: parent, child: child, grandchild: grandchild} do
-    assert Enum.map(Document.list_ancestors(grandchild, owner), & &1.id) == [parent.id, child.id]
+    assert Enum.map(Document.list_ancestors(owner, grandchild), & &1.id) == [parent.id, child.id]
   end
 
   test "the DocServer's rights include the inherited roles, and follow their changes",
@@ -96,7 +96,7 @@ defmodule Padocs.Document.SubDocumentTest do
       viewer = Fixtures.confirmed_user()
       Fixtures.share!(owner, parent, viewer, :viewer)
       Fixtures.share!(owner, grandchild, viewer, :editor)
-      {:ok, parent} = Document.get_document(parent.id, viewer)
+      {:ok, parent} = Document.get_document(viewer, parent.id)
 
       assert [%{id: id, role: :viewer, has_children: true} = listed] =
                Document.list_children(viewer, [parent])
@@ -107,9 +107,9 @@ defmodule Padocs.Document.SubDocumentTest do
     end
 
     test "leaves out those in the trash", %{owner: owner, child: child} do
-      {:ok, child} = Document.get_document(child.id, owner)
+      {:ok, child} = Document.get_document(owner, child.id)
       [grandchild] = Document.list_children(owner, [child])
-      :ok = Document.trash_document(grandchild.id, owner)
+      :ok = Document.trash_document(owner, grandchild.id)
 
       assert Document.list_children(owner, [child]) == []
     end
@@ -119,26 +119,26 @@ defmodule Padocs.Document.SubDocumentTest do
     test "moves a document under another, with its descendants",
          %{owner: owner, child: child, grandchild: grandchild} do
       other = Fixtures.create_document!(owner, %{title: "Autre"})
-      Phoenix.PubSub.subscribe(Padocs.PubSub, Padocs.Document.YPersistence.documents_topic())
+      Phoenix.PubSub.subscribe(Padocs.PubSub, Document.user_topic(owner.id))
 
-      assert {:ok, %{parent_id: parent_id}} = Document.move_document(child.id, other.id, owner)
+      assert {:ok, %{parent_id: parent_id}} = Document.move_document(owner, child.id, other.id)
       assert parent_id == other.id
       assert_receive {:document_moved, _, ^parent_id}
 
-      assert Enum.map(Document.list_ancestors(grandchild, owner), & &1.id) == [other.id, child.id]
+      assert Enum.map(Document.list_ancestors(owner, grandchild), & &1.id) == [other.id, child.id]
     end
 
     test "moves a document to the root", %{owner: owner, child: child} do
-      assert {:ok, %{parent_id: nil}} = Document.move_document(child.id, nil, owner)
-      assert {:ok, %{parent_id: nil}} = Document.get_document(child.id, owner)
+      assert {:ok, %{parent_id: nil}} = Document.move_document(owner, child.id, nil)
+      assert {:ok, %{parent_id: nil}} = Document.get_document(owner, child.id)
     end
 
     test "refuses to move a document under itself or a descendant",
          %{owner: owner, parent: parent, child: child, grandchild: grandchild} do
-      assert {:error, :cycle} = Document.move_document(parent.id, parent.id, owner)
-      assert {:error, :cycle} = Document.move_document(parent.id, grandchild.id, owner)
-      assert {:ok, %{parent_id: nil}} = Document.get_document(parent.id, owner)
-      assert {:ok, %{parent_id: parent_id}} = Document.get_document(child.id, owner)
+      assert {:error, :cycle} = Document.move_document(owner, parent.id, parent.id)
+      assert {:error, :cycle} = Document.move_document(owner, parent.id, grandchild.id)
+      assert {:ok, %{parent_id: nil}} = Document.get_document(owner, parent.id)
+      assert {:ok, %{parent_id: parent_id}} = Document.get_document(owner, child.id)
       assert parent_id == parent.id
     end
 
@@ -147,25 +147,25 @@ defmodule Padocs.Document.SubDocumentTest do
       editor = Fixtures.confirmed_user()
       Fixtures.share!(owner, parent, editor, :editor)
       own = Fixtures.create_document!(editor)
-      assert {:error, :forbidden} = Document.move_document(child.id, own.id, editor)
+      assert {:error, :forbidden} = Document.move_document(editor, child.id, own.id)
 
       reader = Fixtures.create_document!(editor)
       Fixtures.share!(editor, reader, owner, :viewer)
-      assert {:error, :forbidden} = Document.move_document(child.id, reader.id, owner)
+      assert {:error, :forbidden} = Document.move_document(owner, child.id, reader.id)
 
-      assert {:error, :forbidden} = Document.move_document(child.id, "nope", owner)
+      assert {:error, :forbidden} = Document.move_document(owner, child.id, "nope")
     end
 
     test "to the root, needs to own the document, not only by inheritance",
          %{owner: owner, child: child} do
       member = Fixtures.confirmed_user()
       Fixtures.share!(owner, child, member, :editor)
-      {:ok, own} = Document.create_sub_document(child.id, member)
+      {:ok, own} = Document.create_sub_document(member, child.id)
 
       # `owner` owns `own` by inheritance: at the root, it would no longer be theirs
-      assert {:ok, %{role: :owner}} = Document.get_document(own.id, owner)
-      assert {:error, :forbidden} = Document.move_document(own.id, nil, owner)
-      assert {:ok, _} = Document.move_document(own.id, nil, member)
+      assert {:ok, %{role: :owner}} = Document.get_document(owner, own.id)
+      assert {:error, :forbidden} = Document.move_document(owner, own.id, nil)
+      assert {:ok, _} = Document.move_document(member, own.id, nil)
     end
 
     test "broadcasts the roles it changes, on the documents moved",
@@ -180,7 +180,7 @@ defmodule Padocs.Document.SubDocumentTest do
         Phoenix.PubSub.subscribe(Padocs.PubSub, Document.members_topic(document.id))
       end
 
-      {:ok, _} = Document.move_document(child.id, other.id, owner)
+      {:ok, _} = Document.move_document(owner, child.id, other.id)
 
       {child_id, grandchild_id, editor_id, viewer_id} =
         {child.id, grandchild.id, editor.id, viewer.id}
@@ -221,7 +221,7 @@ defmodule Padocs.Document.SubDocumentTest do
          %{owner: owner, parent: parent, child: child} do
       member = Fixtures.confirmed_user()
       Fixtures.share!(owner, child, member, :editor)
-      {:ok, own} = Document.create_sub_document(child.id, member)
+      {:ok, own} = Document.create_sub_document(member, child.id)
       reader = Fixtures.confirmed_user()
       Fixtures.share!(owner, parent, reader, :viewer)
 

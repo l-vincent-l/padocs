@@ -19,13 +19,14 @@ defmodule Padocs.Files.Fetch do
   """
 
   @max_redirects 5
+  @default_max_bytes 10_000_000
 
   @doc """
   The bytes at `url`: `{:ok, data}` or `{:error, reason}`, among
   `:invalid_url`, `:forbidden_address`, `:unreachable`, `:too_large`,
   `:timeout`, `:too_many_redirects`, `{:http_status, status}`. Options:
 
-    * `:max_bytes` (default `Padocs.Files.max_bytes/0`);
+    * `:max_bytes` (default 10 MB);
     * `:timeout_ms` (default 15 s), for the whole, redirects included;
     * `:allowed_address?` - a function telling whether an address may be
       reached, by default `public_address?/1`; for the tests.
@@ -33,7 +34,7 @@ defmodule Padocs.Files.Fetch do
   def get(url, opts \\ []) do
     opts =
       opts
-      |> Keyword.put_new(:max_bytes, Padocs.Files.max_bytes())
+      |> Keyword.put_new(:max_bytes, @default_max_bytes)
       |> Keyword.put_new(:allowed_address?, &public_address?/1)
       |> Keyword.put(:deadline, now_ms() + Keyword.get(opts, :timeout_ms, 15_000))
 
