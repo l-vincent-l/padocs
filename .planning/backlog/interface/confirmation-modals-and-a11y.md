@@ -10,10 +10,8 @@ regenerate/disable public link, restore version) currently use
 - Make "Put in the trash" an immediate action with an "Undo" button in the
   flash instead of prompting beforehand.
 
-## Modal focus trap and menu keyboard navigation
+## Menu keyboard navigation and `aria-expanded`
 
-- Dialogs (`SearchModal`, `#move-modal`, `#share-modal`, `#history-panel`)
-  lack a `Tab` focus trap and do not restore focus to their trigger on close.
 - `#document-actions-menu` declares `role="menu"` without `↑`/`↓` arrow
   navigation.
 - `#new-document-more` and `#sidebar-scope-button` do not toggle
