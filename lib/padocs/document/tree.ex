@@ -148,12 +148,12 @@ defmodule Padocs.Document.Tree do
       end)
 
     case result do
-      {:ok, {:reordered, document, parent_id, ids}} ->
-        broadcast_children(parent_id, ids)
+      {:ok, {:reordered, document, parent_id, ids, user_ids}} ->
+        broadcast_children(parent_id, ids, user_ids)
         {:ok, document}
 
-      {:ok, {:moved, document, changes, children, user_ids}} ->
-        broadcast_move(document, changes, children, user_ids)
+      {:ok, {:moved, document, changes, children, children_user_ids, user_ids}} ->
+        broadcast_move(document, changes, children, children_user_ids, user_ids)
         {:ok, document}
 
       error ->
@@ -184,8 +184,8 @@ defmodule Padocs.Document.Tree do
         move_document_in_tx(user, document, parent_id, position)
       end)
 
-    with {:ok, {:moved, document, changes, children, user_ids}} <- result do
-      broadcast_move(document, changes, children, user_ids)
+    with {:ok, {:moved, document, changes, children, children_user_ids, user_ids}} <- result do
+      broadcast_move(document, changes, children, children_user_ids, user_ids)
       {:ok, document}
     end
   end
@@ -204,10 +204,11 @@ defmodule Padocs.Document.Tree do
          true <- Policy.can?(parent.role, :write),
          {:ok, index, others} <- sibling_index(parent_id, document.id, sibling_id, place) do
       ids = put_position(parent_id, document.id, index, others)
+      user_ids = Queries.subtree_access_user_ids(parent_id, [parent_id | ids])
 
       {:ok,
        {:reordered, %{document | position: Enum.find_index(ids, &(&1 == document.id))}, parent_id,
-        ids}}
+        ids, user_ids}}
     else
       {:parent, _} -> {:error, :forbidden}
       {:error, :not_found} -> {:error, :not_found}
@@ -256,12 +257,10 @@ defmodule Padocs.Document.Tree do
   end
 
   # The pages showing them follow the new order (see user_topic/1).
-  defp broadcast_children(nil, _ids), do: :ok
+  defp broadcast_children(nil, _ids, _user_ids), do: :ok
 
-  defp broadcast_children(parent_id, ids) do
-    parent_id
-    |> Queries.subtree_access_user_ids([parent_id | ids])
-    |> Queries.broadcast_to_users({:children_reordered, parent_id, ids})
+  defp broadcast_children(parent_id, ids, user_ids) do
+    Queries.broadcast_to_users(user_ids, {:children_reordered, parent_id, ids})
   end
 
   defp move_document_in_tx(user, document, parent_id, position) do
@@ -292,6 +291,13 @@ defmodule Padocs.Document.Tree do
 
         children = put_position(parent_id, document.id, index, others)
 
+        children_user_ids =
+          if parent_id do
+            Enum.uniq(Map.keys(new_parent_ranks) ++ Queries.direct_access_user_ids(children))
+          else
+            []
+          end
+
         user_ids =
           Map.keys(old_parent_ranks) ++
             Map.keys(new_parent_ranks) ++
@@ -301,7 +307,7 @@ defmodule Padocs.Document.Tree do
 
         {:ok,
          {:moved, %{document | parent_id: parent_id, position: position}, changes, children,
-          Enum.uniq(user_ids)}}
+          children_user_ids, Enum.uniq(user_ids)}}
       end
     else
       {:error, :forbidden}
@@ -313,9 +319,9 @@ defmodule Padocs.Document.Tree do
 
   defp resolve_position(_parent_id, _document_id, position), do: {:ok, position, nil}
 
-  defp broadcast_move(document, changes, children, user_ids) do
+  defp broadcast_move(document, changes, children, children_user_ids, user_ids) do
     for {id, user_id, role} <- changes, do: Queries.broadcast_role(id, user_id, role)
-    broadcast_children(document.parent_id, children)
+    broadcast_children(document.parent_id, children, children_user_ids)
     Queries.broadcast_to_users(user_ids, {:document_moved, document.id, document.parent_id})
   end
 
