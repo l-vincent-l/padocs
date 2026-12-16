@@ -15,12 +15,10 @@
 button's background stays `bg-base-100`, making the `…` icon invisible while
 the menu is open.
 
-### Dark theme in BlockNote and matching topbar
+### Dark theme in BlockNote
 
 `blocknote.tsx` passes `theme="light"` unconditionally to `<BlockNoteView>`
-(leaving some Mantine and native controls in light scheme in dark mode), and
-`topbar` in `app.js` still uses Phoenix's default `#29d` cyan instead of the
-theme's `--color-primary`.
+(leaving some Mantine and native controls in light scheme in dark mode).
 
 ### Share modal public link and "(you)" label
 
@@ -36,13 +34,11 @@ small muted text contrast and weights.
 
 ## Layout & mobile
 
-### Reading margins and metadata row on mobile
+### Metadata row on mobile
 
-`px-[54px]` on the document header and skeleton (and in `PublicDocumentLive`)
-takes 108 px of horizontal padding on narrow screens: reduce it on small
-viewports. Under the title on mobile, tags, the wrapped date, and `#viewers`
-split onto up to four lines (leaving the avatar alone on the last line), and
-the always-visible tag `×` buttons sit very close to the clickable tag labels.
+Under the title on mobile, tags, the wrapped date, and `#viewers` split onto
+up to four lines (leaving the avatar alone on the last line), and the
+always-visible tag `×` buttons sit very close to the clickable tag labels.
 
 ### Tags under the title on mobile
 
