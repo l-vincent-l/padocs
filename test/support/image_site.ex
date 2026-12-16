@@ -1,6 +1,6 @@
 defmodule Padocs.ImageSite do
   @moduledoc """
-  A site serving images for the tests of `Padocs.Files.Fetch`, on the
+  A site serving images for the tests of `PadocsWeb.FileController`, on the
   loopback (see `start/0`): `/plain.png`, a redirect (`/redirect?to=…`),
   endless redirects (`/loop`), a
   body too large (`/large`), a slow reply (`/slow`), a missing page

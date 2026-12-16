@@ -56,7 +56,7 @@ defmodule PadocsWeb.FileController do
   end
 
   # For the tests, which serve the images from the loopback
-  defp fetch_options, do: Application.get_env(:padocs, Padocs.Files.Fetch, [])
+  defp fetch_options, do: Application.get_env(:padocs, SafeFetch, [])
 
   # The body, at most one byte more than a file may have, to tell it is too
   # large.
@@ -71,16 +71,33 @@ defmodule PadocsWeb.FileController do
   defp error(conn, reason) do
     status =
       case reason do
-        :forbidden -> :forbidden
-        :too_large -> :request_entity_too_large
-        :too_many_pending -> :too_many_requests
-        :unsupported_type -> :unsupported_media_type
-        :storage -> :service_unavailable
+        :forbidden ->
+          :forbidden
+
+        :too_large ->
+          :request_entity_too_large
+
+        :too_many_pending ->
+          :too_many_requests
+
+        :unsupported_type ->
+          :unsupported_media_type
+
+        :storage ->
+          :service_unavailable
+
         # the site of an image to copy
-        reason when reason in [:forbidden_address, :invalid_url] -> :unprocessable_entity
-        reason when reason in [:unreachable, :timeout, :too_many_redirects] -> :bad_gateway
-        {:http_status, _} -> :bad_gateway
-        _ -> :bad_request
+        reason when reason in [:forbidden_address, :invalid_url, :insecure_credentials] ->
+          :unprocessable_entity
+
+        reason when reason in [:unreachable, :timeout, :too_many_redirects] ->
+          :bad_gateway
+
+        {:http_status, _} ->
+          :bad_gateway
+
+        _ ->
+          :bad_request
       end
 
     conn |> put_status(status) |> json(%{error: error_name(reason)})
