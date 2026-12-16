@@ -187,11 +187,11 @@ defmodule PadocsWeb.FileControllerTest do
   describe "copy of an image on another site" do
     setup do
       # the site of the tests is on the loopback, which the guard refuses
-      Application.put_env(:padocs, Padocs.Files.Fetch,
-        allowed_address?: &(&1 == {127, 0, 0, 1} or Padocs.Files.Fetch.public_address?(&1))
+      Application.put_env(:padocs, SafeFetch,
+        allowed_address?: &(&1 == {127, 0, 0, 1} or SafeFetch.public_address?(&1))
       )
 
-      on_exit(fn -> Application.delete_env(:padocs, Padocs.Files.Fetch) end)
+      on_exit(fn -> Application.delete_env(:padocs, SafeFetch) end)
       %{site: Padocs.ImageSite.start()}
     end
 

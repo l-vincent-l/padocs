@@ -9,7 +9,7 @@ defmodule Padocs.Files do
   PNG, JPEG, GIF and WebP images are taken, recognized by their first bytes
   whatever the browser says (no SVG, which could hold scripts), up to
   `max_bytes/0`, and stored without their metadata (a photo's GPS position,
-  see `Padocs.Files.Metadata`).
+  see `ImageStrip`).
 
   A file is read by whoever can read its document, or by anyone while the
   document has a public link (its id is only found in the document); a file
@@ -29,8 +29,7 @@ defmodule Padocs.Files do
 
   alias Padocs.Document
   alias Padocs.Document.{History, Policy, Update}
-  alias Padocs.Files.{Fetch, Metadata, Store}
-  alias Padocs.Files.StoredFile
+  alias Padocs.Files.{Store, StoredFile}
   alias Padocs.SqliteRepo, as: Repo
 
   @max_bytes 10_000_000
@@ -60,7 +59,7 @@ defmodule Padocs.Files do
     with :ok <- check_writable(user, document_id),
          :ok <- check_size(data),
          {:ok, content_type} <- image_type(data),
-         {:ok, data} <- Metadata.strip(data, content_type),
+         {:ok, data} <- ImageStrip.strip(data, content_type),
          :ok <- check_pending(user, document_id, data) do
       store(user, document_id, data, content_type)
     end
@@ -124,12 +123,17 @@ defmodule Padocs.Files do
   @doc """
   Copies the image at `url`, an external link of a file `user` imports,
   without document until the import creates it (see `upload/3`), the
-  download guarded by `Padocs.Files.Fetch`. `{:ok, file}`, or
-  `{:error, reason}`: those of `upload/3` and of `Padocs.Files.Fetch.get/2`.
+  download guarded by `SafeFetch`. `{:ok, file}`, or
+  `{:error, reason}`: those of `upload/3` and of `SafeFetch.get/2`.
   """
   def copy(user, url, fetch_opts \\ []) do
+    opts =
+      fetch_opts
+      |> Keyword.put_new(:max_bytes, @max_bytes)
+      |> Keyword.put_new(:headers, [{"user-agent", "Padocs"}, {"accept", "image/*"}])
+
     with :ok <- check_pending(user, nil, <<0>>),
-         {:ok, data} <- Fetch.get(url, Keyword.put_new(fetch_opts, :max_bytes, @max_bytes)) do
+         {:ok, data} <- SafeFetch.get(url, opts) do
       upload(user, nil, data)
     end
   end
@@ -138,11 +142,7 @@ defmodule Padocs.Files do
   The type of an image by its first bytes: `{:ok, content_type}`, or
   `{:error, :unsupported_type}`.
   """
-  def image_type(<<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, _::binary>>), do: {:ok, "image/png"}
-  def image_type(<<0xFF, 0xD8, 0xFF, _::binary>>), do: {:ok, "image/jpeg"}
-  def image_type(<<"GIF8", v, "a", _::binary>>) when v in [?7, ?9], do: {:ok, "image/gif"}
-  def image_type(<<"RIFF", _size::32, "WEBP", _::binary>>), do: {:ok, "image/webp"}
-  def image_type(_data), do: {:error, :unsupported_type}
+  def image_type(data), do: ImageStrip.detect(data)
 
   @doc """
   The file of `id`, if `user` (`nil` when not signed in) can read it:
