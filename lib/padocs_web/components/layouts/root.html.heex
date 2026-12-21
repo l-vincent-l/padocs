@@ -36,13 +36,23 @@
           });
         };
 
+        const readStore = (key) => {
+          try { return localStorage.getItem(key); } catch { return null; }
+        };
+        const writeStore = (key, value) => {
+          try { localStorage.setItem(key, value); } catch {}
+        };
+        const removeStore = (key) => {
+          try { localStorage.removeItem(key); } catch {}
+        };
+
         const setTheme = (theme) => {
           if (theme === "system") {
-            localStorage.removeItem("phx:theme");
+            removeStore("phx:theme");
             root.setAttribute("data-theme", systemTheme());
             root.setAttribute("data-theme-source", "system");
           } else {
-            localStorage.setItem("phx:theme", theme);
+            writeStore("phx:theme", theme);
             root.setAttribute("data-theme", theme);
             root.setAttribute("data-theme-source", "user");
           }
@@ -51,26 +61,26 @@
 
         const setPalette = (palette) => {
           const valid = palette === "prune" ? "prune" : "braun";
-          localStorage.setItem("phx:palette", valid);
+          writeStore("phx:palette", valid);
           root.setAttribute("data-palette", valid);
           syncButtons();
         };
 
         const setLayout = (layout) => {
           const valid = layout === "full" ? "full" : "sheet";
-          localStorage.setItem("phx:layout", valid);
+          writeStore("phx:layout", valid);
           root.setAttribute("data-layout", valid);
           syncButtons();
         };
 
         if (!root.hasAttribute("data-theme")) {
-          setTheme(localStorage.getItem("phx:theme") || "system");
+          setTheme(readStore("phx:theme") || "system");
         }
         if (!root.hasAttribute("data-palette")) {
-          setPalette(localStorage.getItem("phx:palette") || "braun");
+          setPalette(readStore("phx:palette") || "braun");
         }
         if (!root.hasAttribute("data-layout")) {
-          setLayout(localStorage.getItem("phx:layout") || "sheet");
+          setLayout(readStore("phx:layout") || "sheet");
         }
 
         window.addEventListener("DOMContentLoaded", syncButtons);

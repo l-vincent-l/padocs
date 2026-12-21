@@ -1317,7 +1317,7 @@ msgstr "Palette"
 #: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Server down"
-msgstr "Serveur"
+msgstr "Serveur indisponible"
 
 #: lib/padocs_web/live/document_live.ex
 #, elixir-autogen, elixir-format

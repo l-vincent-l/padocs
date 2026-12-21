@@ -314,7 +314,7 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
                   class={[
                     "select select-xs w-28",
                     if(member.role == :editor,
-                      do: "border-primary bg-primary text-primary-content",
+                      do: "border-primary! bg-primary! text-primary-content",
                       else: "border-(--color-border-strong) bg-base-100 text-base-content"
                     )
                   ]}

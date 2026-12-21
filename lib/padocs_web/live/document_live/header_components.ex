@@ -210,7 +210,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
   # `data-state`, while the sibling tooltip stays reactive for `@last_update`.
   def sync_indicator(assigns) do
     ~H"""
-    <div class="group/sync relative hidden md:inline-flex">
+    <div class="group/sync relative inline-flex">
       <span id="sync-pill-box" phx-update="ignore" class="inline-flex">
         <button
           id="sync-pill"
@@ -221,7 +221,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
           phx-click="open_history"
           aria-describedby="last-update"
           class={[
-            "group/state inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[2px] border border-(--color-border) bg-(--color-surface-subtle) px-2 font-mono text-[10.5px] uppercase tracking-wider text-base-content/75 transition-colors",
+            "group/state inline-flex h-7 w-7 cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-(--color-border) bg-(--color-surface-subtle) font-mono text-[10.5px] uppercase tracking-wider text-base-content/75 transition-colors md:w-auto md:px-2",
             "hover:border-(--color-border-strong) hover:bg-base-100 hover:text-base-content",
             "data-[state=offline]:border-warning data-[state=offline]:bg-warning/25 data-[state=offline]:text-base-content",
             "data-[state=server_down]:border-error data-[state=server_down]:bg-error/15 data-[state=server_down]:text-error"
@@ -236,11 +236,13 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
             ]}
             aria-hidden="true"
           ></span>
-          <span class="hidden group-data-[state=synced]/state:inline">{gettext("Synced")}</span>
-          <span class="hidden group-data-[state=syncing]/state:inline">{gettext("Syncing…")}</span>
-          <span class="hidden group-data-[state=offline]/state:inline">{gettext("Offline")}</span>
-          <span class="hidden group-data-[state=server_down]/state:inline">
-            {gettext("Server down")}
+          <span class="sr-only md:not-sr-only">
+            <span class="hidden group-data-[state=synced]/state:inline">{gettext("Synced")}</span>
+            <span class="hidden group-data-[state=syncing]/state:inline">{gettext("Syncing…")}</span>
+            <span class="hidden group-data-[state=offline]/state:inline">{gettext("Offline")}</span>
+            <span class="hidden group-data-[state=server_down]/state:inline">
+              {gettext("Server down")}
+            </span>
           </span>
         </button>
       </span>

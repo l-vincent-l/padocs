@@ -151,7 +151,7 @@ defmodule PadocsWeb.SearchModal do
               aria-expanded="true"
               aria-autocomplete="list"
               aria-controls="search-results"
-              class="min-w-28 grow bg-transparent text-[14.5px] outline-none placeholder:text-base-content/65"
+              class="min-w-28 grow rounded-[2px] bg-transparent text-[14.5px] placeholder:text-base-content/65"
             />
             <span
               :if={@loading?}
