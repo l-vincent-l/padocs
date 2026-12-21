@@ -2,9 +2,9 @@ defmodule PadocsWeb.PreferencesLive do
   @moduledoc """
   The preferences of the signed-in user: the language of the interface
   (posted to `PadocsWeb.LocaleController`, which keeps it on their account
-  and comes back here), the theme (kept in this browser, see the root
-  layout), signing out, and sending again the link confirming the address
-  when it is not confirmed yet.
+  and comes back here), the theme, palette and document layout (kept in this
+  browser, see the root layout), signing out, and sending again the link
+  confirming the address when it is not confirmed yet.
   """
   use PadocsWeb, :live_view
 
@@ -13,20 +13,23 @@ defmodule PadocsWeb.PreferencesLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user}>
-      <div id="preferences" class="space-y-8">
+      <div
+        id="preferences"
+        class="space-y-7 rounded-[3px] border border-(--color-border-strong) bg-base-100 p-6 shadow-sheet sm:p-8"
+      >
         <div>
           <.link
             id="preferences-back"
             navigate={~p"/documents"}
-            class="inline-flex items-center gap-1 text-xs text-base-content/70 transition-colors hover:text-base-content"
+            class="inline-flex items-center gap-1 font-mono text-xs text-base-content/65 transition-colors hover:text-base-content"
           >
             <.icon name="hero-arrow-left-micro" class="size-4" /> {gettext("Back to the documents")}
           </.link>
-          <h1 class="mt-2 text-xl uppercase">{gettext("Preferences")}</h1>
+          <h1 class="mt-2 text-2xl font-semibold tracking-tight">{gettext("Preferences")}</h1>
         </div>
 
         <.section id="preferences-language" title={gettext("Language")}>
-          <p class="text-xs text-base-content/70">
+          <p class="text-xs text-base-content/65">
             {gettext("The language of the interface and of the emails you receive.")}
           </p>
           <.form
@@ -51,7 +54,7 @@ defmodule PadocsWeb.PreferencesLive do
         </.section>
 
         <.section id="preferences-theme" title={gettext("Theme")}>
-          <p class="text-xs text-base-content/70">
+          <p class="text-xs text-base-content/65">
             {gettext("Kept in this browser.")}
           </p>
           <%!-- The theme chosen marks its button through the attributes of
@@ -61,25 +64,82 @@ defmodule PadocsWeb.PreferencesLive do
               id="theme-system"
               phx-click={JS.dispatch("phx:set-theme")}
               data-phx-theme="system"
-              class="[[data-theme-source=system]_&]:border-base-content [[data-theme-source=system]_&]:bg-base-300"
+              class="[[data-theme-source=system]_&]:border-primary [[data-theme-source=system]_&]:bg-accent [[data-theme-source=system]_&]:font-medium"
             >
-              <.icon name="hero-computer-desktop" class="size-5" /> {gettext("System")}
+              <.icon name="hero-computer-desktop" class="size-4" /> {gettext("System")}
             </.choice>
             <.choice
               id="theme-light"
               phx-click={JS.dispatch("phx:set-theme")}
               data-phx-theme="light"
-              class="[[data-theme-source=user][data-theme=light]_&]:border-base-content [[data-theme-source=user][data-theme=light]_&]:bg-base-300"
+              class="[[data-theme-source=user][data-theme=light]_&]:border-primary [[data-theme-source=user][data-theme=light]_&]:bg-accent [[data-theme-source=user][data-theme=light]_&]:font-medium"
             >
-              <.icon name="hero-sun" class="size-5" /> {gettext("Light")}
+              <.icon name="hero-sun" class="size-4" /> {gettext("Light")}
             </.choice>
             <.choice
               id="theme-dark"
               phx-click={JS.dispatch("phx:set-theme")}
               data-phx-theme="dark"
-              class="[[data-theme-source=user][data-theme=dark]_&]:border-base-content [[data-theme-source=user][data-theme=dark]_&]:bg-base-300"
+              class="[[data-theme-source=user][data-theme=dark]_&]:border-primary [[data-theme-source=user][data-theme=dark]_&]:bg-accent [[data-theme-source=user][data-theme=dark]_&]:font-medium"
             >
-              <.icon name="hero-moon" class="size-5" /> {gettext("Dark")}
+              <.icon name="hero-moon" class="size-4" /> {gettext("Dark")}
+            </.choice>
+          </div>
+        </.section>
+
+        <.section id="preferences-palette" title={gettext("Palette")}>
+          <p class="text-xs text-base-content/65">
+            {gettext("The colors of the interface, kept in this browser.")}
+          </p>
+          <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <.choice
+              id="palette-braun"
+              phx-click={JS.dispatch("phx:set-palette")}
+              data-phx-palette="braun"
+              class="justify-start px-3.5 [[data-palette=braun]_&]:border-primary [[data-palette=braun]_&]:bg-accent [[data-palette=braun]_&]:font-medium"
+            >
+              <span class="flex items-center gap-1" aria-hidden="true">
+                <span class="size-3.5 rounded-[2px] border border-black/15 bg-[#e4e4de]" />
+                <span class="size-3.5 rounded-[2px] border border-black/15 bg-[#c24115]" />
+              </span>
+              <span>{gettext("Atelier Braun")}</span>
+            </.choice>
+            <.choice
+              id="palette-prune"
+              phx-click={JS.dispatch("phx:set-palette")}
+              data-phx-palette="prune"
+              class="justify-start px-3.5 [[data-palette=prune]_&]:border-primary [[data-palette=prune]_&]:bg-accent [[data-palette=prune]_&]:font-medium"
+            >
+              <span class="flex items-center gap-1" aria-hidden="true">
+                <span class="size-3.5 rounded-[2px] border border-black/15 bg-[#e6e4ec]" />
+                <span class="size-3.5 rounded-[2px] border border-black/15 bg-[#250e51]" />
+                <span class="size-3.5 rounded-[2px] border border-black/15 bg-[#dacff3]" />
+              </span>
+              <span>{gettext("Atelier Prune")}</span>
+            </.choice>
+          </div>
+        </.section>
+
+        <.section id="preferences-layout" title={gettext("Document layout")}>
+          <p class="text-xs text-base-content/65">
+            {gettext("How documents are framed on wide screens, kept in this browser.")}
+          </p>
+          <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <.choice
+              id="layout-sheet"
+              phx-click={JS.dispatch("phx:set-layout")}
+              data-phx-layout="sheet"
+              class="justify-start px-3.5 [[data-layout=sheet]_&]:border-primary [[data-layout=sheet]_&]:bg-accent [[data-layout=sheet]_&]:font-medium"
+            >
+              <.icon name="hero-document" class="size-4" /> {gettext("Framed sheet")}
+            </.choice>
+            <.choice
+              id="layout-full"
+              phx-click={JS.dispatch("phx:set-layout")}
+              data-phx-layout="full"
+              class="justify-start px-3.5 [[data-layout=full]_&]:border-primary [[data-layout=full]_&]:bg-accent [[data-layout=full]_&]:font-medium"
+            >
+              <.icon name="hero-arrows-pointing-out" class="size-4" /> {gettext("Full width")}
             </.choice>
           </div>
         </.section>
@@ -87,14 +147,14 @@ defmodule PadocsWeb.PreferencesLive do
         <.section id="preferences-account" title={gettext("Account")}>
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
-              <p class="text-xs text-base-content/70">{gettext("Email address")}</p>
-              <p id="account-email" class="truncate">{@current_user.email}</p>
+              <p class="font-mono text-xs text-base-content/65">{gettext("Email address")}</p>
+              <p id="account-email" class="truncate text-sm font-medium">{@current_user.email}</p>
             </div>
             <.link
               id="sign-out"
               href={~p"/sign-out"}
               method="delete"
-              class="btn btn-sm border-base-content bg-base-100 hover:bg-error hover:text-error-content"
+              class="btn btn-sm hover:border-error hover:bg-error hover:text-error-content"
             >
               <.icon name="hero-arrow-right-start-on-rectangle" class="size-4" />
               {gettext("Sign out")}
@@ -103,10 +163,10 @@ defmodule PadocsWeb.PreferencesLive do
           <div
             :if={is_nil(@current_user.confirmed_at)}
             id="account-unconfirmed"
-            class="mt-4 flex flex-wrap items-center justify-between gap-3 border-2 border-warning bg-warning/15 px-3 py-2.5"
+            class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-warning bg-warning/10 px-3.5 py-2.5"
           >
             <p class="flex min-w-0 items-center gap-2 text-xs">
-              <.icon name="hero-exclamation-triangle" class="size-4 shrink-0" />
+              <.icon name="hero-exclamation-triangle" class="size-4 shrink-0 text-warning" />
               <%= cond do %>
                 <% @confirmation_sent -> %>
                   {gettext("A new confirmation link is on its way to your inbox.")}
@@ -125,7 +185,7 @@ defmodule PadocsWeb.PreferencesLive do
               phx-click="resend_confirmation"
               phx-disable-with={gettext("Sending…")}
               disabled={@confirmation_sent}
-              class="btn btn-sm border-base-content bg-base-100 hover:bg-base-300 hover:text-base-content disabled:opacity-60"
+              class="btn btn-sm disabled:opacity-60"
             >
               <.icon
                 name={if(@confirmation_sent, do: "hero-check", else: "hero-envelope")}
@@ -153,16 +213,21 @@ defmodule PadocsWeb.PreferencesLive do
     <section
       id={@id}
       aria-labelledby={"#{@id}-title"}
-      class="border-t-2 border-dotted border-base-content/40 pt-4"
+      class="border-t border-(--color-border) pt-5"
     >
-      <h2 id={"#{@id}-title"} class="mb-1 text-sm uppercase">{@title}</h2>
+      <h2
+        id={"#{@id}-title"}
+        class="mb-1 font-mono text-xs font-medium uppercase tracking-wider text-base-content/70"
+      >
+        {@title}
+      </h2>
       {render_slot(@inner_block)}
     </section>
     """
   end
 
   # A button among several, the one chosen marked: by `pressed`, or by its
-  # `class` (the theme).
+  # `class` (the theme, palette, or layout).
   attr :id, :string, required: true
   attr :pressed, :boolean, default: nil
   attr :class, :any, default: nil
@@ -177,11 +242,11 @@ defmodule PadocsWeb.PreferencesLive do
       type={@type}
       aria-pressed={@pressed != nil && to_string(@pressed)}
       class={[
-        "flex cursor-pointer items-center justify-center gap-2 border-2 px-3 py-2.5 text-sm transition",
-        "hover:-translate-y-px hover:border-base-content motion-reduce:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-base-content",
+        "flex cursor-pointer items-center justify-center gap-2 rounded-[3px] border px-3 py-2.5 text-sm transition-colors",
+        "hover:border-(--color-border-strong) hover:bg-(--color-surface-subtle) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
         if(@pressed,
-          do: "border-base-content bg-base-300 font-medium",
-          else: "border-base-content/30 bg-base-100"
+          do: "border-primary bg-accent font-medium",
+          else: "border-(--color-border) bg-base-100"
         ),
         @class
       ]}

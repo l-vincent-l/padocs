@@ -180,8 +180,8 @@ defmodule PadocsWeb.AuthHTML do
   defp auth_page(assigns) do
     ~H"""
     <Layouts.app flash={@flash}>
-      <section class="mx-auto flex w-full max-w-sm flex-col gap-4 border-2 border-base-content bg-base-100 p-5 shadow-hard sm:p-6">
-        <h1 class="text-xl uppercase">{@title}</h1>
+      <section class="mx-auto flex w-full max-w-sm flex-col gap-4 rounded-[4px] border border-(--color-border-strong) bg-base-100 p-6 shadow-sheet">
+        <h1 class="text-xl font-semibold tracking-tight">{@title}</h1>
         {render_slot(@inner_block)}
       </section>
     </Layouts.app>

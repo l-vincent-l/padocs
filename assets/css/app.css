@@ -18,40 +18,40 @@
   themes: false;
 }
 
-/* The look of terriblesoftware.org: a monospace font, deep purple ink on a
-   pinkish white page, lavender accents, square corners, 2px borders and hard
-   shadows. The dark theme swaps ink and page. */
+/* Default palette: Atelier Braun (mineral gray chrome, pure white document
+   sheet, carbon ink, and Braun/Olivetti vermilion accents). The Prune palette
+   overrides these tokens below via [data-palette="prune"]. */
 @plugin "daisyui/packages/bundle/daisyui-theme" {
   name: "light";
   default: true;
   prefersdark: false;
   color-scheme: "light";
-  --color-base-100: #fff8f8;
-  --color-base-200: #f2e6f1;
-  --color-base-300: #dacff3;
-  --color-base-content: #250e51;
-  --color-primary: #250e51;
-  --color-primary-content: #fff8f8;
-  --color-secondary: #dacff3;
-  --color-secondary-content: #250e51;
-  --color-accent: #dacff3;
-  --color-accent-content: #250e51;
-  --color-neutral: #250e51;
-  --color-neutral-content: #fff8f8;
-  --color-info: #3b2a8f;
-  --color-info-content: #fff8f8;
-  --color-success: #1d6b52;
-  --color-success-content: #fff8f8;
+  --color-base-100: #ffffff;
+  --color-base-200: #eeeeea;
+  --color-base-300: #e3e3dc;
+  --color-base-content: #161614;
+  --color-primary: #c24115;
+  --color-primary-content: #ffffff;
+  --color-secondary: #e4e4de;
+  --color-secondary-content: #161614;
+  --color-accent: #faeae4;
+  --color-accent-content: #161614;
+  --color-neutral: #161614;
+  --color-neutral-content: #ffffff;
+  --color-info: #2563eb;
+  --color-info-content: #ffffff;
+  --color-success: #2c7a56;
+  --color-success-content: #ffffff;
   --color-warning: #ffd84d;
-  --color-warning-content: #250e51;
-  --color-error: #b3123d;
-  --color-error-content: #fff8f8;
-  --radius-selector: 0;
-  --radius-field: 0;
-  --radius-box: 0;
+  --color-warning-content: #161614;
+  --color-error: #b91c1c;
+  --color-error-content: #ffffff;
+  --radius-selector: 0.1875rem;
+  --radius-field: 0.1875rem;
+  --radius-box: 0.25rem;
   --size-selector: 0.25rem;
   --size-field: 0.25rem;
-  --border: 2px;
+  --border: 1px;
   --depth: 0;
   --noise: 0;
 }
@@ -61,32 +61,32 @@
   default: false;
   prefersdark: true;
   color-scheme: "dark";
-  --color-base-100: #1a0a3b;
-  --color-base-200: #230f4b;
-  --color-base-300: #3a2766;
-  --color-base-content: #fff8f8;
-  --color-primary: #dacff3;
-  --color-primary-content: #1a0a3b;
-  --color-secondary: #3a2766;
-  --color-secondary-content: #fff8f8;
-  --color-accent: #dacff3;
-  --color-accent-content: #1a0a3b;
-  --color-neutral: #dacff3;
-  --color-neutral-content: #1a0a3b;
-  --color-info: #b8a8f0;
-  --color-info-content: #1a0a3b;
-  --color-success: #7fd8b4;
-  --color-success-content: #1a0a3b;
-  --color-warning: #ffd84d;
-  --color-warning-content: #1a0a3b;
-  --color-error: #ff8fa8;
-  --color-error-content: #1a0a3b;
-  --radius-selector: 0;
-  --radius-field: 0;
-  --radius-box: 0;
+  --color-base-100: #21211e;
+  --color-base-200: #181816;
+  --color-base-300: #30302b;
+  --color-base-content: #f0f0eb;
+  --color-primary: #ef6332;
+  --color-primary-content: #141412;
+  --color-secondary: #121210;
+  --color-secondary-content: #f0f0eb;
+  --color-accent: #361f17;
+  --color-accent-content: #f0f0eb;
+  --color-neutral: #f0f0eb;
+  --color-neutral-content: #141412;
+  --color-info: #60a5fa;
+  --color-info-content: #121210;
+  --color-success: #4db884;
+  --color-success-content: #121210;
+  --color-warning: #f59e0b;
+  --color-warning-content: #121210;
+  --color-error: #f87171;
+  --color-error-content: #121210;
+  --radius-selector: 0.1875rem;
+  --radius-field: 0.1875rem;
+  --radius-box: 0.25rem;
   --size-selector: 0.25rem;
   --size-field: 0.25rem;
-  --border: 2px;
+  --border: 1px;
   --depth: 0;
   --noise: 0;
 }
@@ -142,7 +142,7 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* The text of the documents (see blocknote.css) */
+/* The text of the documents and readable UI lists */
 @font-face {
   font-family: "IBM Plex Sans";
   font-weight: 400;
@@ -209,13 +209,14 @@
 }
 
 @theme {
-  --font-sans: "DM Mono", ui-monospace, monospace;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "DM Mono", ui-monospace, monospace;
   /* The site name, in pixels */
   --font-pixel: "Silkscreen", "DM Mono", monospace;
+  /* The paragraphs of the documents: proportional, for reading */
+  --font-reading: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   /* A ring emptying (stroke-dasharray: its length, 2π × 8.5) over the 5 s
-     before an empty document left is deleted, with some margin (see the
-     deletion_mark of DocumentLive) */
+     before an empty document left is deleted, with some margin */
   --animate-countdown: countdown 5.5s linear forwards;
 
   @keyframes countdown {
@@ -223,36 +224,154 @@
       stroke-dashoffset: 53.41;
     }
   }
-  /* The paragraphs of the documents: proportional, for reading */
-  --font-reading: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  /* A hard shadow, offset down right, set off from the box by a gap */
-  --shadow-hard: 5px 5px 0 -2px var(--color-base-100), 5px 5px 0 0 var(--color-base-content);
-  --shadow-hard-sm: 3px 3px 0 0 var(--color-base-content);
+
+  --shadow-sheet: var(--app-shadow-sheet);
+  --shadow-pop: var(--app-shadow-pop);
+}
+
+/* Structural tokens: Atelier Braun (light & dark) */
+:root,
+[data-theme="light"] {
+  --color-rail: #e4e4de;
+  --color-chrome: #eeeeea;
+  --color-desk: #e8e8e2;
+  --color-surface-subtle: #f8f8f5;
+  --color-border: #d7d7cf;
+  --color-border-strong: #c4c4ba;
+  --color-document: #161614;
+  --color-brand-bg: #161614;
+  --color-brand-fg: #ffffff;
+  --color-brand-dot: #c24115;
+  --color-mark-bg: #fde3d4;
+  --color-mark-fg: #161614;
+  --color-mark-underline: rgba(194, 65, 21, 0.35);
+  --app-shadow-sm: 0 2px 8px rgba(22, 22, 20, 0.08);
+  --app-shadow-sheet: 0 1px 2px rgba(22, 22, 20, 0.06), 0 12px 32px rgba(22, 22, 20, 0.055);
+  --app-shadow-pop: 0 10px 30px rgba(22, 22, 20, 0.12), 0 1px 2px rgba(22, 22, 20, 0.08);
+}
+
+[data-theme="dark"] {
+  --color-rail: #121210;
+  --color-chrome: #181816;
+  --color-desk: #141412;
+  --color-surface-subtle: #1c1c19;
+  --color-border: #2e2e29;
+  --color-border-strong: #43433b;
+  --color-document: #f0f0eb;
+  --color-brand-bg: #f0f0eb;
+  --color-brand-fg: #141412;
+  --color-brand-dot: #ef6332;
+  --color-mark-bg: #4e2416;
+  --color-mark-fg: #ffd8c7;
+  --color-mark-underline: rgba(239, 99, 50, 0.55);
+  --app-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --app-shadow-sheet: 0 2px 6px rgba(0, 0, 0, 0.42), 0 14px 36px rgba(0, 0, 0, 0.34);
+  --app-shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+/* Optional palette: Atelier Prune (historic Padocs prune & lavender on cool neutral gray) */
+[data-theme="light"][data-palette="prune"] {
+  --color-base-100: #ffffff;
+  --color-base-200: #f0eff4;
+  --color-base-300: #e4e1ed;
+  --color-base-content: #1d152e;
+  --color-primary: #250e51;
+  --color-primary-content: #fff8f8;
+  --color-secondary: #e6e4ec;
+  --color-secondary-content: #1d152e;
+  --color-accent: #dacff3;
+  --color-accent-content: #250e51;
+  --color-neutral: #250e51;
+  --color-neutral-content: #fff8f8;
+  --color-info: #3b2a8f;
+  --color-info-content: #fff8f8;
+  --color-success: #1d6b52;
+  --color-success-content: #fff8f8;
+  --color-warning: #ffd84d;
+  --color-warning-content: #250e51;
+  --color-error: #b3123d;
+  --color-error-content: #fff8f8;
+  --color-rail: #e6e4ec;
+  --color-chrome: #f0eff4;
+  --color-desk: #e9e8ee;
+  --color-surface-subtle: #f8f7fb;
+  --color-border: #dad7e3;
+  --color-border-strong: #c4bfd1;
+  --color-document: #1d152e;
+  --color-brand-bg: #250e51;
+  --color-brand-fg: #fff8f8;
+  --color-brand-dot: #dacff3;
+  --color-mark-bg: #dacff3;
+  --color-mark-fg: #250e51;
+  --color-mark-underline: rgba(59, 42, 143, 0.35);
+  --app-shadow-sheet: 0 1px 2px rgba(29, 21, 46, 0.06), 0 12px 32px rgba(29, 21, 46, 0.055);
+  --app-shadow-pop: 0 10px 30px rgba(29, 21, 46, 0.14), 0 1px 2px rgba(29, 21, 46, 0.08);
+}
+
+[data-theme="dark"][data-palette="prune"] {
+  --color-base-100: #211c30;
+  --color-base-200: #181523;
+  --color-base-300: #322b49;
+  --color-base-content: #f6f3fc;
+  --color-primary: #dacff3;
+  --color-primary-content: #1a0a3b;
+  --color-secondary: #12101a;
+  --color-secondary-content: #f6f3fc;
+  --color-accent: #3a2766;
+  --color-accent-content: #f6f3fc;
+  --color-neutral: #dacff3;
+  --color-neutral-content: #1a0a3b;
+  --color-info: #b8a8f0;
+  --color-info-content: #1a0a3b;
+  --color-success: #7fd8b4;
+  --color-success-content: #1a0a3b;
+  --color-warning: #ffd84d;
+  --color-warning-content: #1a0a3b;
+  --color-error: #ff8fa8;
+  --color-error-content: #1a0a3b;
+  --color-rail: #12101a;
+  --color-chrome: #181523;
+  --color-desk: #13111c;
+  --color-surface-subtle: #1d192b;
+  --color-border: #312a47;
+  --color-border-strong: #463c66;
+  --color-document: #f6f3fc;
+  --color-brand-bg: #dacff3;
+  --color-brand-fg: #1a0a3b;
+  --color-brand-dot: #3a2766;
+  --color-mark-bg: #3a2766;
+  --color-mark-fg: #dacff3;
+  --color-mark-underline: rgba(218, 207, 243, 0.45);
+  --app-shadow-sheet: 0 2px 6px rgba(0, 0, 0, 0.45), 0 14px 36px rgba(0, 0, 0, 0.36);
+  --app-shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.58);
 }
 
 @layer base {
   body {
-    font-weight: 300;
-    line-height: 1.6;
+    background-color: var(--color-desk);
+    color: var(--color-base-content);
+    font-weight: 400;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-weight: 500;
-    letter-spacing: 0.05em;
-    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.22;
   }
 
   a {
-    text-underline-offset: 0.3em;
+    text-underline-offset: 0.25em;
   }
 
   ::selection {
-    background: var(--color-base-300);
-    color: var(--color-base-content);
+    background: var(--color-mark-bg);
+    color: var(--color-mark-fg);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-base-content);
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
 }
@@ -260,95 +379,74 @@
 /* In the utilities layer, where daisyUI puts its components (in sub-layers,
    which these rules override). */
 @layer utilities {
-  /* daisyUI's buttons, squared: ink border, physical press feel (hard shadow
-     on hover, pressed flush on active). Wrapped in :where() so Tailwind hover
-     utilities (e.g. hover:bg-error) always win when explicitly specified. */
   .btn {
-    font-weight: 400;
+    font-weight: 500;
     box-shadow: none;
-    transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out,
-      box-shadow 120ms ease-out, translate 120ms ease-out;
+    transition: background-color 110ms ease-out, color 110ms ease-out, border-color 110ms ease-out,
+      opacity 110ms ease-out;
   }
-  :where(.btn:not(.btn-ghost, .btn-link)) {
-    border-color: var(--color-base-content);
-  }
-  :where(
-      .btn:not(
-        .btn-ghost,
-        .btn-link,
-        .btn-primary,
-        .btn-neutral,
-        .btn-error,
-        .btn-info,
-        .btn-success,
-        .btn-warning
-      )
-    ) {
+  :where(.btn:not(.btn-ghost, .btn-link, .btn-primary, .btn-neutral, .btn-error, .btn-info, .btn-success, .btn-warning)) {
     background-color: var(--color-base-100);
+    border-color: var(--color-border);
+    color: var(--color-base-content);
   }
-  :where(
-      .btn:not(
-        .btn-ghost,
-        .btn-link,
-        .btn-primary,
-        .btn-error,
-        .btn-info,
-        .btn-success,
-        .btn-warning
-      )
-    ):hover:not(:disabled) {
-    background-color: var(--color-primary);
-    color: var(--color-primary-content);
+  :where(.btn:not(.btn-ghost, .btn-link, .btn-primary, .btn-neutral, .btn-error, .btn-info, .btn-success, .btn-warning)):hover:not(:disabled) {
+    background-color: var(--color-surface-subtle);
+    border-color: var(--color-border-strong);
   }
-  :where(.btn:not(.btn-ghost, .btn-link)):hover:not(:disabled) {
-    box-shadow: var(--shadow-hard-sm);
-    translate: -1px -1px;
-  }
-  :where(.btn:not(.btn-ghost, .btn-link)):active:not(:disabled) {
-    box-shadow: none;
-    translate: 1px 1px;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .btn,
-    .btn:hover,
-    .btn:active {
-      transition: none;
-      translate: none;
-    }
+  :where(.btn-ghost):hover:not(:disabled) {
+    background-color: var(--color-base-300);
   }
 
-  /* The active item of a menu (e.g. the open document), in lavender rather
-     than in ink */
+  /* Active item in menus / lists */
   .menu {
-    --menu-active-bg: var(--color-base-300);
+    --menu-active-bg: var(--color-base-100);
     --menu-active-fg: var(--color-base-content);
   }
 
-  /* Tags, daisyUI badges: a light tint of their color, the text slightly
-     faded, so that they stay behind the title (see Padocs.Document.Tag) */
+  /* Tags, daisyUI badges: soft pastel tint with clear ink */
   .tag {
-    --badge-bg: color-mix(in oklab, var(--tag-bg) 55%, transparent);
-    --badge-fg: color-mix(in oklab, var(--color-base-content) 80%, transparent);
+    --badge-bg: var(--tag-bg);
+    --badge-fg: var(--color-base-content);
+    font-family: var(--font-mono);
   }
-  .tag[data-color="lavender"] { --tag-bg: #dacff3; }
-  .tag[data-color="pink"] { --tag-bg: #fbd3e4; }
-  .tag[data-color="yellow"] { --tag-bg: #fff0a8; }
-  .tag[data-color="mint"] { --tag-bg: #c9eedd; }
-  .tag[data-color="sky"] { --tag-bg: #cfe4fa; }
-  .tag[data-color="peach"] { --tag-bg: #fdd9c4; }
-  [data-theme="dark"] .tag[data-color="lavender"] { --tag-bg: #4a3585; }
-  [data-theme="dark"] .tag[data-color="pink"] { --tag-bg: #6e2a50; }
-  [data-theme="dark"] .tag[data-color="yellow"] { --tag-bg: #6b5a14; }
-  [data-theme="dark"] .tag[data-color="mint"] { --tag-bg: #1f5a45; }
-  [data-theme="dark"] .tag[data-color="sky"] { --tag-bg: #24497a; }
-  [data-theme="dark"] .tag[data-color="peach"] { --tag-bg: #74391f; }
+  .tag[data-color="lavender"] { --tag-bg: #ebe6f7; }
+  .tag[data-color="pink"] { --tag-bg: #f9dfe9; }
+  .tag[data-color="yellow"] { --tag-bg: #faf0c5; }
+  .tag[data-color="mint"] { --tag-bg: #dff1e7; }
+  .tag[data-color="sky"] { --tag-bg: #e0eef9; }
+  .tag[data-color="peach"] { --tag-bg: #fae6da; }
+  [data-palette="prune"] .tag[data-color="lavender"] { --tag-bg: #dacff3; }
+  [data-palette="prune"] .tag[data-color="pink"] { --tag-bg: #fbd3e4; }
+  [data-palette="prune"] .tag[data-color="yellow"] { --tag-bg: #fff0a8; }
+  [data-palette="prune"] .tag[data-color="mint"] { --tag-bg: #c9eedd; }
+  [data-palette="prune"] .tag[data-color="sky"] { --tag-bg: #cfe4fa; }
+  [data-palette="prune"] .tag[data-color="peach"] { --tag-bg: #fdd9c4; }
+  [data-theme="dark"] .tag[data-color="lavender"] { --tag-bg: #322a47; }
+  [data-theme="dark"] .tag[data-color="pink"] { --tag-bg: #54283f; }
+  [data-theme="dark"] .tag[data-color="yellow"] { --tag-bg: #4d4218; }
+  [data-theme="dark"] .tag[data-color="mint"] { --tag-bg: #1d3c2e; }
+  [data-theme="dark"] .tag[data-color="sky"] { --tag-bg: #1e354a; }
+  [data-theme="dark"] .tag[data-color="peach"] { --tag-bg: #472c1e; }
+  [data-theme="dark"][data-palette="prune"] .tag[data-color="lavender"] { --tag-bg: #4a3585; }
+  [data-theme="dark"][data-palette="prune"] .tag[data-color="pink"] { --tag-bg: #6e2a50; }
+  [data-theme="dark"][data-palette="prune"] .tag[data-color="yellow"] { --tag-bg: #6b5a14; }
+  [data-theme="dark"][data-palette="prune"] .tag[data-color="mint"] { --tag-bg: #1f5a45; }
+  [data-theme="dark"][data-palette="prune"] .tag[data-color="sky"] { --tag-bg: #24497a; }
+  [data-theme="dark"][data-palette="prune"] .tag[data-color="peach"] { --tag-bg: #74391f; }
 
-  /* Fields drawn in ink, like buttons */
   .input,
   .select,
   .textarea,
   .checkbox {
-    border-color: var(--color-base-content);
+    border-color: var(--color-border-strong);
+    background-color: var(--color-base-100);
+  }
+  .input:focus,
+  .input:focus-within,
+  .select:focus,
+  .textarea:focus {
+    border-color: var(--color-primary);
   }
 
   .link,
@@ -358,6 +456,16 @@
   .link:hover {
     text-decoration-style: dotted;
   }
+
+  /* Search match highlight */
+  .search-mark {
+    background-color: var(--color-mark-bg);
+    color: var(--color-mark-fg);
+    box-shadow: inset 0 -1px 0 var(--color-mark-underline);
+    border-radius: 2px;
+    padding: 0 3px;
+    font-weight: 500;
+  }
 }
 
 /* Add variants based on LiveView classes */
@@ -365,36 +473,86 @@
 @custom-variant phx-submit-loading (.phx-submit-loading&, .phx-submit-loading &);
 @custom-variant phx-change-loading (.phx-change-loading&, .phx-change-loading &);
 
-/* Use the data attribute for dark mode  */
+/* Use the data attribute for dark mode */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /* Make LiveView wrapper divs transparent for layout */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
-/* This file is for your main application CSS */
+/* Reading column width (~70 characters plus BlockNote's 54px side gutters) */
+:root {
+  --reading-width: calc(43rem + 108px);
+  --reading-margin: auto;
+}
 
-/* The text of the documents (editor, title): a warm near-black on the light theme, the
-   interface keeping its colors; on the dark theme, the interface's. */
-[data-theme="light"] { --color-document: #1c1418; }
-[data-theme="dark"] { --color-document: var(--color-base-content); }
+/* Document sheet layout modes (toggled via data-layout="sheet|full" on <html>) */
+.doc-stage {
+  background-color: var(--color-desk);
+  padding: 20px 24px 56px;
+}
 
-/* The width of a document's column: about 70 characters of text, plus the
-   editor's side margins (54 px each, where its block handles sit). */
-:root { --reading-width: calc(42rem + 108px); }
+.doc-sheet {
+  width: 100%;
+  max-width: 880px;
+  min-height: calc(100dvh - 124px);
+  margin-inline: auto;
+  background-color: var(--color-base-100);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 3px;
+  box-shadow: var(--app-shadow-sheet);
+}
 
-/* The left margin of a document's column: centered, or, beside the
-   sub-documents shown on the page, set by DocumentLive (see the tree-panel). */
-:root { --reading-margin: auto; }
+[data-layout="full"] .doc-stage {
+  background-color: var(--color-chrome);
+  padding: 0 10px 10px 10px;
+}
 
-/* Print only the document itself, without the navigation chrome or hard shadows. */
+@media (min-width: 1024px) {
+  [data-layout="full"] #app-drawer:not([data-collapsed]) .doc-stage {
+    padding-left: 0;
+  }
+}
+
+[data-layout="full"] .doc-sheet {
+  max-width: none;
+  min-height: calc(100dvh - 58px);
+  border-color: var(--color-border);
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgba(22, 22, 20, 0.04);
+}
+
+[data-layout="full"] #document-top-bar {
+  border-bottom-color: transparent;
+}
+
+[data-layout="full"] #sidebar {
+  border-right-color: transparent;
+}
+
+@media (max-width: 639px) {
+  .doc-stage,
+  [data-layout="full"] .doc-stage {
+    padding: 0;
+    background-color: var(--color-base-100);
+  }
+
+  .doc-sheet,
+  [data-layout="full"] .doc-sheet {
+    max-width: none;
+    min-height: calc(100dvh - 48px);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* Print only the document itself, without the navigation chrome or shadows. */
 @media print {
   header,
   .drawer-side,
   #document-top-bar,
-  #sidebar-collapse,
-  #sidebar-expand,
+  #icon-rail,
   #sidebar-resize,
-  #tree-panel,
   #history-panel,
   #version-banner,
   #flash-group,
@@ -406,9 +564,17 @@
     display: none !important;
   }
 
-  .drawer-content {
+  .drawer-content,
+  .doc-stage,
+  .doc-sheet {
     display: block !important;
     padding: 0 !important;
+    margin: 0 !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #fff !important;
   }
 
   .document-header,
@@ -420,7 +586,10 @@
 
   :root,
   [data-theme="light"],
-  [data-theme="dark"] {
+  [data-theme="dark"],
+  [data-theme="light"][data-palette="prune"],
+  [data-theme="dark"][data-palette="prune"] {
+    color-scheme: light;
     --color-base-100: #fff;
     --color-base-200: #f5f5f5;
     --color-base-300: #e5e5e5;

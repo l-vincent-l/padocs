@@ -67,7 +67,7 @@ defmodule PadocsWeb.CoreComponents do
       {@rest}
     >
       <div class={[
-        "alert w-80 sm:w-96 max-w-80 sm:max-w-96 text-wrap border-2 border-base-content shadow-hard",
+        "alert w-80 sm:w-96 max-w-80 sm:max-w-96 text-wrap rounded-[4px] border border-(--color-border-strong) shadow-pop",
         @kind == :info && "alert-info",
         @kind == :error && "alert-error"
       ]}>
@@ -465,6 +465,41 @@ defmodule PadocsWeb.CoreComponents do
   def icon(%{name: "hero-" <> _} = assigns) do
     ~H"""
     <span class={[@name, @class]} />
+    """
+  end
+
+  def icon(%{name: "tree"} = assigns) do
+    ~H"""
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.65"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      class={@class}
+    >
+      <path d="M5 4v11M5 8h4M5 13h4M10.5 6h5v3.5h-5zM10.5 11.5h5V15h-5z" />
+    </svg>
+    """
+  end
+
+  def icon(%{name: "sidebar"} = assigns) do
+    ~H"""
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.65"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      class={@class}
+    >
+      <rect x="2.5" y="3.5" width="15" height="13" rx="1.5" />
+      <line x1="7.5" y1="3.5" x2="7.5" y2="16.5" />
+    </svg>
     """
   end
 

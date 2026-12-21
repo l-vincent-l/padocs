@@ -43,7 +43,7 @@ defmodule PadocsWeb.Layouts do
     ~H"""
     <header
       :if={!@sidebar}
-      class="navbar h-14 min-h-14 border-b-2 border-base-content px-4 sm:px-6 lg:px-8"
+      class="navbar h-12 min-h-12 border-b border-(--color-border) bg-(--color-chrome) px-4 sm:px-6 lg:px-8"
     >
       <div class="flex-1">
         <.logo />
@@ -80,7 +80,7 @@ defmodule PadocsWeb.Layouts do
       {render_slot(@inner_block)}
     </main>
 
-    <main :if={!@full_width} class="px-4 py-20 sm:px-6 lg:px-8">
+    <main :if={!@full_width} class="px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
       <div class="mx-auto max-w-2xl space-y-4">
         {render_slot(@inner_block)}
       </div>
@@ -197,7 +197,7 @@ defmodule PadocsWeb.Layouts do
       id="locale-switch"
       action={~p"/locale"}
       method="post"
-      class="flex border-2 border-base-content text-xs"
+      class="flex overflow-hidden rounded-[3px] border border-(--color-border-strong) bg-base-100 font-mono text-xs"
       aria-label={gettext("Language")}
     >
       <button
@@ -212,8 +212,8 @@ defmodule PadocsWeb.Layouts do
         class={[
           "cursor-pointer px-1.5 py-1 font-medium transition-colors",
           if(locale == @current,
-            do: "bg-base-300",
-            else: "text-base-content/70 hover:bg-base-200 hover:text-base-content"
+            do: "bg-base-300 text-base-content",
+            else: "text-base-content/65 hover:bg-base-200 hover:text-base-content"
           )
         ]}
       >
@@ -230,7 +230,7 @@ defmodule PadocsWeb.Layouts do
   """
   def theme_toggle(assigns) do
     ~H"""
-    <div class="relative flex flex-row items-center border-2 border-base-content">
+    <div class="relative flex flex-row items-center overflow-hidden rounded-[3px] border border-(--color-border-strong) bg-base-100">
       <div class="absolute h-full w-1/3 bg-base-300 left-0 [[data-theme=light]_&]:left-1/3 [[data-theme=dark]_&]:left-2/3 [[data-theme-source=system]_&]:!left-0 transition-[left] motion-reduce:transition-none" />
 
       <button

@@ -22,60 +22,61 @@ defmodule PadocsWeb.PublicDocumentLive do
     <Layouts.app flash={@flash} current_user={@current_user} full_width>
       <link phx-track-static rel="stylesheet" href={~p"/assets/js/blocknote.css"} />
       <%= if @document do %>
-        <article
-          id="public-document"
-          class="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-(--reading-width) flex-col"
-        >
-          <div class="document-header px-4 pt-8 sm:px-[54px]">
-            <p
-              id="public-badge"
-              class="inline-flex items-center gap-1.5 border-2 border-base-content/40 px-2 py-0.5 text-xs text-base-content/70"
-            >
-              <.icon name="hero-globe-alt" class="size-3.5" /> {gettext("Read only, by a public link")}
-            </p>
-            <h1
-              id="public-title"
-              class="mt-3 text-3xl font-medium leading-tight tracking-wide break-words text-(--color-document) sm:text-4xl"
-            >
-              {@document.title || gettext("Untitled")}
-            </h1>
-            <hr class="mt-3 mb-1 border-t-2 border-dotted border-base-content/40" />
-          </div>
-          <%!-- Managed by the DocumentEditor hook (see DocumentLive): LiveView
-               must not touch it. The token lets its channel join read-only;
-               nothing is kept in the browser. --%>
-          <div
-            id={"public-editor-#{@document.id}"}
-            class="flex-1 w-full pb-16"
-            phx-hook="DocumentEditor"
-            phx-update="ignore"
-            data-document-id={@document.id}
-            data-public-token={@token}
-            data-user-id="public"
-            data-user-name={gettext("Anonymous reader")}
-            data-editable="false"
-          >
-            <div
-              data-skeleton
-              role="status"
-              aria-label={gettext("Loading the document")}
-              class="flex flex-col gap-3 px-4 py-4 motion-safe:animate-pulse sm:px-[54px]"
-            >
-              <div class="h-4 w-3/4 bg-base-300"></div>
-              <div class="h-4 w-full bg-base-300"></div>
-              <div class="h-4 w-5/6 bg-base-300"></div>
-              <div class="h-4 w-2/5 bg-base-300"></div>
+        <div class="doc-stage flex min-h-[calc(100dvh-3rem)] flex-col">
+          <article id="public-document" class="doc-sheet flex flex-1 flex-col">
+            <div class="document-header mx-auto w-full max-w-(--reading-width) px-4 pt-7 sm:px-[54px] sm:pt-10">
+              <p
+                id="public-badge"
+                class="inline-flex items-center gap-1.5 rounded-[2px] border border-(--color-border) bg-(--color-surface-subtle) px-2 py-0.5 font-mono text-[11px] text-base-content/70"
+              >
+                <.icon name="hero-globe-alt" class="size-3.5" /> {gettext(
+                  "Read only, by a public link"
+                )}
+              </p>
+              <h1
+                id="public-title"
+                class="mt-3 text-[26px] font-semibold leading-tight tracking-tight break-words text-(--color-document) sm:text-[34px]"
+              >
+                {@document.title || gettext("Untitled")}
+              </h1>
+              <hr class="mt-4 mb-2 border-t border-(--color-border)" />
             </div>
-            <div data-editor hidden></div>
-          </div>
-        </article>
+            <%!-- Managed by the DocumentEditor hook (see DocumentLive): LiveView
+                 must not touch it. The token lets its channel join read-only;
+                 nothing is kept in the browser. --%>
+            <div
+              id={"public-editor-#{@document.id}"}
+              class="flex-1 w-full pb-16"
+              phx-hook="DocumentEditor"
+              phx-update="ignore"
+              data-document-id={@document.id}
+              data-public-token={@token}
+              data-user-id="public"
+              data-user-name={gettext("Anonymous reader")}
+              data-editable="false"
+            >
+              <div
+                data-skeleton
+                role="status"
+                aria-label={gettext("Loading the document")}
+                class="mx-auto flex w-full max-w-(--reading-width) flex-col gap-3 px-4 py-4 motion-safe:animate-pulse sm:px-[54px]"
+              >
+                <div class="h-4 w-3/4 rounded-[2px] bg-base-300"></div>
+                <div class="h-4 w-full rounded-[2px] bg-base-300"></div>
+                <div class="h-4 w-5/6 rounded-[2px] bg-base-300"></div>
+                <div class="h-4 w-2/5 rounded-[2px] bg-base-300"></div>
+              </div>
+              <div data-editor hidden></div>
+            </div>
+          </article>
+        </div>
       <% else %>
         <section
           id="public-unavailable"
-          class="mx-auto mt-24 max-w-md border-2 border-base-content bg-base-100 p-6 shadow-hard"
+          class="mx-auto mt-20 max-w-md rounded-[4px] border border-(--color-border-strong) bg-base-100 p-6 shadow-sheet"
         >
-          <.icon name="hero-link-slash" class="size-6" />
-          <h1 class="mt-3 text-lg font-bold">{gettext("This link leads to no document")}</h1>
+          <.icon name="hero-link-slash" class="size-6 text-base-content/70" />
+          <h1 class="mt-3 text-lg font-semibold">{gettext("This link leads to no document")}</h1>
           <p class="mt-1 text-sm text-base-content/70">
             {gettext("Its owner may have disabled or replaced it, or the document was deleted.")}
           </p>

@@ -23,6 +23,8 @@ export const DocumentImport = {
     const menu = this.el.closest("[data-import-menu]")
     if (menu) this.js().hide(menu)
     const card = this.el.closest("[data-import]")
+    const trigger = card?.querySelector("[aria-expanded]")
+    if (trigger) this.js().setAttribute(trigger, "aria-expanded", "false")
     this.js().setAttribute(card, "aria-busy", "true")
     const ids = []
 
