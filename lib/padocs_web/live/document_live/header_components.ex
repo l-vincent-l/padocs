@@ -1,7 +1,8 @@
 defmodule PadocsWeb.DocumentLive.HeaderComponents do
   @moduledoc """
-  Top-bar breadcrumb (with its `.Breadcrumb` colocated hook), document tags,
-  actions menu, and BlockNote editor container for `PadocsWeb.DocumentLive`.
+  Top-bar breadcrumb (with its `.Breadcrumb` colocated hook), live sync status
+  pill with hover last-update tooltip, document tags, actions menu, and
+  BlockNote editor container for `PadocsWeb.DocumentLive`.
   """
   use PadocsWeb, :html
 
@@ -14,15 +15,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
   attr :documents, :map, required: true, doc: "the documents listed, by id"
   attr :children, :map, required: true, doc: "the sub-documents of each document's id"
   attr :can_edit?, :boolean, required: true
-  attr :history_open?, :boolean, required: true
 
-  # The path to the open document, in the top bar, while its tree is not
-  # shown on the page. The first document is a link; each next one, with the
-  # › before it, is one zone opening the list of its parent's sub-documents
-  # (itself marked), with, for an editor, a button creating one. After the open
-  # document: "› …" for its own sub-documents, or "› +" creating the first one.
-  # The menus are popovers, out of the path, which scrolls sideways when too
-  # long; the Breadcrumb hook puts each under its button.
   def breadcrumb(assigns) do
     children = assigns.children
     path = assigns.ancestors ++ [assigns.document]
@@ -54,20 +47,16 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
       phx-hook=".Breadcrumb"
       aria-label={gettext("Path to the document")}
       class={[
-        "flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-xs text-base-content/70 [scrollbar-width:none]",
-        "data-[scrolled]:[mask-image:linear-gradient(to_right,transparent,black_1.5rem)]",
-        !@history_open? && "group-data-[tree-pinned]/drawer:invisible"
+        "flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-[12.5px] text-base-content/65 [scrollbar-width:none]",
+        "data-[scrolled]:[mask-image:linear-gradient(to_right,transparent,black_1.5rem)]"
       ]}
     >
-      <%!-- The first document: a link. Each next one, with the › before
-           it: one zone opening the list of the documents of its level, its
-           parent's sub-documents, itself marked in it. --%>
       <%= for {crumb, parent} <- Enum.zip(@path, [nil | @path]) do %>
         <.link
           :if={is_nil(parent) and crumb.id != @document.id}
           id={"breadcrumb-#{crumb.id}"}
           patch={~p"/documents/#{crumb.id}"}
-          class="max-w-40 shrink-0 truncate px-1 py-1 decoration-dotted underline-offset-2 hover:text-base-content hover:underline"
+          class="max-w-40 shrink-0 truncate rounded-[3px] px-1.5 py-1 transition-colors hover:bg-base-300 hover:text-base-content"
         >
           {crumb.title || gettext("Untitled")}
         </.link>
@@ -75,7 +64,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
           :if={is_nil(parent) and crumb.id == @document.id}
           id="breadcrumb-current"
           aria-current="page"
-          class="max-w-48 shrink-0 truncate px-1 py-1 font-medium text-base-content"
+          class="max-w-48 shrink-0 truncate px-1.5 py-1 font-medium text-base-content"
         >
           {crumb.title || gettext("Untitled")}
         </span>
@@ -89,11 +78,11 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
             gettext("Sub-documents of “%{title}”", title: parent.title || gettext("Untitled"))
           }
           class={[
-            "flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-0.5 pr-1.5 hover:bg-base-200 hover:text-base-content",
+            "flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-0.5 rounded-[3px] pr-1.5 transition-colors hover:bg-base-300 hover:text-base-content",
             crumb.id == @document.id && "font-medium text-base-content"
           ]}
         >
-          <.icon name="hero-chevron-right-micro" class="size-4 shrink-0" />
+          <.icon name="hero-chevron-right-micro" class="size-4 shrink-0 opacity-60" />
           <span class={["truncate", if(crumb.id == @document.id, do: "max-w-48", else: "max-w-40")]}>
             {crumb.title || gettext("Untitled")}
           </span>
@@ -106,9 +95,9 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         popovertarget={"breadcrumb-menu-#{@document.id}"}
         aria-label={gettext("Sub-documents")}
         title={gettext("Sub-documents")}
-        class="flex h-6 shrink-0 cursor-pointer items-center justify-center px-1.5 tracking-widest hover:bg-base-200 hover:text-base-content"
+        class="flex h-6 shrink-0 cursor-pointer items-center justify-center rounded-[3px] px-1.5 tracking-widest transition-colors hover:bg-base-300 hover:text-base-content"
       >
-        <.icon name="hero-chevron-right-micro" class="size-4" />…
+        <.icon name="hero-chevron-right-micro" class="size-4 opacity-60" />…
       </button>
       <button
         :if={!Map.has_key?(@children, @document.id) and @can_edit?}
@@ -118,17 +107,17 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         phx-value-id={@document.id}
         aria-label={gettext("New sub-document")}
         title={gettext("New sub-document")}
-        class="flex h-6 shrink-0 cursor-pointer items-center justify-center px-1.5 hover:bg-base-200 hover:text-base-content"
+        class="flex h-6 shrink-0 cursor-pointer items-center justify-center rounded-[3px] px-1.5 transition-colors hover:bg-base-300 hover:text-base-content"
       >
-        <.icon name="hero-chevron-right-micro" class="size-4" />
-        <.icon name="hero-plus-micro" class="size-4" />
+        <.icon name="hero-chevron-right-micro" class="size-4 opacity-60" />
+        <.icon name="hero-plus-micro" class="size-3.5" />
       </button>
     </nav>
     <div
       :for={menu <- @menus}
       id={"breadcrumb-menu-#{menu.crumb.id}"}
       popover
-      class="fixed inset-auto m-0 w-64 max-w-[calc(100vw-1rem)] border-2 border-base-content bg-base-100 py-1 text-sm text-base-content shadow-hard"
+      class="fixed inset-auto m-0 w-64 max-w-[calc(100vw-1rem)] rounded-[4px] border border-(--color-border-strong) bg-base-100 p-1 text-sm text-base-content shadow-pop"
     >
       <ul class="max-h-80 overflow-y-auto">
         <li :for={document <- menu.documents}>
@@ -136,32 +125,34 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
             id={"breadcrumb-menu-#{menu.crumb.id}-#{document.id}"}
             patch={~p"/documents/#{document.id}"}
             aria-current={to_string(document.id == menu.next_id)}
-            class="flex min-w-0 items-center gap-2 px-3 py-1.5 hover:bg-base-200 aria-[current=true]:font-medium"
+            class="flex min-w-0 items-center gap-2 rounded-[3px] px-2.5 py-1.5 text-[13px] transition-colors hover:bg-base-200 aria-[current=true]:bg-accent aria-[current=true]:font-medium"
           >
-            <.icon name="hero-document-text" class="size-4 shrink-0" />
+            <.icon name="hero-document-text" class="size-4 shrink-0 opacity-70" />
             <span class="truncate">{document.title || gettext("Untitled")}</span>
           </.link>
         </li>
       </ul>
-      <div class="mt-1 border-t-2 border-dotted border-base-content/30 pt-1 text-xs text-base-content/70">
+      <div class="mt-1 border-t border-(--color-border) pt-1 text-xs text-base-content/70">
         <button
           :if={menu.can_add?}
           id={"breadcrumb-menu-#{menu.crumb.id}-new"}
           type="button"
           phx-click="new_sub_document"
           phx-value-id={menu.crumb.id}
-          class="flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left hover:bg-base-200 hover:text-base-content"
+          class="flex w-full cursor-pointer items-center gap-2 rounded-[3px] px-2.5 py-1.5 text-left transition-colors hover:bg-base-200 hover:text-base-content"
         >
           <.icon name="hero-plus-micro" class="size-4" /> {gettext("New sub-document")}
         </button>
         <button
-          id={"breadcrumb-menu-#{menu.crumb.id}-pin"}
+          id={"breadcrumb-menu-#{menu.crumb.id}-tree"}
           type="button"
-          data-tree-pin
-          class="flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left hover:bg-base-200 hover:text-base-content"
+          data-sidebar-open
+          phx-click="pick_sidebar_scope"
+          phx-value-scope="tree"
+          class="flex w-full cursor-pointer items-center gap-2 rounded-[3px] px-2.5 py-1.5 text-left transition-colors hover:bg-base-200 hover:text-base-content"
         >
-          <.icon name="hero-arrow-left-end-on-rectangle-micro" class="size-4" />
-          {gettext("Show the tree on the page")}
+          <.icon name="tree" class="size-4" />
+          {gettext("Show in sidebar")}
         </button>
       </div>
     </div>
@@ -211,6 +202,81 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
     """
   end
 
+  attr :last_update, :any, required: true
+
+  # Live sync status badge in the top header (driven by sync_status.ts via
+  # `[data-sync-indicator]`). The button itself lives inside a
+  # `phx-update="ignore"` wrapper so LiveView patches never overwrite its live
+  # `data-state`, while the sibling tooltip stays reactive for `@last_update`.
+  def sync_indicator(assigns) do
+    ~H"""
+    <div class="group/sync relative hidden md:inline-flex">
+      <span id="sync-pill-box" phx-update="ignore" class="inline-flex">
+        <button
+          id="sync-pill"
+          type="button"
+          data-sync-indicator
+          data-state="syncing"
+          aria-live="polite"
+          phx-click="open_history"
+          aria-describedby="last-update"
+          class={[
+            "group/state inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[2px] border border-(--color-border) bg-(--color-surface-subtle) px-2 font-mono text-[10.5px] uppercase tracking-wider text-base-content/75 transition-colors",
+            "hover:border-(--color-border-strong) hover:bg-base-100 hover:text-base-content",
+            "data-[state=offline]:border-warning data-[state=offline]:bg-warning/25 data-[state=offline]:text-base-content",
+            "data-[state=server_down]:border-error data-[state=server_down]:bg-error/15 data-[state=server_down]:text-error"
+          ]}
+        >
+          <span
+            class={[
+              "size-1.5 shrink-0 rounded-full bg-success",
+              "group-data-[state=syncing]/state:bg-base-content/50 group-data-[state=syncing]/state:motion-safe:animate-pulse",
+              "group-data-[state=offline]/state:bg-warning",
+              "group-data-[state=server_down]/state:bg-error"
+            ]}
+            aria-hidden="true"
+          ></span>
+          <span class="hidden group-data-[state=synced]/state:inline">{gettext("Synced")}</span>
+          <span class="hidden group-data-[state=syncing]/state:inline">{gettext("Syncing…")}</span>
+          <span class="hidden group-data-[state=offline]/state:inline">{gettext("Offline")}</span>
+          <span class="hidden group-data-[state=server_down]/state:inline">
+            {gettext("Server down")}
+          </span>
+        </button>
+      </span>
+      <div
+        id="sync-tooltip"
+        class={[
+          "pointer-events-none absolute top-full right-0 z-40 pt-1.5",
+          "translate-y-[-3px] opacity-0 transition duration-150 ease-out",
+          "group-hover/sync:pointer-events-auto group-hover/sync:translate-y-0 group-hover/sync:opacity-100",
+          "group-focus-within/sync:pointer-events-auto group-focus-within/sync:translate-y-0 group-focus-within/sync:opacity-100"
+        ]}
+      >
+        <div class="w-max min-w-52 rounded-[3px] border border-(--color-border-strong) bg-base-100 px-3 py-2 text-left shadow-pop">
+          <p id="last-update">
+            <span class="block font-mono text-[10px] uppercase tracking-wider text-base-content/65">
+              {gettext("Last update")}
+            </span>
+            <span class="mt-0.5 block font-mono text-xs tabular-nums text-base-content">
+              {Calendar.strftime(@last_update, gettext("%m/%d/%Y %H:%M:%S"))} UTC
+            </span>
+          </p>
+          <button
+            id="sync-history-button"
+            type="button"
+            phx-click="open_history"
+            class="mt-2 -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-center gap-1.5 rounded-[2px] border-t border-(--color-border) px-1.5 pt-1.5 pb-0.5 text-left text-[11.5px] text-base-content/75 transition-colors hover:bg-base-200 hover:text-base-content"
+          >
+            <.icon name="hero-clock" class="size-3.5 shrink-0" />
+            <span>{gettext("Click to open history")}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    """
+  end
+
   attr :tags, :any, required: true
   attr :tag_count, :integer, required: true
   attr :can_edit?, :boolean, required: true
@@ -218,8 +284,6 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
   attr :form, Phoenix.HTML.Form, required: true
   attr :suggestions, :list, required: true
 
-  # The tags of the document, and for an editor, the button or the field to add
-  # one (Enter adds it, Escape or leaving the field cancels).
   def tags(assigns) do
     ~H"""
     <ul id="tags" phx-update="stream" class="flex flex-wrap items-center gap-1.5">
@@ -272,7 +336,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
             phx-mounted={JS.focus()}
             phx-blur="close_tag_form"
             aria-label={gettext("New tag")}
-            class="h-5 w-32 border-b border-base-content/40 bg-transparent px-1 text-[0.6875rem] outline-none placeholder:text-base-content/40 focus:border-base-content"
+            class="h-5 w-32 border-b border-(--color-border-strong) bg-transparent px-1 font-mono text-[11px] outline-none placeholder:text-base-content/45 focus:border-primary"
           />
           <datalist id="tag-suggestions">
             <option :for={label <- @suggestions} value={label}></option>
@@ -285,8 +349,8 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
           phx-click="open_tag_form"
           title={gettext("Add a tag")}
           class={[
-            "-ml-1 inline-flex h-5 cursor-pointer items-center gap-0.5 px-1 text-xs text-base-content/70",
-            "transition-colors hover:text-base-content"
+            "inline-flex h-5 cursor-pointer items-center gap-0.5 rounded-[2px] border border-dashed border-transparent px-1.5 font-mono text-[11px] text-base-content/60",
+            "transition-colors hover:border-(--color-border-strong) hover:bg-(--color-surface-subtle) hover:text-base-content"
           ]}
         >
           <.icon name="hero-plus-micro" class="size-3.5" />
@@ -301,12 +365,11 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
   attr :document, :any, required: true
   attr :can_share?, :boolean, required: true
 
-  # The menu of the document's actions: exporting it, and for its owner,
-  # sharing, moving it, and putting it in the trash. Opened and closed in the
-  # browser; closed by a click outside or Escape.
+  # The menu of the document's actions: exporting it, history, and for its owner,
+  # moving it and putting it in the trash (Share sits directly in the header).
   def document_actions(assigns) do
     ~H"""
-    <div id="document-actions" class="relative ml-auto" phx-click-away={hide_actions()}>
+    <div id="document-actions" class="relative" phx-click-away={hide_actions()}>
       <button
         id="document-actions-button"
         type="button"
@@ -314,11 +377,11 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         aria-expanded="false"
         aria-controls="document-actions-menu"
         aria-label={gettext("Actions of the document")}
-        title={if(@can_share?, do: gettext("Share, move, export…"), else: gettext("Export…"))}
+        title={if(@can_share?, do: gettext("Move, history, export…"), else: gettext("Export…"))}
         phx-click={toggle_actions()}
-        class="btn btn-sm btn-square border-base-content bg-base-100 hover:bg-primary hover:text-primary-content aria-expanded:bg-primary aria-expanded:text-primary-content"
+        class="inline-flex size-7 cursor-pointer items-center justify-center rounded-[3px] border border-(--color-border) bg-base-100 text-base-content transition-colors hover:border-(--color-border-strong) aria-expanded:border-primary aria-expanded:bg-accent"
       >
-        <.icon name="hero-ellipsis-horizontal" class="size-5" />
+        <.icon name="hero-ellipsis-horizontal" class="size-4" />
       </button>
       <div
         id="document-actions-menu"
@@ -326,24 +389,20 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         aria-labelledby="document-actions-button"
         phx-window-keydown={hide_actions()}
         phx-key="Escape"
-        class="absolute right-0 top-full z-30 mt-2 hidden w-60 border-2 border-base-content bg-base-100 py-1 shadow-hard"
+        class="absolute right-0 top-full z-40 mt-1.5 hidden w-56 rounded-[4px] border border-(--color-border-strong) bg-base-100 p-1 shadow-pop"
       >
         <%= if @can_share? do %>
-          <.action_item id="share-button" icon="hero-user-plus" event="toggle_share">
-            {gettext("Share…")}
-          </.action_item>
           <.action_item id="move-button" icon="hero-arrows-right-left" event="open_move">
             {gettext("Move to…")}
           </.action_item>
-          <div class="my-1 border-t-2 border-dotted border-base-content/30"></div>
         <% end %>
         <.action_item id="history-button" icon="hero-clock" event="open_history">
           {gettext("History…")}
         </.action_item>
-        <div class="my-1 border-t-2 border-dotted border-base-content/30"></div>
-        <p class="px-3 pt-1.5 pb-0.5 text-xs text-base-content/70">{gettext("Export as")}</p>
-        <%!-- PDF, Markdown and Typst: made on the server, downloaded; Word and
-             OpenDocument: made from the editor (see the DocumentEditor hook) --%>
+        <div class="my-1 h-px bg-(--color-border)"></div>
+        <p class="px-2.5 pt-1 pb-0.5 font-mono text-[10.5px] uppercase tracking-wider text-base-content/65">
+          {gettext("Export as")}
+        </p>
         <.export_link document={@document} format="pdf" icon="hero-document-arrow-down">
           PDF
         </.export_link>
@@ -355,7 +414,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         <.export_link document={@document} format="typ" icon="hero-code-bracket">
           Typst (.typ)
         </.export_link>
-        <div :if={@can_share?} class="my-1 border-t-2 border-dotted border-base-content/30"></div>
+        <div :if={@can_share?} class="my-1 h-px bg-(--color-border)"></div>
         <button
           :if={@can_share?}
           id="trash-button"
@@ -363,7 +422,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
           role="menuitem"
           phx-click={hide_actions() |> JS.push("trash_document")}
           data-confirm={gettext("Put this document and its sub-documents in the trash?")}
-          class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm text-error transition-colors hover:bg-base-200 focus-visible:bg-base-300/60 focus-visible:outline-none"
+          class="flex w-full cursor-pointer items-center gap-2.5 rounded-[3px] px-2.5 py-1.5 text-left text-[13px] text-error transition-colors hover:bg-error/10 focus-visible:bg-error/10 focus-visible:outline-none"
         >
           <.icon name="hero-trash" class="size-4 shrink-0" /> {gettext("Put in the trash")}
         </button>
@@ -400,18 +459,17 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         aria-label={gettext("Loading the document")}
         class="mr-auto ml-(--reading-margin) flex w-full max-w-(--reading-width) flex-col gap-3 px-4 py-4 motion-safe:animate-pulse sm:px-[54px]"
       >
-        <div class="h-4 w-3/4 bg-base-300"></div>
-        <div class="h-4 w-full bg-base-300"></div>
-        <div class="h-4 w-5/6 bg-base-300"></div>
-        <div class="h-4 w-2/5 bg-base-300"></div>
-        <div class="mt-4 h-4 w-11/12 bg-base-300"></div>
-        <div class="h-4 w-2/3 bg-base-300"></div>
+        <div class="h-4 w-3/4 rounded-[2px] bg-base-300"></div>
+        <div class="h-4 w-full rounded-[2px] bg-base-300"></div>
+        <div class="h-4 w-5/6 rounded-[2px] bg-base-300"></div>
+        <div class="h-4 w-2/5 rounded-[2px] bg-base-300"></div>
+        <div class="mt-4 h-4 w-11/12 rounded-[2px] bg-base-300"></div>
+        <div class="h-4 w-2/3 rounded-[2px] bg-base-300"></div>
       </div>
       <div data-editor hidden></div>
-      <%!-- State of the sync with the server, set by the editor in data-state:
-           hidden while all is well, shown when the connection is lost or the
-           document's server does not answer, then briefly once synced again
-           (see assets/js/blocknote/sync_status.ts). --%>
+      <%!-- Bottom toast shown only for offline / server_down states where a
+           longer message helps; healthy & syncing states live in the header
+           sync pill (see assets/js/blocknote/sync_status.ts). --%>
       <div
         data-sync-status
         data-state="hidden"
@@ -419,29 +477,21 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         aria-live="polite"
         class={[
           "group pointer-events-none fixed bottom-5 left-1/2 z-30 -translate-x-1/2",
-          "flex max-w-[calc(100vw-2rem)] items-center gap-2 border-2 border-base-content px-3 py-1.5",
-          "text-sm font-medium shadow-hard-sm",
-          "bg-base-100 text-base-content transition duration-300 ease-out",
+          "flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-[3px] border border-(--color-border-strong) px-3.5 py-2",
+          "font-mono text-xs font-medium shadow-pop",
+          "bg-base-100 text-base-content transition duration-200 ease-out",
           "data-[state=hidden]:translate-y-3 data-[state=hidden]:opacity-0",
-          "data-[state=offline]:bg-warning data-[state=offline]:text-warning-content",
-          "data-[state=server_down]:bg-error data-[state=server_down]:text-error-content",
-          "data-[state=synced]:bg-success data-[state=synced]:text-success-content"
+          "data-[state=offline]:border-warning data-[state=offline]:bg-warning data-[state=offline]:text-warning-content",
+          "data-[state=server_down]:border-error data-[state=server_down]:bg-error data-[state=server_down]:text-error-content"
         ]}
       >
         <span class="hidden items-center gap-2 group-data-[state=offline]:inline-flex">
           <.icon name="hero-signal-slash" class="size-4 shrink-0" />
           {gettext("Offline — your edits are kept on this device")}
         </span>
-        <span class="hidden items-center gap-2 group-data-[state=syncing]:inline-flex">
-          <.icon name="hero-arrow-path" class="size-4 shrink-0 motion-safe:animate-spin" />
-          {gettext("Syncing…")}
-        </span>
         <span class="hidden items-center gap-2 group-data-[state=server_down]:inline-flex">
           <.icon name="hero-exclamation-triangle" class="size-4 shrink-0" />
           {gettext("The server does not answer, trying again soon")}
-        </span>
-        <span class="hidden items-center gap-2 group-data-[state=synced]:inline-flex">
-          <.icon name="hero-check" class="size-4 shrink-0" /> {gettext("Synced")}
         </span>
       </div>
     </div>
@@ -453,7 +503,6 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
   attr :icon, :string, required: true
   slot :inner_block, required: true
 
-  # A file made on the server (see ExportController).
   defp export_link(assigns) do
     ~H"""
     <a
@@ -461,9 +510,9 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
       href={~p"/documents/#{@document.id}/export/#{@format}"}
       download
       role="menuitem"
-      class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm no-underline transition-colors hover:bg-base-200 focus-visible:bg-base-300/60 focus-visible:outline-none"
+      class="flex w-full cursor-pointer items-center gap-2.5 rounded-[3px] px-2.5 py-1.5 text-left text-[13px] no-underline transition-colors hover:bg-base-200 focus-visible:bg-base-200 focus-visible:outline-none"
     >
-      <.icon name={@icon} class="size-4 shrink-0" />
+      <.icon name={@icon} class="size-4 shrink-0 text-base-content/70" />
       {render_slot(@inner_block)}
     </a>
     """
@@ -473,7 +522,6 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
   attr :icon, :string, required: true
   slot :inner_block, required: true
 
-  # A file made from the editor, in the browser.
   defp export_item(assigns) do
     ~H"""
     <button
@@ -481,9 +529,9 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
       type="button"
       role="menuitem"
       phx-click={hide_actions() |> JS.push("export", value: %{format: @format})}
-      class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-base-200 focus-visible:bg-base-300/60 focus-visible:outline-none"
+      class="flex w-full cursor-pointer items-center gap-2.5 rounded-[3px] px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-base-200 focus-visible:bg-base-200 focus-visible:outline-none"
     >
-      <.icon name={@icon} class="size-4 shrink-0" />
+      <.icon name={@icon} class="size-4 shrink-0 text-base-content/70" />
       {render_slot(@inner_block)}
     </button>
     """
@@ -502,9 +550,9 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
       role="menuitem"
       aria-haspopup="dialog"
       phx-click={hide_actions() |> JS.push(@event)}
-      class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-base-200 focus-visible:bg-base-300/60 focus-visible:outline-none"
+      class="flex w-full cursor-pointer items-center gap-2.5 rounded-[3px] px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-base-200 focus-visible:bg-base-200 focus-visible:outline-none"
     >
-      <.icon name={@icon} class="size-4 shrink-0" />
+      <.icon name={@icon} class="size-4 shrink-0 text-base-content/70" />
       {render_slot(@inner_block)}
     </button>
     """

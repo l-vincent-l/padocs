@@ -28,7 +28,7 @@ msgstr ""
 msgid "%m/%d/%Y %H:%M"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "%m/%d/%Y %H:%M:%S"
 msgstr ""
@@ -270,16 +270,6 @@ msgstr ""
 msgid "File unavailable"
 msgstr ""
 
-#: lib/padocs_web/live/document_live/sidebar_components.ex
-#, elixir-autogen, elixir-format
-msgid "Fold the menu"
-msgstr ""
-
-#: lib/padocs_web/live/document_live/sidebar_components.ex
-#, elixir-autogen, elixir-format
-msgid "Fold the menu (Ctrl+\\)"
-msgstr ""
-
 #: lib/padocs_web/controllers/auth_html.ex
 #, elixir-autogen, elixir-format
 msgid "Forgot your password?"
@@ -349,11 +339,6 @@ msgstr ""
 #: lib/padocs_web/live/preferences_live.ex
 #, elixir-autogen, elixir-format
 msgid "Language"
-msgstr ""
-
-#: lib/padocs_web/live/document_live.ex
-#, elixir-autogen, elixir-format
-msgid "Last update: %{at} UTC"
 msgstr ""
 
 #: lib/padocs_web/components/layouts.ex
@@ -514,6 +499,7 @@ msgstr ""
 msgid "Read only, by a public link"
 msgstr ""
 
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #: lib/padocs_web/live/search_modal.ex
 #, elixir-autogen, elixir-format
 msgid "Recent"
@@ -639,19 +625,9 @@ msgstr ""
 msgid "Share this document"
 msgstr ""
 
-#: lib/padocs_web/live/document_live/header_components.ex
-#, elixir-autogen, elixir-format
-msgid "Share, move, export…"
-msgstr ""
-
 #: lib/padocs_web/live/search_modal.ex
 #, elixir-autogen, elixir-format
 msgid "Shared with me"
-msgstr ""
-
-#: lib/padocs_web/live/document_live/header_components.ex
-#, elixir-autogen, elixir-format
-msgid "Share…"
 msgstr ""
 
 #: lib/padocs_web/live/search_modal.ex
@@ -804,19 +780,10 @@ msgstr ""
 msgid "Today"
 msgstr ""
 
+#: lib/padocs_web/live/document_live/sidebar_components.ex
 #: lib/padocs_web/live/search_modal.ex
 #, elixir-autogen, elixir-format
 msgid "Trash"
-msgstr ""
-
-#: lib/padocs_web/live/document_live/sidebar_components.ex
-#, elixir-autogen, elixir-format
-msgid "Unfold the menu"
-msgstr ""
-
-#: lib/padocs_web/live/document_live/sidebar_components.ex
-#, elixir-autogen, elixir-format
-msgid "Unfold the menu (Ctrl+\\)"
 msgstr ""
 
 #: lib/padocs_web/controllers/export_controller.ex
@@ -1170,22 +1137,12 @@ msgstr ""
 
 #: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
-msgid "Remove from the page"
-msgstr ""
-
-#: lib/padocs_web/live/document_live/sidebar_components.ex
-#, elixir-autogen, elixir-format
 msgid "Manage the trash"
 msgstr ""
 
 #: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Path to the document"
-msgstr ""
-
-#: lib/padocs_web/live/document_live/header_components.ex
-#, elixir-autogen, elixir-format
-msgid "Show the tree on the page"
 msgstr ""
 
 #: lib/padocs_web/live/document_live.ex
@@ -1205,11 +1162,6 @@ msgstr[1] ""
 #: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "An Obsidian vault, a Logseq graph…"
-msgstr ""
-
-#: lib/padocs_web/live/document_live/sidebar_components.ex
-#, elixir-autogen, elixir-format
-msgid "Import"
 msgstr ""
 
 #: lib/padocs_web/live/document_live/sidebar_components.ex
@@ -1290,4 +1242,124 @@ msgstr ""
 #: lib/padocs_web/controllers/error_html.ex
 #, elixir-autogen, elixir-format
 msgid "The page you are looking for does not exist or was moved."
+msgstr ""
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Active viewers"
+msgstr ""
+
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "Atelier Braun"
+msgstr ""
+
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "Atelier Prune"
+msgstr ""
+
+#: lib/padocs_web/live/document_live/header_components.ex
+#, elixir-autogen, elixir-format
+msgid "Click to open history"
+msgstr ""
+
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "Document layout"
+msgstr ""
+
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "Framed sheet"
+msgstr ""
+
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "Full width"
+msgstr ""
+
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "How documents are framed on wide screens, kept in this browser."
+msgstr ""
+
+#: lib/padocs_web/live/document_live/header_components.ex
+#, elixir-autogen, elixir-format
+msgid "Last update"
+msgstr ""
+
+#: lib/padocs_web/live/document_live/sidebar_components.ex
+#, elixir-autogen, elixir-format
+msgid "Mine"
+msgstr ""
+
+#: lib/padocs_web/live/document_live/sidebar_components.ex
+#, elixir-autogen, elixir-format
+msgid "Navigation"
+msgstr ""
+
+#: lib/padocs_web/live/document_live/sidebar_components.ex
+#, elixir-autogen, elixir-format
+msgid "New or import"
+msgstr ""
+
+#: lib/padocs_web/live/document_live/header_components.ex
+#, elixir-autogen, elixir-format
+msgid "Offline"
+msgstr ""
+
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "Palette"
+msgstr ""
+
+#: lib/padocs_web/live/document_live/header_components.ex
+#, elixir-autogen, elixir-format
+msgid "Server down"
+msgstr ""
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Share"
+msgstr ""
+
+#: lib/padocs_web/live/document_live/sidebar_components.ex
+#, elixir-autogen, elixir-format
+msgid "Shared"
+msgstr ""
+
+#: lib/padocs_web/live/document_live/header_components.ex
+#, elixir-autogen, elixir-format
+msgid "Show in sidebar"
+msgstr ""
+
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "The colors of the interface, kept in this browser."
+msgstr ""
+
+#: lib/padocs_web/live/document_live/sidebar_components.ex
+#, elixir-autogen, elixir-format
+msgid "Toggle the menu"
+msgstr ""
+
+#: lib/padocs_web/live/document_live/sidebar_components.ex
+#, elixir-autogen, elixir-format
+msgid "Toggle the menu (Ctrl+\\)"
+msgstr ""
+
+#: lib/padocs_web/live/document_live/sidebar_components.ex
+#, elixir-autogen, elixir-format
+msgid "Tree"
+msgstr ""
+
+#: lib/padocs_web/live/document_live/sidebar_components.ex
+#, elixir-autogen, elixir-format
+msgid "Under “%{title}”"
+msgstr ""
+
+#: lib/padocs_web/live/document_live/header_components.ex
+#, elixir-autogen, elixir-format
+msgid "Move, history, export…"
 msgstr ""

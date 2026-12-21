@@ -87,34 +87,23 @@ defmodule PadocsWeb.SearchModal do
         aria-modal="true"
         aria-labelledby="search-title"
         phx-hook="ModalFocus"
-        class="modal-box flex max-h-[85dvh] w-11/12 max-w-4xl flex-col border-2 border-base-content bg-base-100 p-4 shadow-hard sm:max-h-[80dvh] sm:p-6"
+        class="modal-box flex max-h-[85dvh] w-11/12 max-w-3xl flex-col overflow-hidden rounded-[4px] border border-(--color-border-strong) bg-base-100 p-0 shadow-pop sm:max-h-[82dvh]"
       >
-        <div class="flex items-start justify-between gap-4">
-          <h2 id="search-title" class="text-sm uppercase">{gettext("Search")}</h2>
-          <button
-            id="search-close"
-            type="button"
-            phx-click="close_search"
-            aria-label={gettext("Close")}
-            class="btn btn-ghost btn-sm btn-square -mt-1 -mr-2"
-          >
-            <.icon name="hero-x-mark" class="size-5" />
-          </button>
-        </div>
+        <h2 id="search-title" class="sr-only">{gettext("Search")}</h2>
         <.form
           for={@form}
           id="search-modal-form"
           phx-change="search"
           phx-submit="search"
           phx-target={@myself}
-          class="mt-3"
+          class="flex items-center gap-2 border-b border-(--color-border) bg-base-100 px-3.5 py-3 sm:px-4"
         >
-          <label class="flex items-center gap-3 border-2 border-base-content/40 bg-base-100 px-3 py-2 transition-colors focus-within:border-base-content sm:px-4 sm:py-2.5">
-            <.icon name="hero-magnifying-glass" class="size-5 shrink-0 text-base-content/65" />
+          <label class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <.icon name="hero-magnifying-glass" class="size-4 shrink-0 text-base-content/65" />
             <span
               :if={@scope}
               id="search-active-scope"
-              class="flex shrink-0 items-center gap-1 border border-base-content/40 bg-base-200 px-1.5 py-0.5 text-[0.6875rem]"
+              class="flex shrink-0 items-center gap-1 rounded-[2px] border border-(--color-border-strong) bg-base-200 px-1.5 py-0.5 font-mono text-[11px]"
             >
               <.icon name={scope_icon(@scope)} class="size-3" />
               {scope_label(@scope)}
@@ -125,7 +114,7 @@ defmodule PadocsWeb.SearchModal do
                   JS.push("clear_scope", target: @myself) |> JS.focus(to: "#search-modal-query")
                 }
                 aria-label={gettext("Remove “%{filter}”", filter: scope_label(@scope))}
-                class="cursor-pointer opacity-60 transition-opacity hover:opacity-100"
+                class="cursor-pointer opacity-65 transition-opacity hover:opacity-100"
               >
                 <.icon name="hero-x-mark-micro" class="size-3" />
               </button>
@@ -138,7 +127,7 @@ defmodule PadocsWeb.SearchModal do
                   JS.push("clear_tag", target: @myself) |> JS.focus(to: "#search-modal-query")
                 }
                 aria-label={gettext("Remove the filter “%{filter}”", filter: @tag.label)}
-                class="-mr-1 cursor-pointer opacity-60 transition-opacity hover:opacity-100"
+                class="-mr-1 cursor-pointer opacity-65 transition-opacity hover:opacity-100"
               >
                 <.icon name="hero-x-mark-micro" class="size-3" />
               </button>
@@ -162,120 +151,130 @@ defmodule PadocsWeb.SearchModal do
               aria-expanded="true"
               aria-autocomplete="list"
               aria-controls="search-results"
-              class="min-w-0 grow bg-transparent text-sm outline-none placeholder:text-base-content/60"
+              class="min-w-28 grow bg-transparent text-[14.5px] outline-none placeholder:text-base-content/65"
             />
             <span
               :if={@loading?}
               id="search-modal-loading"
-              class="loading loading-spinner loading-sm text-base-content/40"
+              class="loading loading-spinner loading-xs text-base-content/65"
               aria-label={gettext("Searching")}
             ></span>
           </label>
+          <button
+            id="search-close"
+            type="button"
+            phx-click="close_search"
+            aria-label={gettext("Close")}
+            class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[3px] text-base-content/65 transition-colors hover:bg-base-200 hover:text-base-content"
+          >
+            <.icon name="hero-x-mark" class="size-4" />
+          </button>
         </.form>
-        <%!-- Picking a tag empties the field (see the SearchNav hook). On small
-             screens, only the first two, unless all of them were asked for: the
-             others show with "…" --%>
+        <%!-- Filter sub-bar: tags and scopes --%>
         <div
-          :if={@tag_suggestions != []}
-          id="search-tags"
-          class="mt-2 flex max-h-24 shrink-0 flex-wrap items-center gap-1.5 overflow-y-auto"
+          :if={
+            @tag_suggestions != [] or browsing?(@scope, @tag, @form) or
+              (@scope == :trash and @trash_count > 0)
+          }
+          class="flex flex-wrap items-center justify-between gap-2 border-b border-(--color-border) bg-(--color-surface-subtle) px-3.5 py-2 sm:px-4"
         >
-          <span class="text-xs text-base-content/70">{gettext("Tags:")}</span>
-          <button
-            :for={{tag, index} <- Enum.with_index(@tag_suggestions)}
-            id={"search-tag-#{tag.id}"}
-            type="button"
-            phx-click={
-              JS.push("pick_tag", value: %{id: tag.id}, target: @myself)
-              |> JS.focus(to: "#search-modal-query")
-            }
-            data-extra-tag={index >= @mobile_tags and !@all_tags?}
-            class={[
-              "flex cursor-pointer",
-              (index >= @mobile_tags and !@all_tags?) && "max-sm:hidden"
-            ]}
+          <div
+            :if={@tag_suggestions != []}
+            id="search-tags"
+            class="flex max-h-24 flex-wrap items-center gap-1.5 overflow-y-auto"
           >
-            <.tag_badge
-              tag={tag}
-              class="transition-[filter] hover:brightness-95 dark:hover:brightness-125"
-            />
-          </button>
-          <button
-            :if={@more_tags?}
-            id="search-more-tags"
-            type="button"
-            phx-click={
-              JS.push("show_all_tags", target: @myself) |> JS.focus(to: "#search-modal-query")
-            }
-            title={gettext("All the tags")}
-            aria-label={gettext("Show all the tags")}
-            class="cursor-pointer px-1 text-xs tracking-widest text-base-content/70 transition-colors hover:text-base-content"
+            <span class="font-mono text-[10.5px] uppercase tracking-wider text-base-content/65">
+              {gettext("Tags:")}
+            </span>
+            <button
+              :for={{tag, index} <- Enum.with_index(@tag_suggestions)}
+              id={"search-tag-#{tag.id}"}
+              type="button"
+              phx-click={
+                JS.push("pick_tag", value: %{id: tag.id}, target: @myself)
+                |> JS.focus(to: "#search-modal-query")
+              }
+              data-extra-tag={index >= @mobile_tags and !@all_tags?}
+              class={[
+                "flex cursor-pointer",
+                (index >= @mobile_tags and !@all_tags?) && "max-sm:hidden"
+              ]}
+            >
+              <.tag_badge
+                tag={tag}
+                class="transition-[filter] hover:brightness-95 dark:hover:brightness-125"
+              />
+            </button>
+            <button
+              :if={@more_tags?}
+              id="search-more-tags"
+              type="button"
+              phx-click={
+                JS.push("show_all_tags", target: @myself) |> JS.focus(to: "#search-modal-query")
+              }
+              title={gettext("All the tags")}
+              aria-label={gettext("Show all the tags")}
+              class="cursor-pointer px-1 font-mono text-xs tracking-widest text-base-content/65 transition-colors hover:text-base-content"
+            >
+              …
+            </button>
+            <button
+              :if={!@more_tags? and !@all_tags? and length(@tag_suggestions) > @mobile_tags}
+              id="search-more-tags-mobile"
+              type="button"
+              phx-click={
+                JS.remove_class("max-sm:hidden", to: "#search-tags [data-extra-tag]")
+                |> JS.hide()
+              }
+              title={gettext("All the tags")}
+              aria-label={gettext("Show all the tags")}
+              class="cursor-pointer px-1 font-mono text-xs tracking-widest text-base-content/65 transition-colors hover:text-base-content sm:hidden"
+            >
+              …
+            </button>
+          </div>
+          <div
+            :if={browsing?(@scope, @tag, @form)}
+            id="search-scopes"
+            class="flex flex-wrap items-center gap-1.5"
           >
-            …
-          </button>
-          <%!-- Small screens: shows the tags hidden there --%>
-          <button
-            :if={!@more_tags? and !@all_tags? and length(@tag_suggestions) > @mobile_tags}
-            id="search-more-tags-mobile"
-            type="button"
-            phx-click={
-              JS.remove_class("max-sm:hidden", to: "#search-tags [data-extra-tag]")
-              |> JS.hide()
-            }
-            title={gettext("All the tags")}
-            aria-label={gettext("Show all the tags")}
-            class="cursor-pointer px-1 text-xs tracking-widest text-base-content/70 transition-colors hover:text-base-content sm:hidden"
-          >
-            …
-          </button>
+            <button
+              :for={{name, {label, icon, _empty}} <- scopes()}
+              id={"search-scope-#{name}"}
+              type="button"
+              phx-click={
+                JS.push("pick_scope", value: %{scope: name}, target: @myself)
+                |> JS.focus(to: "#search-modal-query")
+              }
+              class="flex cursor-pointer items-center gap-1 rounded-[2px] border border-(--color-border) bg-base-100 px-2 py-0.5 font-mono text-[11px] text-base-content/75 transition-colors hover:border-(--color-border-strong) hover:text-base-content"
+            >
+              <.icon name={icon} class="size-3" /> {label}
+            </button>
+          </div>
+          <div :if={@scope == :trash and @trash_count > 0} class="ml-auto">
+            <button
+              id="search-empty-trash"
+              type="button"
+              phx-click="empty_trash"
+              phx-target={@myself}
+              data-confirm={gettext("Delete for good all the documents of the trash?")}
+              class="cursor-pointer font-mono text-xs text-error decoration-dotted underline-offset-2 hover:underline"
+            >
+              {gettext("Empty the trash")}
+            </button>
+          </div>
         </div>
-        <%!-- The scopes, under the empty field, before one is picked --%>
-        <div
-          :if={browsing?(@scope, @tag, @form)}
-          id="search-scopes"
-          class="mt-3 flex shrink-0 flex-wrap items-center gap-1.5"
-        >
-          <button
-            :for={{name, {label, icon, _empty}} <- scopes()}
-            id={"search-scope-#{name}"}
-            type="button"
-            phx-click={
-              JS.push("pick_scope", value: %{scope: name}, target: @myself)
-              |> JS.focus(to: "#search-modal-query")
-            }
-            class="flex cursor-pointer items-center gap-1.5 border-2 border-base-content/40 px-2.5 py-1 text-xs text-base-content/80 transition-colors hover:border-base-content hover:bg-base-200 hover:text-base-content"
-          >
-            <.icon name={icon} class="size-3.5" /> {label}
-          </button>
-        </div>
-        <div
-          :if={@scope == :trash and @trash_count > 0}
-          class="mt-2 flex justify-end"
-        >
-          <button
-            id="search-empty-trash"
-            type="button"
-            phx-click="empty_trash"
-            phx-target={@myself}
-            data-confirm={gettext("Delete for good all the documents of the trash?")}
-            class="cursor-pointer text-xs text-error decoration-dotted underline-offset-2 hover:underline"
-          >
-            {gettext("Empty the trash")}
-          </button>
-        </div>
-        <%!-- Best match first. ↑ ↓ and Enter in the field select and open them
-             (see the SearchNav hook). Its right padding keeps the scrollbar off the
-             cards. --%>
+        <%!-- Best match first. ↑ ↓ and Enter in the field select and open them --%>
         <ul
           id="search-results"
           role="listbox"
           aria-label={gettext("Results")}
           phx-update="stream"
-          class="-mr-2 mt-3 flex min-h-0 flex-col gap-2 overflow-y-auto pr-2 pb-1"
+          class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-2.5 sm:px-4"
         >
           <li
             id="search-results-empty"
-            class="hidden py-6 text-center text-sm text-base-content/70 only:block"
+            class="hidden py-8 text-center font-mono text-xs text-base-content/60 only:block"
           >
             <%= cond do %>
               <% @failed? -> %>
@@ -287,7 +286,6 @@ defmodule PadocsWeb.SearchModal do
             <% end %>
           </li>
           <%= for {id, document} <- @streams.results do %>
-            <%!-- In the trash, not opened: restored or deleted for good --%>
             <li :if={document.deleted_at} id={id}>
               <.trashed_card document={document} myself={@myself} />
             </li>
@@ -295,7 +293,7 @@ defmodule PadocsWeb.SearchModal do
               :if={!document.deleted_at}
               id={id}
               role="option"
-              class="[&[aria-selected=true]>div]:border-base-content [&[aria-selected=true]>div]:bg-base-200"
+              class="[&[aria-selected=true]>div]:border-(--color-border-strong) [&[aria-selected=true]>div]:bg-(--color-surface-subtle) [&[aria-selected=true]>div]:shadow-[inset_3px_0_0_var(--color-primary)]"
             >
               <.document_card
                 document={document}
@@ -308,7 +306,7 @@ defmodule PadocsWeb.SearchModal do
             </li>
           <% end %>
         </ul>
-        <p class="mt-3 hidden text-xs text-base-content/70 sm:block">
+        <p class="hidden border-t border-(--color-border) bg-(--color-surface-subtle) px-4 py-2 font-mono text-[11px] text-base-content/65 sm:block">
           {gettext("↑ ↓ to choose · Enter to open · Esc to close")}
         </p>
       </section>
@@ -328,15 +326,15 @@ defmodule PadocsWeb.SearchModal do
 
   defp trashed_card(assigns) do
     ~H"""
-    <div class="flex items-center justify-between gap-2 border-2 border-dashed border-base-content/30 bg-base-100 px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3">
+    <div class="flex items-center justify-between gap-2 rounded-[3px] border border-dashed border-(--color-border-strong) bg-(--color-surface-subtle) px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3">
       <div class="min-w-0">
         <h3 class={[
-          "line-clamp-2 text-sm font-medium sm:truncate sm:text-base",
-          if(@document.title, do: "text-base-content/80", else: "text-base-content/60")
+          "line-clamp-2 text-sm font-medium sm:truncate sm:text-[14.5px]",
+          if(@document.title, do: "text-base-content/80", else: "text-base-content/65")
         ]}>
           {@document.title || gettext("Untitled")}
         </h3>
-        <p class="text-[0.6875rem] text-base-content/70 sm:text-xs">
+        <p class="font-mono text-[11px] text-base-content/60">
           {gettext("Deleted on %{at} UTC",
             at: Calendar.strftime(@document.deleted_at, gettext("%m/%d/%Y %H:%M"))
           )}
@@ -351,7 +349,7 @@ defmodule PadocsWeb.SearchModal do
           phx-target={@myself}
           aria-label={gettext("Restore “%{title}”", title: @document.title || gettext("Untitled"))}
           title={gettext("Restore")}
-          class="btn btn-sm border-base-content bg-base-100 px-2 hover:bg-primary hover:text-primary-content sm:px-3"
+          class="btn btn-sm px-2 hover:border-primary hover:bg-primary hover:text-primary-content sm:px-3"
         >
           <.icon name="hero-arrow-uturn-left" class="size-4" />
           <span class="hidden sm:inline">{gettext("Restore")}</span>

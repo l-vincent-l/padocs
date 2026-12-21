@@ -1,75 +1,66 @@
-// Shows the state of a document's sync with the server in its
-// `[data-sync-status]` element, through its `data-state` (the element's
-// classes style each state):
+// Shows the state of a document's sync with the server:
 //
-//   - hidden: all is well (or the document is still loading);
-//   - offline: the connection is lost; edits are kept in the browser
-//     (IndexedDB) and sent once connected again;
-//   - syncing: connected again, exchanging the missed edits;
-//   - server_down: the document's server could not be restarted
-//     (`yjs_server_down`); the channel then rejoins by itself;
-//   - synced: shown for a moment once all is well again.
+//   - `[data-sync-indicator]` (header pill, inside a `phx-update="ignore"`
+//     wrapper so LiveView patches never overwrite `data-state`): always
+//     reflects the live state (`synced`, `syncing`, `offline`, `server_down`);
+//   - `[data-sync-status]` (bottom toast): hidden while all is well, shown only
+//     when `offline` or `server_down` where a longer message helps.
 import type { PhoenixChannelProvider } from "y-phoenix-channel";
 
-type State = "hidden" | "offline" | "syncing" | "server_down" | "synced";
+type LiveState = "offline" | "syncing" | "server_down" | "synced";
 
-const SYNCED_SHOWN_MS = 2500;
-
-/** Watches `provider`; returns the function that stops watching. */
+/** Watches `provider` and updates any sync toast and header indicator; returns cleanup. */
 export function watchSyncStatus(
-  el: HTMLElement,
+  {
+    toast,
+    indicator,
+  }: { toast: HTMLElement | null; indicator: HTMLElement | null },
   provider: PhoenixChannelProvider,
 ): () => void {
-  let connected = false;
+  const onlineAtMount = typeof navigator === "undefined" || navigator.onLine !== false;
+  let connected = onlineAtMount && provider.channel?.state === "joined";
   let synced = false;
   let serverDown = false;
-  // Whether a problem was shown, so that its end is shown too.
-  let troubled = false;
-  let syncedTimer: number | undefined;
+  let hasConnectedOnce = connected || !onlineAtMount;
 
-  const current = (): State => {
+  const current = (): LiveState => {
     if (serverDown) return "server_down";
-    if (!connected) return "offline";
+    if (!connected) return hasConnectedOnce ? "offline" : "syncing";
     if (!synced) return "syncing";
     return "synced";
   };
 
   const render = () => {
-    let state = current();
+    const state = current();
 
-    if (state === "synced") {
-      if (!troubled) {
-        state = "hidden";
-      } else if (syncedTimer === undefined) {
-        syncedTimer = window.setTimeout(() => {
-          troubled = false;
-          syncedTimer = undefined;
-          render();
-        }, SYNCED_SHOWN_MS);
-      }
-    } else if (!troubled && state === "syncing") {
-      // First load: the editor's skeleton already says so.
-      state = "hidden";
-    } else {
-      troubled = true;
-      window.clearTimeout(syncedTimer);
-      syncedTimer = undefined;
+    if (indicator) {
+      indicator.dataset.state = state;
     }
 
-    el.dataset.state = state;
+    if (toast) {
+      toast.dataset.state =
+        state === "offline" || state === "server_down" ? state : "hidden";
+    }
   };
 
   const onStatus = ({ status }: { status: string }) => {
     connected = status === "connected";
-    if (connected) serverDown = false;
+    if (connected) {
+      hasConnectedOnce = true;
+      serverDown = false;
+    } else if (status === "disconnected") {
+      hasConnectedOnce = true;
+    }
     render();
   };
   const onSync = (isSynced: boolean) => {
     synced = isSynced;
+    if (isSynced) hasConnectedOnce = true;
     render();
   };
   // The browser knows it is offline before the socket's heartbeat does.
   const onOffline = () => {
+    hasConnectedOnce = true;
     connected = false;
     render();
   };
@@ -89,12 +80,15 @@ export function watchSyncStatus(
     render();
   });
 
+  render();
+
   return () => {
-    window.clearTimeout(syncedTimer);
     provider.off("status", onStatus);
     provider.off("sync", onSync);
     window.removeEventListener("offline", onOffline);
     window.removeEventListener("online", onOnline);
     channel?.off("yjs_server_down", serverDownRef);
+    if (indicator) indicator.dataset.state = "syncing";
+    if (toast) toast.dataset.state = "hidden";
   };
 }

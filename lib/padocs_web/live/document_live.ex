@@ -25,119 +25,142 @@ defmodule PadocsWeb.DocumentLive do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} full_width sidebar>
       <link phx-track-static rel="stylesheet" href={~p"/assets/js/blocknote.css"} />
-      <%!-- On large screens, the menu folds and is resized (see the Sidebar
-           hook): its width is --sidebar-width --%>
+      <%!-- On large screens, the rail stays visible while the sidebar folds
+           and resizes (see the .Sidebar hook): its width is --sidebar-width --%>
       <div
         id="app-drawer"
         phx-hook=".Sidebar"
-        class="group/drawer drawer lg:drawer-open min-h-dvh [--sidebar-width:16rem]"
+        class="group/drawer drawer lg:drawer-open min-h-dvh [--sidebar-width:15.25rem]"
       >
         <input id="sidebar-drawer" type="checkbox" class="drawer-toggle" />
 
-        <%!-- Room for the history panel, on large screens --%>
-        <%!-- With the sub-documents shown on the page, the document keeps
-             the place it has without them, the column taking its left
-             margin; when the margin is narrower than the column, the
-             document moves just beside it (100cqw: the width of this
-             element, the column's included) --%>
+        <%!-- Main shell: top chrome bar + framed/full document surface --%>
         <div class={[
-          "@container drawer-content flex flex-col transition-[padding] duration-200 ease-out lg:flex-row",
-          if(@history_open?,
-            do: "lg:pr-80",
-            else:
-              "lg:group-data-[tree-pinned]/drawer:[--reading-margin:max(0px,calc((100cqw_-_var(--reading-width))_/_2_-_16rem))]"
-          )
+          "drawer-content flex min-w-0 flex-col bg-(--color-chrome) transition-[padding] duration-200 ease-out",
+          @history_open? && "lg:pr-80"
         ]}>
-          <div class="flex min-w-0 flex-1 flex-col">
-            <%!-- The menu's open button (small screens only), the breadcrumb
-               of the open document, and its actions on the right, above the
-               title. It stays at the top of the screen, on a blur that fades
-               out downwards: the document scrolled under it shows blurred
-               there. --%>
-            <div
-              id="document-top-bar"
-              phx-hook=".SearchShortcut"
-              class="sticky top-0 z-10 flex h-14 items-center justify-between gap-2 px-2 pt-2 lg:h-16 lg:px-[54px] lg:pt-4"
-            >
-              <div
-                aria-hidden="true"
-                class="pointer-events-none absolute inset-x-0 top-0 -bottom-6 -z-10 bg-base-100/70 backdrop-blur-md [mask-image:linear-gradient(to_bottom,black_55%,transparent)]"
+          <header
+            id="document-top-bar"
+            phx-hook=".SearchShortcut"
+            class="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-(--color-border) bg-(--color-chrome) px-2.5 sm:px-3.5"
+          >
+            <div class="flex min-w-0 flex-1 items-center gap-1.5">
+              <label
+                id="sidebar-open"
+                for="sidebar-drawer"
+                aria-label={gettext("Open the menu")}
+                class="drawer-button inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[3px] text-base-content/70 transition-colors hover:bg-base-300 hover:text-base-content lg:hidden"
               >
-              </div>
-              <%!-- On large screens, close to the menu's edge --%>
-              <div class="flex min-w-0 flex-1 items-center gap-1 lg:-ml-[46px]">
-                <%!-- Folded, the menu takes its search button with it: the bar
-                     keeps one, and Ctrl+K opens the search from anywhere (see
-                     SearchShortcut) --%>
-                <button
-                  id="search-button-collapsed"
-                  type="button"
-                  phx-click="open_search"
-                  aria-label={gettext("Search")}
-                  aria-keyshortcuts="Control+K Meta+K"
-                  title={gettext("Search (Ctrl+K)")}
-                  class="btn btn-ghost btn-sm btn-square hidden shrink-0 lg:group-data-[collapsed]/drawer:inline-flex"
+                <.icon name="sidebar" class="size-4" />
+              </label>
+              <HeaderComponents.breadcrumb
+                :if={@document}
+                document={@document}
+                ancestors={@ancestors}
+                documents={@documents}
+                children={SidebarComponents.children(@documents)}
+                can_edit?={@can_edit?}
+              />
+            </div>
+
+            <div class="flex shrink-0 items-center gap-2">
+              <%!-- Quick search on mobile when the drawer is closed --%>
+              <button
+                id="search-button-collapsed"
+                type="button"
+                phx-click="open_search"
+                aria-label={gettext("Search")}
+                aria-keyshortcuts="Control+K Meta+K"
+                title={gettext("Search (Ctrl+K)")}
+                class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[3px] text-base-content/70 transition-colors hover:bg-base-300 hover:text-base-content lg:hidden"
+              >
+                <.icon name="hero-magnifying-glass" class="size-4" />
+              </button>
+
+              <HeaderComponents.sync_indicator
+                :if={@document}
+                last_update={@last_update}
+              />
+
+              <%!-- People who have this document open --%>
+              <ul
+                id="viewers"
+                class="hidden -space-x-1 sm:flex"
+                phx-update="stream"
+                title={gettext("Active viewers")}
+              >
+                <li
+                  :for={{id, viewer} <- @streams.viewers}
+                  id={id}
+                  title={viewer.email}
+                  class={[
+                    "flex size-6 items-center justify-center rounded-[3px] border font-mono text-[10.5px] font-medium uppercase",
+                    "transition-transform duration-150 hover:z-10 hover:-translate-y-0.5",
+                    if(viewer.id == @current_user.id,
+                      do: "z-[2] border-base-content bg-base-content text-base-100",
+                      else: "border-(--color-border-strong) bg-base-100 text-base-content"
+                    )
+                  ]}
                 >
-                  <.icon name="hero-magnifying-glass" class="size-5" />
-                </button>
-                <label
-                  id="sidebar-open"
-                  for="sidebar-drawer"
-                  aria-label={gettext("Open the menu")}
-                  class="btn btn-square btn-ghost drawer-button shrink-0 lg:hidden"
-                >
-                  <.icon name="hero-bars-3" class="size-5" />
-                </label>
-                <HeaderComponents.breadcrumb
-                  :if={@document}
-                  document={@document}
-                  ancestors={@ancestors}
-                  documents={@documents}
-                  children={SidebarComponents.children(@documents)}
-                  can_edit?={@can_edit?}
-                  history_open?={@history_open?}
-                />
-              </div>
+                  {String.first(to_string(viewer.email))}
+                </li>
+              </ul>
+
+              <button
+                :if={@document && @can_share?}
+                id="share-button"
+                type="button"
+                aria-haspopup="dialog"
+                phx-click="toggle_share"
+                title={gettext("Share")}
+                class="inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-[3px] bg-primary px-2 text-xs font-medium text-primary-content transition-opacity hover:opacity-90 sm:px-2.5"
+              >
+                <.icon name="hero-user-plus" class="size-3.5 sm:hidden" />
+                <span class="hidden sm:inline">{gettext("Share")}</span>
+                <span class="sr-only sm:hidden">{gettext("Share")}</span>
+              </button>
+
               <HeaderComponents.document_actions
                 :if={@document}
                 document={@document}
                 can_share?={@can_share?}
               />
             </div>
-            <script :type={Phoenix.LiveView.ColocatedHook} name=".SearchShortcut">
-              // Ctrl+K (Cmd+K on a Mac) opens the search modal from anywhere in
-              // the document: the editor, a field, the menu. When the modal is
-              // already open, the shortcut puts the focus back in its field;
-              // another modal (sharing, moving…) keeps it. Listened for in the
-              // capture phase, so that the editor does not take the shortcut
-              // for a link first.
-              export default {
-                mounted() {
-                  this.onKey = e => {
-                    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
-                    if (e.key.toLowerCase() !== "k") return
-                    const field = document.getElementById("search-modal-query")
-                    if (!field && document.querySelector(".modal-open")) return
-                    e.preventDefault()
-                    e.stopPropagation()
-                    if (field) {
-                      field.focus()
-                      field.select()
-                    } else {
-                      this.pushEvent("open_search", {})
-                    }
+          </header>
+          <script :type={Phoenix.LiveView.ColocatedHook} name=".SearchShortcut">
+            // Ctrl+K (Cmd+K on a Mac) opens the search modal from anywhere in
+            // the document: the editor, a field, the menu. When the modal is
+            // already open, the shortcut puts the focus back in its field;
+            // another modal (sharing, moving…) keeps it. Listened for in the
+            // capture phase, so that the editor does not take the shortcut
+            // for a link first.
+            export default {
+              mounted() {
+                this.onKey = e => {
+                  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+                  if (e.key.toLowerCase() !== "k") return
+                  const field = document.getElementById("search-modal-query")
+                  if (!field && document.querySelector(".modal-open")) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  if (field) {
+                    field.focus()
+                    field.select()
+                  } else {
+                    this.pushEvent("open_search", {})
                   }
-                  window.addEventListener("keydown", this.onKey, true)
-                },
-                destroyed() {
-                  window.removeEventListener("keydown", this.onKey, true)
                 }
+                window.addEventListener("keydown", this.onKey, true)
+              },
+              destroyed() {
+                window.removeEventListener("keydown", this.onKey, true)
               }
-            </script>
+            }
+          </script>
 
-            <%!-- The title shares the margins of the BlockNote editor, which takes the theme's colors and font (see blocknote.css) --%>
-            <div class="flex flex-1 flex-col">
-              <div class="document-header mr-auto ml-(--reading-margin) w-full max-w-(--reading-width) px-4 pt-1 sm:px-[54px]">
+          <div class="doc-stage flex flex-1 flex-col">
+            <div class="doc-sheet flex flex-1 flex-col">
+              <div class="document-header mr-auto ml-(--reading-margin) w-full max-w-(--reading-width) px-4 pt-6 sm:px-[54px] sm:pt-10">
                 <.form
                   for={@title_form}
                   id="title-form"
@@ -152,48 +175,21 @@ defmodule PadocsWeb.DocumentLive do
                     phx-debounce="300"
                     autocomplete="off"
                     readonly={!@can_edit?}
-                    class="w-full bg-transparent text-(--color-document) text-3xl font-medium leading-tight tracking-wide outline-none placeholder:text-base-content/45 sm:text-4xl"
+                    class="w-full bg-transparent text-[26px] font-semibold leading-tight tracking-tight text-(--color-document) outline-none placeholder:text-base-content/40 sm:text-[34px]"
                   />
                 </.form>
-                <%!-- Under the title, on one line: its tags, its last update, and
-                   the people who have it open --%>
-                <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                  <div class={[
-                    "flex flex-wrap items-center gap-1.5",
-                    (@tag_count == 0 and !@can_edit?) && "hidden"
-                  ]}>
-                    <HeaderComponents.tags
-                      tags={@streams.tags}
-                      tag_count={@tag_count}
-                      can_edit?={@can_edit?}
-                      adding_tag?={@adding_tag?}
-                      form={@tag_form}
-                      suggestions={@tag_suggestions}
-                    />
-                  </div>
-                  <p id="last-update" class="text-xs text-base-content/70">
-                    {gettext("Last update: %{at} UTC",
-                      at: Calendar.strftime(@last_update, gettext("%m/%d/%Y %H:%M:%S"))
-                    )}
-                  </p>
-                  <%!-- People who have this document open --%>
-                  <ul id="viewers" class="ml-auto flex -space-x-1.5" phx-update="stream">
-                    <li
-                      :for={{id, viewer} <- @streams.viewers}
-                      id={id}
-                      title={viewer.email}
-                      class={[
-                        "flex size-6 items-center justify-center border-2 border-base-content text-[0.625rem] font-medium uppercase",
-                        "transition-transform duration-150 hover:z-10 hover:-translate-y-0.5",
-                        if(viewer.id == @current_user.id,
-                          do: "bg-primary text-primary-content",
-                          else: "bg-base-300 text-base-content"
-                        )
-                      ]}
-                    >
-                      {String.first(to_string(viewer.email))}
-                    </li>
-                  </ul>
+                <div class={[
+                  "mt-3 flex flex-wrap items-center gap-1.5",
+                  (@tag_count == 0 and !@can_edit?) && "hidden"
+                ]}>
+                  <HeaderComponents.tags
+                    tags={@streams.tags}
+                    tag_count={@tag_count}
+                    can_edit?={@can_edit?}
+                    adding_tag?={@adding_tag?}
+                    form={@tag_form}
+                    suggestions={@tag_suggestions}
+                  />
                 </div>
                 <.live_component
                   :if={@search_open?}
@@ -220,7 +216,7 @@ defmodule PadocsWeb.DocumentLive do
                   public_token={@public_token}
                 />
                 <PanelComponents.history_panel :if={@history_open?} versions={@streams.versions} />
-                <hr class="mt-3 mb-1 border-t-2 border-dotted border-base-content/40" />
+                <hr class="mt-4 mb-2 border-t border-(--color-border)" />
               </div>
               <PanelComponents.version_banner
                 :if={@viewed_version}
@@ -234,40 +230,34 @@ defmodule PadocsWeb.DocumentLive do
               />
             </div>
           </div>
-
-          <SidebarComponents.tree_panel
-            document={@document}
-            ancestors={@ancestors}
-            documents={@documents}
-            children={SidebarComponents.children(@documents)}
-            loaded={@loaded}
-            expanded={@expanded}
-            user_id={@current_user.id}
-            active_empty?={@body_empty?}
-            deleting={@deleting}
-            history_open?={@history_open?}
-          />
         </div>
 
         <SidebarComponents.sidebar_drawer
           current_user={@current_user}
           document={@document}
+          ancestors={@ancestors}
           sidebar_scope={@sidebar_scope}
           recent_ids={@recent_ids}
           scope_ids={@scope_ids}
           scope_more?={@scope_more?}
           documents={@documents}
+          children={SidebarComponents.children(@documents)}
+          loaded={@loaded}
+          expanded={@expanded}
+          active_empty?={@body_empty?}
+          deleting={@deleting}
           trash={@trash}
+          can_edit?={@can_edit?}
         />
         <script :type={Phoenix.LiveView.ColocatedHook} name=".Sidebar">
-          // Folds the menu (its buttons, or Ctrl+\) and resizes it (its
-          // handle, dragged or moved with the arrows), on large screens. The
-          // choice is kept in this browser. The attributes it sets go through
-          // this.js(), so that LiveView's patches keep them.
+          // Folds the sidebar while keeping the left rail visible (toggle
+          // button, clicking the active rail icon, or Ctrl+\) and resizes it
+          // on large screens, keeping the choice in this browser. Also closes
+          // the mobile drawer after picking a document.
           const KEY = "padocs:sidebar"
           const MIN = 192
           const MAX = 480
-          const DEFAULT = 256
+          const DEFAULT = 244
 
           export default {
             mounted() {
@@ -275,17 +265,33 @@ defmodule PadocsWeb.DocumentLive do
               this.width = this.clamp(Number(saved.width) || DEFAULT)
               this.collapsed = saved.collapsed === true
               this.handle = this.el.querySelector("[data-sidebar-resize]")
+              this.drawerCheckbox = document.getElementById("sidebar-drawer")
               this.apply()
-              // Not animated before: the menu opens as it was left
               requestAnimationFrame(() => this.js().setAttribute(this.el, "data-ready", ""))
 
               this.el.addEventListener("click", e => {
-                if (e.target.closest("[data-sidebar-toggle]")) this.toggle(true)
+                const mobile = window.matchMedia("(max-width: 1023px)").matches
+                const railScope = e.target.closest("[data-rail-scope]")
+                if (e.target.closest("[data-sidebar-toggle]")) this.toggle()
+                else if (railScope) {
+                  if (railScope.getAttribute("aria-current") === "true") {
+                    if (mobile && this.drawerCheckbox) this.drawerCheckbox.checked = false
+                    else this.toggle()
+                  } else if (!mobile) {
+                    this.open()
+                  }
+                } else if (e.target.closest("[data-sidebar-open]")) {
+                  e.target.closest("[popover]")?.hidePopover()
+                  this.open()
+                } else if (e.target.closest("[data-drawer-close]") && this.drawerCheckbox)
+                  this.drawerCheckbox.checked = false
               })
               this.onKey = e => {
                 if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
                   e.preventDefault()
-                  this.toggle(false)
+                  if (window.matchMedia("(max-width: 1023px)").matches && this.drawerCheckbox)
+                    this.drawerCheckbox.checked = !this.drawerCheckbox.checked
+                  else this.toggle()
                 }
               }
               window.addEventListener("keydown", this.onKey)
@@ -308,7 +314,6 @@ defmodule PadocsWeb.DocumentLive do
             destroyed() {
               window.removeEventListener("keydown", this.onKey)
             },
-            // Follows the pointer until released; the width is kept then.
             resize(e) {
               if (e.button !== 0) return
               e.preventDefault()
@@ -336,13 +341,23 @@ defmodule PadocsWeb.DocumentLive do
               this.apply()
               this.save()
             },
-            // From a button, the focus goes to the one that undoes it.
-            toggle(moveFocus) {
+            open() {
+              if (window.matchMedia("(max-width: 1023px)").matches) {
+                if (this.drawerCheckbox) this.drawerCheckbox.checked = true
+                return
+              }
+              if (!this.collapsed) return
+              this.collapsed = false
+              this.apply()
+              this.save()
+            },
+            toggle() {
               this.collapsed = !this.collapsed
               this.apply()
               this.save()
-              if (moveFocus)
-                document.getElementById(this.collapsed ? "sidebar-expand" : "sidebar-collapse")?.focus()
+              if (this.collapsed && document.getElementById("sidebar")?.contains(document.activeElement)) {
+                document.getElementById("sidebar-toggle")?.focus()
+              }
             },
             apply() {
               const js = this.js()
@@ -1157,6 +1172,10 @@ defmodule PadocsWeb.DocumentLive do
 
     # the trash, maybe emptied there
     {:noreply, socket |> close_search() |> reload_trash()}
+  end
+
+  def handle_event("pick_sidebar_scope", %{"scope" => "tree"}, socket) do
+    {:noreply, assign(socket, sidebar_scope: :tree)}
   end
 
   def handle_event("pick_sidebar_scope", %{"scope" => scope}, socket) do

@@ -492,7 +492,11 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/documents/#{own.id}")
 
-      assert has_element?(view, "#tree-panel #documents > #documents-#{own.id} > div.menu-active")
+      assert has_element?(
+               view,
+               "#sidebar-tree #documents > #documents-#{own.id} > div.menu-active"
+             )
+
       assert has_element?(view, "#documents-#{own.id} #documents-#{child.id}")
       refute has_element?(view, "#documents-#{grandchild.id}")
       refute has_element?(view, "#documents-#{sibling.id}")
@@ -589,19 +593,37 @@ defmodule PadocsWeb.DocumentLiveTest do
       {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{document.id}")
 
       assert has_element?(view, "#app-drawer[phx-hook]")
-      assert has_element?(view, "#sidebar-collapse[data-sidebar-toggle]")
-      assert has_element?(view, "#sidebar-expand[data-sidebar-toggle]")
+      assert has_element?(view, "#sidebar-toggle[data-sidebar-toggle]")
       assert has_element?(view, ~s(#app-drawer > #sidebar-resize[role="separator"]))
     end
 
-    test "the tree can be shown on the page, from the breadcrumb's menus", %{conn: conn} do
+    test "the tree can be shown in the sidebar from the rail and breadcrumb", %{conn: conn} do
       owner = register_user()
       document = Fixtures.create_document!(owner)
+      {:ok, child} = Document.create_sub_document(owner, document.id)
       {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{document.id}")
 
-      assert has_element?(view, "#tree-panel[phx-hook] #documents-#{document.id}")
-      assert has_element?(view, "#tree-panel #tree-unpin[data-tree-pin]")
+      assert has_element?(view, "#sidebar-scope-tree[aria-current=false]")
+      assert has_element?(view, "#sidebar-tree.hidden")
+      view |> element("#sidebar-scope-tree") |> render_click()
+      assert has_element?(view, "#sidebar-scope-tree[aria-current=true]")
+      assert has_element?(view, "#sidebar-tree:not(.hidden) #documents-#{document.id}")
+      assert has_element?(view, "#sidebar-list.hidden")
+
+      render_patch(view, ~p"/documents/#{child.id}")
+      assert has_element?(view, "#sidebar-scope-tree[aria-current=true]")
+
+      assert has_element?(
+               view,
+               "#sidebar-tree:not(.hidden) #documents-#{child.id} > div.menu-active"
+             )
+
       assert has_element?(view, "#breadcrumb[phx-hook] #breadcrumb-current")
+
+      assert has_element?(
+               view,
+               "#sync-pill-box[phx-update=ignore] #sync-pill[data-sync-indicator]"
+             )
     end
   end
 
@@ -653,7 +675,7 @@ defmodule PadocsWeb.DocumentLiveTest do
                ~s(#{menu} a[aria-current="false"][href="/documents/#{sibling.id}"])
              )
 
-      assert has_element?(view, "#{menu} [data-tree-pin]")
+      assert has_element?(view, ~s(#{menu} [data-sidebar-open][phx-value-scope="tree"]))
 
       # the open document has no sub-document: "+" creates the first one
       refute has_element?(view, "#breadcrumb-sub-documents")

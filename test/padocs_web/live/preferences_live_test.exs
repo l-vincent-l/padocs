@@ -25,6 +25,14 @@ defmodule PadocsWeb.PreferencesLiveTest do
       assert has_element?(view, "#theme-#{theme}[data-phx-theme=#{theme}]")
     end
 
+    for palette <- ["braun", "prune"] do
+      assert has_element?(view, "#palette-#{palette}[data-phx-palette=#{palette}]")
+    end
+
+    for layout <- ["sheet", "full"] do
+      assert has_element?(view, "#layout-#{layout}[data-phx-layout=#{layout}]")
+    end
+
     assert has_element?(view, "#account-email", user.email)
     assert has_element?(view, "#sign-out[data-method=delete][href='/sign-out']")
   end

@@ -2,53 +2,47 @@
    esbuild does not load the CSS of a module imported on demand. */
 @import "@blocknote/mantine/style.css";
 
-/* The editor takes the colors of the page's daisyUI theme (app.css), light or
-   dark, its font, and square corners. */
+/* The editor inherits the page's palette and theme (app.css), light or dark,
+   with crisp 1px borders and clean 3-4px corners. */
 .bn-root[data-color-scheme] {
   --bn-colors-editor-text: var(--color-document, var(--color-base-content));
   --bn-colors-editor-background: var(--color-base-100);
   --bn-colors-menu-text: var(--color-base-content);
   --bn-colors-menu-background: var(--color-base-100);
-  --bn-colors-tooltip-text: var(--color-primary-content);
-  --bn-colors-tooltip-background: var(--color-primary);
+  --bn-colors-tooltip-text: var(--color-neutral-content);
+  --bn-colors-tooltip-background: var(--color-neutral);
   --bn-colors-hovered-text: var(--color-base-content);
-  --bn-colors-hovered-background: var(--color-base-300);
+  --bn-colors-hovered-background: var(--color-base-200);
   --bn-colors-selected-text: var(--color-primary-content);
   --bn-colors-selected-background: var(--color-primary);
   --bn-colors-disabled-text: color-mix(in oklab, var(--color-base-content) 40%, transparent);
   --bn-colors-disabled-background: var(--color-base-200);
-  --bn-colors-shadow: var(--color-base-content);
-  --bn-colors-border: var(--color-base-content);
-  --bn-colors-side-menu: color-mix(in oklab, var(--color-base-content) 45%, transparent);
+  --bn-colors-shadow: var(--color-border-strong, rgba(22, 22, 20, 0.18));
+  --bn-colors-border: var(--color-border-strong, var(--color-base-300));
+  --bn-colors-side-menu: color-mix(in oklab, var(--color-base-content) 40%, transparent);
 
-  --bn-font-family: "DM Mono", ui-monospace, monospace;
-  --bn-border-radius: 0;
-  /* Menus and toolbars: bordered, with a hard shadow */
-  --bn-border: 2px solid var(--bn-colors-border);
-  --bn-shadow-medium: 4px 4px 0 0 var(--bn-colors-shadow);
-  --bn-shadow-light: 3px 3px 0 0 var(--bn-colors-shadow);
-}
-
-/* Mantine's own radii (menu items, shortcut badges, buttons) */
-.bn-root [class*="mantine-"] {
-  border-radius: 0 !important;
+  --bn-font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --bn-border-radius: 4px;
+  --bn-border: 1px solid var(--bn-colors-border);
+  --bn-shadow-medium: var(--app-shadow-pop, 0 10px 30px rgba(22, 22, 20, 0.12));
+  --bn-shadow-light: var(--app-shadow-sm, 0 2px 8px rgba(22, 22, 20, 0.08));
 }
 
 .bn-root .bn-default-styles {
-  font-family: var(--bn-font-family);
-  font-size: 15px;
-  font-weight: 300;
-  line-height: 1.6;
+  font-family: var(--font-reading);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.72;
 }
 
 .bn-root .bn-default-styles :is(h1, h2, h3, h4, h5, h6, strong, b) {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .bn-root .bn-default-styles a {
   color: inherit;
   text-decoration: underline;
-  text-underline-offset: 0.3em;
+  text-underline-offset: 0.25em;
 }
 
 /* A column for reading, centered (--reading-width and --reading-margin, see
@@ -65,41 +59,37 @@
   }
 }
 
-/* The text of the documents in a proportional font, the headings keeping the
-   interface's monospace */
 .bn-root .bn-default-styles .bn-block-content:not([data-content-type="heading"]):not([data-content-type="codeBlock"]) {
   font-family: var(--font-reading);
   font-size: 16.5px;
   font-weight: 400;
-  line-height: 1.7;
-}
-
-.bn-root .bn-default-styles .bn-block-content:not([data-content-type="heading"]) :is(strong, b) {
-  font-weight: 600;
+  line-height: 1.72;
 }
 
 .bn-root .bn-default-styles code {
-  font-family: var(--bn-font-family);
-  font-size: 0.9em;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
 }
 
-/* The headings of the content stay under the document's title */
-/* Level 1 has no data-level: it is the default */
-.bn-root .bn-block-content[data-content-type="heading"] { --level: 1.75em; }
-.bn-root .bn-block-content[data-content-type="heading"][data-level="2"] { --level: 1.4em; }
-.bn-root .bn-block-content[data-content-type="heading"][data-level="3"] { --level: 1.15em; }
+/* Headings stay balanced under the document's title */
+.bn-root .bn-block-content[data-content-type="heading"] {
+  font-family: var(--font-reading);
+  letter-spacing: -0.015em;
+  --level: 1.6em;
+}
+.bn-root .bn-block-content[data-content-type="heading"][data-level="2"] { --level: 1.32em; }
+.bn-root .bn-block-content[data-content-type="heading"][data-level="3"] { --level: 1.12em; }
 
-/* The empty file and image blocks, drawn like the rest: square, a dotted
-   frame in ink, the theme's colors (BlockNote's own are a light gray) */
+/* Empty file and image blocks */
 .bn-root .bn-add-file-button {
-  border: 2px dashed color-mix(in oklab, var(--color-base-content) 35%, transparent);
-  border-radius: 0;
-  background-color: transparent;
-  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: 3px;
+  background-color: var(--color-surface-subtle);
+  color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
   transition: border-color 150ms, background-color 150ms, color 150ms;
 }
 .bn-root .bn-add-file-button:hover {
-  border-color: var(--color-base-content);
+  border-color: var(--color-primary);
   background-color: var(--color-base-200);
   color: var(--color-base-content);
 }

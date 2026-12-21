@@ -34,12 +34,12 @@ defmodule PadocsWeb.DocumentComponents do
     ~H"""
     <%!-- The title's link covers the whole card (its ::after); the tags,
          when clickable, and the button unfolding them are above it --%>
-    <div class="group relative border-2 border-base-content/15 bg-base-100 px-3 py-2.5 transition-colors duration-150 hover:border-base-content hover:bg-base-200 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-base-content sm:px-4 sm:py-3">
+    <div class="group relative rounded-[3px] border border-(--color-border) bg-base-100 px-3.5 py-2.5 transition-colors duration-100 hover:border-(--color-border-strong) hover:bg-(--color-surface-subtle) hover:shadow-[inset_3px_0_0_var(--color-primary)] has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-primary sm:px-4 sm:py-3">
       <%!-- On small screens, the date under the title, which keeps the width --%>
       <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
         <h2 class={[
-          "line-clamp-2 text-sm font-medium group-hover:underline group-hover:decoration-dotted sm:truncate sm:text-base",
-          if(@document.title, do: "text-base-content", else: "text-base-content/60")
+          "line-clamp-2 text-sm font-semibold tracking-tight sm:truncate sm:text-[14.5px]",
+          if(@document.title, do: "text-base-content", else: "text-base-content/65")
         ]}>
           <.link
             patch={~p"/documents/#{@document.id}"}
@@ -50,7 +50,7 @@ defmodule PadocsWeb.DocumentComponents do
         </h2>
         <time
           datetime={DateTime.to_iso8601(@document.updated_at)}
-          class="shrink-0 text-[0.6875rem] tabular-nums text-base-content/70 sm:text-xs"
+          class="shrink-0 font-mono text-[11px] tabular-nums text-base-content/60"
         >
           {Calendar.strftime(@document.updated_at, gettext("%m/%d/%Y"))}
           <span class="hidden sm:inline">
@@ -101,12 +101,12 @@ defmodule PadocsWeb.DocumentComponents do
            would show --%>
       <p
         :if={@snippet}
-        class="mt-1 line-clamp-2 text-xs leading-relaxed text-base-content/75 sm:mt-1.5 sm:line-clamp-3 sm:text-sm"
+        class="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-base-content/75 sm:line-clamp-3 sm:text-[13.5px]"
         phx-no-format
-      ><%= for {kind, text} <- @snippet do %><mark :if={kind == :match} class="bg-base-300 px-0.5 font-medium text-base-content">{text}</mark><span :if={kind == :text}>{text}</span><% end %></p>
+      ><%= for {kind, text} <- @snippet do %><mark :if={kind == :match} class="search-mark">{text}</mark><span :if={kind == :text}>{text}</span><% end %></p>
       <p
         :if={!@snippet && @document.excerpt}
-        class="mt-1 line-clamp-2 whitespace-pre-line text-xs leading-relaxed text-base-content/75 sm:mt-1.5 sm:line-clamp-3 sm:text-sm"
+        class="mt-1.5 line-clamp-2 whitespace-pre-line text-[13px] leading-relaxed text-base-content/75 sm:line-clamp-3 sm:text-[13.5px]"
         phx-no-format
       >{@document.excerpt}</p>
     </div>
@@ -128,7 +128,10 @@ defmodule PadocsWeb.DocumentComponents do
     ~H"""
     <span
       data-color={@tag.color}
-      class={["tag badge badge-sm gap-0.5 border-0 px-1.5 text-[0.6875rem]", @class]}
+      class={[
+        "tag badge badge-sm gap-0.5 rounded-[2px] border-0 px-1.5 font-mono text-[11px]",
+        @class
+      ]}
       {@rest}
     >
       <%= if @label != [] do %>
