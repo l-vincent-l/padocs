@@ -6,19 +6,19 @@
     "test": "node --test \"test/**/*.test.mjs\""
   },
   "dependencies": {
-    "@blocknote/core": "^0.57.1",
-    "@blocknote/mantine": "^0.57.1",
-    "@blocknote/react": "^0.57.0",
-    "@blocknote/xl-docx-exporter": "^0.57.1",
-    "@blocknote/xl-odt-exporter": "^0.57.1",
+    "@blocknote/core": "^0.58.0",
+    "@blocknote/mantine": "^0.58.0",
+    "@blocknote/react": "^0.58.0",
+    "@blocknote/xl-docx-exporter": "^0.58.0",
+    "@blocknote/xl-odt-exporter": "^0.58.0",
     "@types/phoenix": "^1.6.7",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "buffer": "^6.0.3",
     "fflate": "^0.8.4",
     "friendly-username-generator": "^2.0.4",
     "mammoth": "^1.13.1",
-    "phoenix": "^1.8.18",
+    "phoenix": "^1.8.19",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "y-indexeddb": "^9.0.12",
@@ -27,6 +27,6 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "@types/papaparse": "^5.5.2"
+    "@types/papaparse": "^5.5.3"
   }
 }
