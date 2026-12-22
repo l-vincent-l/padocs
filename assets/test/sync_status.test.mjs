@@ -1,0 +1,203 @@
+// Tests the live sync indicator + toast state machine (js/blocknote/sync_status.js).
+import {test, describe, beforeEach, afterEach} from "node:test"
+import assert from "node:assert/strict"
+import {watchSyncStatus} from "../js/blocknote/sync_status.js"
+
+function fakeProvider({channelState = "joining"} = {}) {
+  const listeners = new Map()
+  const channelListeners = new Map()
+  let nextRef = 1
+
+  const channel = {
+    state: channelState,
+    on(event, fn) {
+      const ref = nextRef++
+      if (!channelListeners.has(event)) channelListeners.set(event, new Map())
+      channelListeners.get(event).set(ref, fn)
+      return ref
+    },
+    off(event, ref) {
+      channelListeners.get(event)?.delete(ref)
+    },
+    emit(event, payload) {
+      for (const fn of channelListeners.get(event)?.values() || []) fn(payload)
+    },
+    listenerCount(event) {
+      return channelListeners.get(event)?.size || 0
+    },
+  }
+
+  return {
+    channel,
+    on(event, fn) {
+      if (!listeners.has(event)) listeners.set(event, new Set())
+      listeners.get(event).add(fn)
+    },
+    off(event, fn) {
+      listeners.get(event)?.delete(fn)
+    },
+    emit(event, payload) {
+      for (const fn of listeners.get(event) || []) fn(payload)
+    },
+    listenerCount(event) {
+      return listeners.get(event)?.size || 0
+    },
+  }
+}
+
+function fakeWindow() {
+  const listeners = new Map()
+  return {
+    addEventListener(event, fn) {
+      if (!listeners.has(event)) listeners.set(event, new Set())
+      listeners.get(event).add(fn)
+    },
+    removeEventListener(event, fn) {
+      listeners.get(event)?.delete(fn)
+    },
+    dispatch(event) {
+      for (const fn of listeners.get(event) || []) fn()
+    },
+    listenerCount(event) {
+      return listeners.get(event)?.size || 0
+    },
+  }
+}
+
+const el = (state = "syncing") => ({dataset: {state}})
+
+describe("watchSyncStatus", () => {
+  let originalWindow
+  let originalNavigatorDesc
+  let win
+
+  beforeEach(() => {
+    originalWindow = globalThis.window
+    originalNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator")
+    win = fakeWindow()
+    globalThis.window = win
+    Object.defineProperty(globalThis, "navigator", {
+      value: {onLine: true},
+      configurable: true,
+    })
+  })
+
+  afterEach(() => {
+    globalThis.window = originalWindow
+    if (originalNavigatorDesc) {
+      Object.defineProperty(globalThis, "navigator", originalNavigatorDesc)
+    } else {
+      delete globalThis.navigator
+    }
+  })
+
+  test("starts syncing with toast hidden while connecting, then becomes synced", () => {
+    const indicator = el("syncing")
+    const toast = el("hidden")
+    const provider = fakeProvider({channelState: "joining"})
+
+    const stop = watchSyncStatus({indicator, toast}, provider)
+    assert.equal(indicator.dataset.state, "syncing")
+    assert.equal(toast.dataset.state, "hidden")
+
+    provider.emit("status", {status: "connected"})
+    assert.equal(indicator.dataset.state, "syncing")
+    assert.equal(toast.dataset.state, "hidden")
+
+    provider.emit("sync", true)
+    assert.equal(indicator.dataset.state, "synced")
+    assert.equal(toast.dataset.state, "hidden")
+
+    stop()
+  })
+
+  test("shows offline on both indicator and toast when mounted offline", () => {
+    Object.defineProperty(globalThis, "navigator", {
+      value: {onLine: false},
+      configurable: true,
+    })
+    const indicator = el()
+    const toast = el("hidden")
+    const provider = fakeProvider({channelState: "joined"})
+
+    const stop = watchSyncStatus({indicator, toast}, provider)
+    assert.equal(indicator.dataset.state, "offline")
+    assert.equal(toast.dataset.state, "offline")
+    stop()
+  })
+
+  test("transitions through disconnect, reconnect (syncing), and resync", () => {
+    const indicator = el()
+    const toast = el("hidden")
+    const provider = fakeProvider({channelState: "joined"})
+
+    const stop = watchSyncStatus({indicator, toast}, provider)
+    provider.emit("sync", true)
+    assert.equal(indicator.dataset.state, "synced")
+    assert.equal(toast.dataset.state, "hidden")
+
+    // Browser goes offline before socket heartbeat notices
+    win.dispatch("offline")
+    assert.equal(indicator.dataset.state, "offline")
+    assert.equal(toast.dataset.state, "offline")
+
+    // Browser back online, channel still rejoining
+    provider.channel.state = "joining"
+    win.dispatch("online")
+    assert.equal(indicator.dataset.state, "offline")
+
+    // Channel reconnects, sync not yet finished
+    provider.emit("sync", false)
+    provider.emit("status", {status: "connected"})
+    assert.equal(indicator.dataset.state, "syncing")
+    assert.equal(toast.dataset.state, "hidden")
+
+    // Sync completes
+    provider.emit("sync", true)
+    assert.equal(indicator.dataset.state, "synced")
+    assert.equal(toast.dataset.state, "hidden")
+
+    // Socket disconnect marks offline
+    provider.emit("status", {status: "disconnected"})
+    assert.equal(indicator.dataset.state, "offline")
+    assert.equal(toast.dataset.state, "offline")
+
+    stop()
+  })
+
+  test("shows server_down on yjs_server_down and recovers on connected", () => {
+    const indicator = el()
+    const toast = el("hidden")
+    const provider = fakeProvider({channelState: "joined"})
+
+    const stop = watchSyncStatus({indicator, toast}, provider)
+    provider.emit("sync", true)
+
+    provider.channel.emit("yjs_server_down")
+    assert.equal(indicator.dataset.state, "server_down")
+    assert.equal(toast.dataset.state, "server_down")
+
+    provider.emit("status", {status: "connected"})
+    assert.equal(indicator.dataset.state, "synced")
+    assert.equal(toast.dataset.state, "hidden")
+
+    stop()
+  })
+
+  test("works with null indicator or null toast and cleans up all listeners", () => {
+    const toast = el("hidden")
+    const provider = fakeProvider({channelState: "joined"})
+
+    const stop = watchSyncStatus({indicator: null, toast}, provider)
+    provider.channel.emit("yjs_server_down")
+    assert.equal(toast.dataset.state, "server_down")
+
+    stop()
+    assert.equal(toast.dataset.state, "hidden")
+    assert.equal(provider.listenerCount("status"), 0)
+    assert.equal(provider.listenerCount("sync"), 0)
+    assert.equal(provider.channel.listenerCount("yjs_server_down"), 0)
+    assert.equal(win.listenerCount("offline"), 0)
+    assert.equal(win.listenerCount("online"), 0)
+  })
+})

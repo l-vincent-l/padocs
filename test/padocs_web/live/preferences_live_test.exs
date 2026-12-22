@@ -25,13 +25,28 @@ defmodule PadocsWeb.PreferencesLiveTest do
       assert has_element?(view, "#theme-#{theme}[data-phx-theme=#{theme}]")
     end
 
+    assert has_element?(view, "#preferences-palette")
+    assert has_element?(view, "#preferences-layout")
+
     for palette <- ["braun", "prune"] do
-      assert has_element?(view, "#palette-#{palette}[data-phx-palette=#{palette}]")
+      assert has_element?(
+               view,
+               ~s(#palette-#{palette}[data-phx-palette=#{palette}][phx-click*="phx:set-palette"])
+             )
     end
 
+    assert has_element?(view, "#palette-braun", "Atelier Braun")
+    assert has_element?(view, "#palette-prune", "Atelier Prune")
+
     for layout <- ["sheet", "full"] do
-      assert has_element?(view, "#layout-#{layout}[data-phx-layout=#{layout}]")
+      assert has_element?(
+               view,
+               ~s(#layout-#{layout}[data-phx-layout=#{layout}][phx-click*="phx:set-layout"])
+             )
     end
+
+    assert has_element?(view, "#layout-sheet", "Feuille encadrée")
+    assert has_element?(view, "#layout-full", "Plein cadre")
 
     assert has_element?(view, "#account-email", user.email)
     assert has_element?(view, "#sign-out[data-method=delete][href='/sign-out']")
@@ -49,6 +64,8 @@ defmodule PadocsWeb.PreferencesLiveTest do
     {:ok, view, _html} = conn |> recycle() |> live(~p"/preferences")
     assert has_element?(view, "#language-en[aria-pressed=true]")
     assert has_element?(view, "h1", "Preferences")
+    assert has_element?(view, "#layout-sheet", "Framed sheet")
+    assert has_element?(view, "#layout-full", "Full width")
   end
 
   test "the sidebar of a document leads there", %{conn: conn, user: user} do

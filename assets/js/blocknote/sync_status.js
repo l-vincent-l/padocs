@@ -5,25 +5,27 @@
 //     reflects the live state (`synced`, `syncing`, `offline`, `server_down`);
 //   - `[data-sync-status]` (bottom toast): hidden while all is well, shown only
 //     when `offline` or `server_down` where a longer message helps.
-import type { PhoenixChannelProvider } from "y-phoenix-channel";
 
-type LiveState = "offline" | "syncing" | "server_down" | "synced";
+/**
+ * @typedef {"offline" | "syncing" | "server_down" | "synced"} LiveState
+ * @typedef {import("y-phoenix-channel").PhoenixChannelProvider} PhoenixChannelProvider
+ */
 
-/** Watches `provider` and updates any sync toast and header indicator; returns cleanup. */
-export function watchSyncStatus(
-  {
-    toast,
-    indicator,
-  }: { toast: HTMLElement | null; indicator: HTMLElement | null },
-  provider: PhoenixChannelProvider,
-): () => void {
+/**
+ * Watches `provider` and updates any sync toast and header indicator; returns cleanup.
+ * @param {{ toast: HTMLElement | null, indicator: HTMLElement | null }} elements
+ * @param {PhoenixChannelProvider} provider
+ * @returns {() => void}
+ */
+export function watchSyncStatus({ toast, indicator }, provider) {
   const onlineAtMount = typeof navigator === "undefined" || navigator.onLine !== false;
   let connected = onlineAtMount && provider.channel?.state === "joined";
   let synced = false;
   let serverDown = false;
   let hasConnectedOnce = connected || !onlineAtMount;
 
-  const current = (): LiveState => {
+  /** @returns {LiveState} */
+  const current = () => {
     if (serverDown) return "server_down";
     if (!connected) return hasConnectedOnce ? "offline" : "syncing";
     if (!synced) return "syncing";
@@ -43,7 +45,8 @@ export function watchSyncStatus(
     }
   };
 
-  const onStatus = ({ status }: { status: string }) => {
+  /** @param {{ status: string }} event */
+  const onStatus = ({ status }) => {
     connected = status === "connected";
     if (connected) {
       hasConnectedOnce = true;
@@ -53,7 +56,8 @@ export function watchSyncStatus(
     }
     render();
   };
-  const onSync = (isSynced: boolean) => {
+  /** @param {boolean} isSynced */
+  const onSync = (isSynced) => {
     synced = isSynced;
     if (isSynced) hasConnectedOnce = true;
     render();

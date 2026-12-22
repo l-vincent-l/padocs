@@ -259,6 +259,32 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert {:ok, %{role: :editor}} = Document.get_document(editor, document.id)
     end
 
+    test "editor role select uses important primary classes while viewer keeps neutral styling",
+         %{conn: conn, owner: owner, document: document} do
+      editor = register_user()
+      viewer = register_user()
+      editor_membership = Fixtures.share!(owner, document, editor, :editor)
+      viewer_membership = Fixtures.share!(owner, document, viewer, :viewer)
+
+      {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
+      view |> element("#share-button") |> render_click()
+
+      assert has_element?(
+               view,
+               ~s(#role-#{editor_membership.id} select[class*="bg-primary!"][class*="border-primary!"][class*="text-primary-content"])
+             )
+
+      assert has_element?(
+               view,
+               ~s(#role-#{viewer_membership.id} select[class*="bg-base-100"][class*="text-base-content"])
+             )
+
+      refute has_element?(
+               view,
+               ~s(#role-#{viewer_membership.id} select[class*="bg-primary!"])
+             )
+    end
+
     test "the owner creates, replaces and removes a public link", %{
       conn: conn,
       owner: owner,
@@ -517,11 +543,15 @@ defmodule PadocsWeb.DocumentLiveTest do
       unopened = Fixtures.create_document!(user, %{title: "Never opened"})
 
       {:ok, view, _html} = live(conn, ~p"/documents/#{first.id}")
+      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
+      view |> element("#sidebar-scope-recent") |> render_click()
       assert has_element?(view, ~s(#sidebar-scope-recent[aria-current="true"]))
       assert has_element?(view, "#sidebar-documents > #sidebar-#{first.id} > a.menu-active")
       refute has_element?(view, "#sidebar-#{unopened.id}")
 
       render_patch(view, ~p"/documents/#{second.id}")
+      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
+      view |> element("#sidebar-scope-recent") |> render_click()
       assert has_element?(view, "#sidebar-documents > li:nth-child(2)#sidebar-#{second.id}")
       assert has_element?(view, "#sidebar-documents > li:nth-child(3)#sidebar-#{first.id}")
       refute has_element?(view, "#sidebar-#{first.id} > a.menu-active")
@@ -535,8 +565,10 @@ defmodule PadocsWeb.DocumentLiveTest do
       Fixtures.share!(other, shared, user, :viewer)
 
       {:ok, view, _html} = live(conn, ~p"/documents/#{own.id}")
+      assert has_element?(view, ~s(#sidebar-drawer[phx-update="ignore"]))
 
       view |> element("#sidebar-scope-own") |> render_click()
+      refute_push_event(view, "close_mobile_drawer", %{})
       assert has_element?(view, ~s(#sidebar-scope-own[aria-current="true"]))
       assert has_element?(view, "#sidebar-#{own.id}")
       refute has_element?(view, "#sidebar-#{shared.id}")
@@ -603,12 +635,13 @@ defmodule PadocsWeb.DocumentLiveTest do
       {:ok, child} = Document.create_sub_document(owner, document.id)
       {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{document.id}")
 
-      assert has_element?(view, "#sidebar-scope-tree[aria-current=false]")
-      assert has_element?(view, "#sidebar-tree.hidden")
-      view |> element("#sidebar-scope-tree") |> render_click()
       assert has_element?(view, "#sidebar-scope-tree[aria-current=true]")
       assert has_element?(view, "#sidebar-tree:not(.hidden) #documents-#{document.id}")
       assert has_element?(view, "#sidebar-list.hidden")
+
+      view |> element("#sidebar-scope-recent") |> render_click()
+      assert has_element?(view, "#sidebar-scope-tree[aria-current=false]")
+      assert has_element?(view, "#sidebar-tree.hidden")
 
       render_patch(view, ~p"/documents/#{child.id}")
       assert has_element?(view, "#sidebar-scope-tree[aria-current=true]")
@@ -624,6 +657,148 @@ defmodule PadocsWeb.DocumentLiveTest do
                view,
                "#sync-pill-box[phx-update=ignore] #sync-pill[data-sync-indicator]"
              )
+    end
+
+    test "railbar holds the + menu, scopes, toggle and mobile drawer close attributes", %{
+      conn: conn
+    } do
+      owner = register_user()
+      viewer = register_user()
+      document = Fixtures.create_document!(owner, %{title: "Notes"})
+      Fixtures.share!(owner, document, viewer, :viewer)
+
+      {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{document.id}")
+
+      assert has_element?(view, "#icon-rail #sidebar-toggle[data-sidebar-toggle] svg")
+      assert has_element?(view, "#icon-rail #sidebar-scope-tree svg")
+      assert has_element?(view, "#icon-rail #new-document-group[data-import]")
+
+      assert has_element?(
+               view,
+               "#new-document-more[aria-expanded=false][aria-controls=new-document-menu]"
+             )
+
+      assert has_element?(view, "#new-document-menu[data-import-menu]")
+      assert has_element?(view, "#new-document[data-drawer-close]")
+      assert has_element?(view, "#new-sub-document[data-drawer-close]")
+      assert has_element?(view, "#search-button[data-drawer-close]")
+      assert has_element?(view, "#import-files")
+      assert has_element?(view, "#import-folder-files")
+      assert has_element?(view, "#documents-#{document.id}-new[data-drawer-close]")
+
+      for scope <- ~w(tree recent own shared trash) do
+        assert has_element?(view, "#sidebar-scope-#{scope}[data-rail-scope]")
+        refute has_element?(view, "#sidebar-scope-#{scope}[data-drawer-close]")
+      end
+
+      # Unknown scope is ignored cleanly
+      render_click(view, "pick_sidebar_scope", %{"scope" => "unknown"})
+      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
+
+      # Trash link carries data-drawer-close
+      view |> element("#sidebar-scope-trash") |> render_click()
+      assert has_element?(view, "#sidebar-open-trash[data-drawer-close]")
+
+      # Viewer cannot create a sub-document from the + menu
+      {:ok, viewer_view, _html} =
+        live(log_in(build_conn(), viewer), ~p"/documents/#{document.id}")
+
+      assert has_element?(viewer_view, "#new-document[data-drawer-close]")
+      refute has_element?(viewer_view, "#new-sub-document")
+    end
+
+    test "breadcrumb menu switches the sidebar back to the tree and tree indicator reflects hierarchy",
+         %{conn: conn} do
+      owner = register_user()
+      standalone = Fixtures.create_document!(owner, %{title: "Isolé"})
+      parent = Fixtures.create_document!(owner, %{title: "Projet"})
+      {:ok, _child} = Document.create_sub_document(owner, parent.id)
+
+      # Standalone document has no tree indicator dot when another scope is active
+      {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{standalone.id}")
+      view |> element("#sidebar-scope-recent") |> render_click()
+      refute has_element?(view, "#sidebar-scope-tree span.rounded-full.bg-primary")
+
+      # Document with children shows the tree dot when another scope is active,
+      # and breadcrumb's "Show in sidebar" switches back to :tree
+      {:ok, view, _html} = live(log_in(build_conn(), owner), ~p"/documents/#{parent.id}")
+      view |> element("#sidebar-scope-own") |> render_click()
+      assert has_element?(view, "#sidebar-scope-tree span.rounded-full.bg-primary")
+      assert has_element?(view, "#breadcrumb-menu-#{parent.id}-tree[data-sidebar-open]")
+
+      view |> element("#breadcrumb-menu-#{parent.id}-tree") |> render_click()
+      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
+      assert has_element?(view, "#sidebar-tree:not(.hidden) #documents-#{parent.id}")
+      refute has_element?(view, "#sidebar-scope-tree span.rounded-full.bg-primary")
+    end
+
+    test "opening another document switches back to the tree and closes the mobile drawer, even when standalone",
+         %{conn: conn} do
+      owner = register_user()
+      first = Fixtures.create_document!(owner, %{title: "Un"})
+      second = Fixtures.create_document!(owner, %{title: "Deux"})
+
+      {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{first.id}")
+
+      view |> element("#sidebar-scope-own") |> render_click()
+      assert has_element?(view, ~s(#sidebar-scope-own[aria-current="true"]))
+
+      render_patch(view, ~p"/documents/#{second.id}")
+      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
+      assert_push_event(view, "close_mobile_drawer", %{})
+
+      # Creating a brand-new standalone document also returns to :tree and closes drawer
+      view |> element("#sidebar-scope-recent") |> render_click()
+      view |> element("#new-document") |> render_click()
+      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
+      assert_push_event(view, "close_mobile_drawer", %{})
+
+      # Closing ?search=trash on the same document keeps :trash selected
+      view |> element("#sidebar-scope-trash") |> render_click()
+      view |> element("#sidebar-open-trash") |> render_click()
+      assert has_element?(view, "#search-panel")
+      view |> element("#search-close") |> render_click()
+      refute has_element?(view, "#search-panel")
+      assert has_element?(view, ~s(#sidebar-scope-trash[aria-current="true"]))
+    end
+
+    test "header sync indicator stays visible on mobile, opens history, and updates last update live",
+         %{conn: conn} do
+      owner = register_user()
+      document = Fixtures.create_document!(owner, %{title: "Notes"})
+      {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{document.id}")
+
+      assert has_element?(
+               view,
+               ~s|div.inline-flex:not(.hidden) > #sync-pill-box[phx-update="ignore"]|
+             )
+
+      assert has_element?(view, ~s(#sync-pill[data-sync-indicator][data-state="syncing"]))
+      assert has_element?(view, "#sync-pill", "Synchronisé")
+      assert has_element?(view, "#sync-pill", "Synchronisation")
+      assert has_element?(view, "#sync-pill", "Hors ligne")
+      assert has_element?(view, "#sync-pill", "Serveur indisponible")
+      assert has_element?(view, "#sync-tooltip #last-update")
+      assert has_element?(view, "#sync-tooltip #sync-history-button")
+
+      new_time = ~U[2026-12-22 10:15:30Z]
+
+      Phoenix.PubSub.broadcast(
+        Padocs.PubSub,
+        Padocs.Document.YPersistence.topic(document.id),
+        {:document_updated, document.id, new_time, document.title}
+      )
+
+      assert has_element?(view, "#last-update", "22/12/2026 10:15:30 UTC")
+
+      view |> element("#sync-pill") |> render_click()
+      assert has_element?(view, "#history-panel")
+
+      view |> element("#history-close") |> render_click()
+      refute has_element?(view, "#history-panel")
+
+      view |> element("#sync-history-button") |> render_click()
+      assert has_element?(view, "#history-panel")
     end
   end
 
@@ -1258,6 +1433,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert html =~ "3 fichiers laissés de côté"
       assert html =~ "1 image externe copiée"
       assert_patch(view, ~p"/documents/#{root.id}")
+      assert_push_event(view, "close_mobile_drawer", %{})
     end
   end
 
@@ -1284,6 +1460,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       search(view, "chat")
 
+      assert has_element?(view, "#search-modal-query:not(.outline-none)")
       assert has_element?(view, "#search-results [role=option] p mark", "chat")
     end
 

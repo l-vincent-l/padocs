@@ -204,7 +204,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
 
   attr :last_update, :any, required: true
 
-  # Live sync status badge in the top header (driven by sync_status.ts via
+  # Live sync status badge in the top header (driven by sync_status.js via
   # `[data-sync-indicator]`). The button itself lives inside a
   # `phx-update="ignore"` wrapper so LiveView patches never overwrite its live
   # `data-state`, while the sibling tooltip stays reactive for `@last_update`.
@@ -471,7 +471,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
       <div data-editor hidden></div>
       <%!-- Bottom toast shown only for offline / server_down states where a
            longer message helps; healthy & syncing states live in the header
-           sync pill (see assets/js/blocknote/sync_status.ts). --%>
+           sync pill (see assets/js/blocknote/sync_status.js). --%>
       <div
         data-sync-status
         data-state="hidden"
