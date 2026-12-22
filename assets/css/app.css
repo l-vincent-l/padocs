@@ -241,7 +241,6 @@
   --color-document: #161614;
   --color-brand-bg: #161614;
   --color-brand-fg: #ffffff;
-  --color-brand-dot: #c24115;
   --color-mark-bg: #fde3d4;
   --color-mark-fg: #161614;
   --color-mark-underline: rgba(194, 65, 21, 0.35);
@@ -267,7 +266,6 @@
   --color-document: #f0f0eb;
   --color-brand-bg: #f0f0eb;
   --color-brand-fg: #141412;
-  --color-brand-dot: #ef6332;
   --color-mark-bg: #4e2416;
   --color-mark-fg: #ffd8c7;
   --color-mark-underline: rgba(239, 99, 50, 0.55);
@@ -312,7 +310,6 @@
   --color-document: #1d152e;
   --color-brand-bg: #250e51;
   --color-brand-fg: #fff8f8;
-  --color-brand-dot: #dacff3;
   --color-mark-bg: #dacff3;
   --color-mark-fg: #250e51;
   --color-mark-underline: rgba(59, 42, 143, 0.35);
@@ -352,7 +349,6 @@
   --color-document: #f6f3fc;
   --color-brand-bg: #dacff3;
   --color-brand-fg: #1a0a3b;
-  --color-brand-dot: #3a2766;
   --color-mark-bg: #3a2766;
   --color-mark-fg: #dacff3;
   --color-mark-underline: rgba(218, 207, 243, 0.45);
