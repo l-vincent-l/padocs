@@ -23,6 +23,7 @@ defmodule PadocsWeb.PublicDocumentLiveTest do
   } do
     {:ok, view, _html} = live(conn, ~p"/p/#{token}")
 
+    assert has_element?(view, ".doc-stage #public-document.doc-sheet")
     assert has_element?(view, "#public-title", "Compte rendu")
     assert has_element?(view, "#public-badge")
 
