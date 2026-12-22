@@ -95,6 +95,7 @@ defmodule PadocsWeb.DocumentLive.SidebarComponents do
                 <button
                   id="new-document"
                   type="button"
+                  data-drawer-close
                   phx-click={hide_new_menu() |> JS.push("new_document")}
                   class="flex w-full cursor-pointer items-center gap-2.5 rounded-[3px] px-2.5 py-2 text-left text-[13px] transition-colors hover:bg-base-200"
                 >
@@ -106,6 +107,7 @@ defmodule PadocsWeb.DocumentLive.SidebarComponents do
                 <button
                   id="new-sub-document"
                   type="button"
+                  data-drawer-close
                   phx-click={
                     hide_new_menu()
                     |> JS.push("new_sub_document", value: %{id: @document.id})
@@ -177,6 +179,7 @@ defmodule PadocsWeb.DocumentLive.SidebarComponents do
           <button
             id="search-button"
             type="button"
+            data-drawer-close
             phx-click="open_search"
             aria-label={gettext("Search")}
             aria-keyshortcuts="Control+K Meta+K"
@@ -359,6 +362,7 @@ defmodule PadocsWeb.DocumentLive.SidebarComponents do
               :if={@sidebar_scope == :trash and @document}
               id="sidebar-open-trash"
               patch={~p"/documents/#{@document.id}?search=trash"}
+              data-drawer-close
               class="mt-2 block px-2 font-mono text-xs text-base-content/65 decoration-dotted underline-offset-2 hover:text-base-content hover:underline"
             >
               {gettext("Manage the trash")}
@@ -716,6 +720,7 @@ defmodule PadocsWeb.DocumentLive.SidebarComponents do
           :if={Policy.can?(document.role, :write)}
           id={"documents-#{document.id}-new"}
           type="button"
+          data-drawer-close
           phx-click="new_sub_document"
           phx-value-id={document.id}
           title={gettext("New sub-document")}

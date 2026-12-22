@@ -32,7 +32,7 @@ defmodule PadocsWeb.DocumentLive do
         phx-hook=".Sidebar"
         class="group/drawer drawer lg:drawer-open min-h-dvh [--sidebar-width:15.25rem]"
       >
-        <input id="sidebar-drawer" type="checkbox" class="drawer-toggle" />
+        <input id="sidebar-drawer" type="checkbox" class="drawer-toggle" phx-update="ignore" />
 
         <%!-- Main shell: top chrome bar + framed/full document surface --%>
         <div class={[
@@ -496,7 +496,7 @@ defmodule PadocsWeb.DocumentLive do
        # what the sidebar lists (see sidebar_documents/1): for their own or
        # those shared with them, the ids of the last updated, `scope_limit`
        # at most, and whether there are more; the trash, read when listed
-       sidebar_scope: :recent,
+       sidebar_scope: :tree,
        scope_ids: [],
        scope_limit: @scope_page,
        scope_more?: false,
@@ -596,6 +596,10 @@ defmodule PadocsWeb.DocumentLive do
     |> update(:deleting, &MapSet.delete(&1, document.id))
     |> update(:deleting_tokens, &Map.delete(&1, document.id))
     |> assign(
+      sidebar_scope: :tree,
+      scope_ids: [],
+      scope_more?: false,
+      trash: [],
       ancestors: ancestors,
       expanded:
         socket.assigns.expanded

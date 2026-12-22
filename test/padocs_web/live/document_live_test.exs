@@ -517,11 +517,15 @@ defmodule PadocsWeb.DocumentLiveTest do
       unopened = Fixtures.create_document!(user, %{title: "Never opened"})
 
       {:ok, view, _html} = live(conn, ~p"/documents/#{first.id}")
+      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
+      view |> element("#sidebar-scope-recent") |> render_click()
       assert has_element?(view, ~s(#sidebar-scope-recent[aria-current="true"]))
       assert has_element?(view, "#sidebar-documents > #sidebar-#{first.id} > a.menu-active")
       refute has_element?(view, "#sidebar-#{unopened.id}")
 
       render_patch(view, ~p"/documents/#{second.id}")
+      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
+      view |> element("#sidebar-scope-recent") |> render_click()
       assert has_element?(view, "#sidebar-documents > li:nth-child(2)#sidebar-#{second.id}")
       assert has_element?(view, "#sidebar-documents > li:nth-child(3)#sidebar-#{first.id}")
       refute has_element?(view, "#sidebar-#{first.id} > a.menu-active")
@@ -535,6 +539,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       Fixtures.share!(other, shared, user, :viewer)
 
       {:ok, view, _html} = live(conn, ~p"/documents/#{own.id}")
+      assert has_element?(view, ~s(#sidebar-drawer[phx-update="ignore"]))
 
       view |> element("#sidebar-scope-own") |> render_click()
       assert has_element?(view, ~s(#sidebar-scope-own[aria-current="true"]))
@@ -603,12 +608,13 @@ defmodule PadocsWeb.DocumentLiveTest do
       {:ok, child} = Document.create_sub_document(owner, document.id)
       {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{document.id}")
 
-      assert has_element?(view, "#sidebar-scope-tree[aria-current=false]")
-      assert has_element?(view, "#sidebar-tree.hidden")
-      view |> element("#sidebar-scope-tree") |> render_click()
       assert has_element?(view, "#sidebar-scope-tree[aria-current=true]")
       assert has_element?(view, "#sidebar-tree:not(.hidden) #documents-#{document.id}")
       assert has_element?(view, "#sidebar-list.hidden")
+
+      view |> element("#sidebar-scope-recent") |> render_click()
+      assert has_element?(view, "#sidebar-scope-tree[aria-current=false]")
+      assert has_element?(view, "#sidebar-tree.hidden")
 
       render_patch(view, ~p"/documents/#{child.id}")
       assert has_element?(view, "#sidebar-scope-tree[aria-current=true]")
