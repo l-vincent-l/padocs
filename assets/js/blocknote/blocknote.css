@@ -133,3 +133,24 @@
   max-height: min(20rem, 50vh);
   overflow-y: auto;
 }
+
+/* Commented text vs selected text: warm amber with a crisp bottom border for
+   comment marks, contrasting with the selection tint (cobalt blue in Braun,
+   lavender in Prune). */
+.bn-root .bn-thread-mark:not([data-orphan="true"]) {
+  background-color: var(--color-comment-bg, rgba(245, 180, 0, 0.22));
+  border-bottom: 2px solid var(--color-comment-underline, #c98a00);
+  border-radius: 2px 2px 0 0;
+  cursor: pointer;
+}
+
+.bn-root .bn-thread-mark:not([data-orphan="true"]):hover,
+.bn-root .bn-thread-mark .bn-thread-mark-selected,
+.bn-root .bn-thread-mark.bn-thread-mark-selected {
+  background-color: var(--color-comment-bg-selected, rgba(245, 180, 0, 0.42));
+}
+
+.bn-root [data-show-selection] {
+  background-color: var(--color-selection-bg, #cde0ff);
+  color: var(--color-selection-fg, inherit);
+}
