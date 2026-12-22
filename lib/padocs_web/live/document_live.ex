@@ -268,6 +268,9 @@ defmodule PadocsWeb.DocumentLive do
               this.drawerCheckbox = document.getElementById("sidebar-drawer")
               this.apply()
               requestAnimationFrame(() => this.js().setAttribute(this.el, "data-ready", ""))
+              this.handleEvent("close_mobile_drawer", () => {
+                if (this.drawerCheckbox) this.drawerCheckbox.checked = false
+              })
 
               this.el.addEventListener("click", e => {
                 const mobile = window.matchMedia("(max-width: 1023px)").matches
@@ -591,6 +594,11 @@ defmodule PadocsWeb.DocumentLive do
       if socket.assigns.search_open?,
         do: socket |> close_search() |> reload_trash(),
         else: close_search(socket)
+
+    socket =
+      if socket.assigns.document != nil,
+        do: push_event(socket, "close_mobile_drawer", %{}),
+        else: socket
 
     socket
     |> update(:deleting, &MapSet.delete(&1, document.id))

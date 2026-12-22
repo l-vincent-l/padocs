@@ -542,6 +542,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert has_element?(view, ~s(#sidebar-drawer[phx-update="ignore"]))
 
       view |> element("#sidebar-scope-own") |> render_click()
+      refute_push_event(view, "close_mobile_drawer", %{})
       assert has_element?(view, ~s(#sidebar-scope-own[aria-current="true"]))
       assert has_element?(view, "#sidebar-#{own.id}")
       refute has_element?(view, "#sidebar-#{shared.id}")
@@ -1264,6 +1265,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert html =~ "3 fichiers laissés de côté"
       assert html =~ "1 image externe copiée"
       assert_patch(view, ~p"/documents/#{root.id}")
+      assert_push_event(view, "close_mobile_drawer", %{})
     end
   end
 
