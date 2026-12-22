@@ -50,14 +50,15 @@ defmodule PadocsWeb.DocumentLiveTest do
     test "shows content updates of the open document", %{conn: conn, user: user} do
       document = Fixtures.create_document!(user, %{})
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
+      new_time = DateTime.add(document.updated_at, 60, :second)
 
       Phoenix.PubSub.broadcast(
         Padocs.PubSub,
         Padocs.Document.YPersistence.topic(document.id),
-        {:document_updated, document.id, ~U[2030-01-02 03:04:05.000000Z], nil}
+        {:document_updated, document.id, new_time, nil}
       )
 
-      assert has_element?(view, "#last-update", "02/01/2030 03:04:05")
+      assert has_element?(view, "#last-update", Calendar.strftime(new_time, "%d/%m/%Y %H:%M:%S"))
     end
 
     test "shows the title given by a save to an untitled document",
@@ -95,15 +96,16 @@ defmodule PadocsWeb.DocumentLiveTest do
          %{conn: conn, user: user} do
       document = Fixtures.create_document!(user, %{title: "Titre en base"})
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
+      new_time = DateTime.add(document.updated_at, 60, :second)
 
       Phoenix.PubSub.broadcast(
         Padocs.PubSub,
         Padocs.Document.YPersistence.topic(document.id),
-        {:document_renamed, document.id, "Titre obsolète", ~U[2030-01-02 03:04:05.000000Z]}
+        {:document_renamed, document.id, "Titre obsolète", new_time}
       )
 
       assert has_element?(view, "#document-title[value='Titre en base']")
-      assert has_element?(view, "#last-update", "02/01/2030 03:04:05")
+      assert has_element?(view, "#last-update", Calendar.strftime(new_time, "%d/%m/%Y %H:%M:%S"))
     end
 
     test "lists the people viewing the document", %{conn: conn, user: user} do
@@ -781,7 +783,8 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert has_element?(view, "#sync-tooltip #last-update")
       assert has_element?(view, "#sync-tooltip #sync-history-button")
 
-      new_time = ~U[2026-12-22 10:15:30Z]
+      new_time = DateTime.add(document.updated_at, 60, :second)
+      expected_time = Calendar.strftime(new_time, "%d/%m/%Y %H:%M:%S") <> " UTC"
 
       Phoenix.PubSub.broadcast(
         Padocs.PubSub,
@@ -789,7 +792,7 @@ defmodule PadocsWeb.DocumentLiveTest do
         {:document_updated, document.id, new_time, document.title}
       )
 
-      assert has_element?(view, "#last-update", "22/12/2026 10:15:30 UTC")
+      assert has_element?(view, "#last-update", expected_time)
 
       view |> element("#sync-pill") |> render_click()
       assert has_element?(view, "#history-panel")

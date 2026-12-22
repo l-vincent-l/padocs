@@ -48,13 +48,13 @@
 /* A column for reading, centered (--reading-width and --reading-margin, see
    app.css). On narrow mobile screens, use compact side padding instead of
    BlockNote's 54 px desktop gutter for block drag handles. */
-.bn-root .bn-editor {
+.bn-root:not(.bn-comment-editor) .bn-editor {
   max-width: var(--reading-width);
   margin-left: var(--reading-margin);
   margin-right: auto;
 }
 @media (max-width: 639px) {
-  .bn-root .bn-editor {
+  .bn-root:not(.bn-comment-editor) .bn-editor {
     padding-inline: 1rem;
   }
 }
@@ -95,4 +95,62 @@
 }
 .bn-root .bn-add-file-button-icon svg {
   fill: currentColor;
+}
+
+/* Comment cards (floating composer and open thread popovers): keep a fixed
+   width so typing wraps instead of widening the card, and cap vertical height
+   with internal scrolling. */
+.bn-mantine .bn-thread {
+  box-sizing: border-box;
+  width: min(350px, calc(100vw - 2rem));
+  min-width: 0;
+  max-width: calc(100vw - 2rem);
+}
+
+.bn-mantine .bn-threads-sidebar .bn-thread {
+  width: 100%;
+  max-width: 100%;
+}
+
+.bn-mantine .bn-thread .bn-thread-comments,
+.bn-mantine .bn-thread .bn-thread-composer,
+.bn-mantine .bn-thread .bn-thread-comment,
+.bn-mantine .bn-thread .bn-comment-editor {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bn-mantine .bn-thread .bn-comment-editor .bn-editor {
+  width: 100%;
+  max-width: 100%;
+  padding: 0;
+  overflow-wrap: anywhere;
+  max-height: min(12rem, 35vh);
+  overflow-y: auto;
+}
+
+.bn-mantine .bn-thread .bn-thread-comments {
+  max-height: min(20rem, 50vh);
+  overflow-y: auto;
+}
+
+/* Commented text vs selected text: warm amber with a crisp bottom border for
+   comment marks, contrasting with the selection tint (cobalt blue in Braun,
+   lavender in Prune). */
+.bn-root .bn-thread-mark:not([data-orphan="true"]) {
+  background-color: var(--color-comment-bg, rgba(245, 180, 0, 0.22));
+  border-bottom: 2px solid var(--color-comment-underline, #c98a00);
+  border-radius: 2px 2px 0 0;
+  cursor: pointer;
+}
+
+.bn-root .bn-thread-mark:not([data-orphan="true"]):hover,
+.bn-root .bn-thread-mark .bn-thread-mark-selected,
+.bn-root .bn-thread-mark.bn-thread-mark-selected {
+  background-color: var(--color-comment-bg-selected, rgba(245, 180, 0, 0.42));
+}
+
+.bn-root [data-show-selection] {
+  background-color: var(--color-selection-bg, #cde0ff);
+  color: var(--color-selection-fg, inherit);
 }
