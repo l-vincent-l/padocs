@@ -48,13 +48,9 @@ defmodule PadocsWeb.DocumentLive.SidebarComponents do
             navigate={~p"/documents"}
             aria-label="Padocs"
             title="Padocs"
-            class="relative mb-2 flex size-[30px] items-center justify-center rounded-[3px] bg-(--color-brand-bg) font-pixel text-sm uppercase text-(--color-brand-fg) no-underline transition-opacity hover:opacity-90"
+            class="mb-2 flex size-[30px] items-center justify-center rounded-[3px] bg-(--color-brand-bg) font-pixel text-sm uppercase text-(--color-brand-fg) no-underline transition-opacity hover:opacity-90"
           >
             <span aria-hidden="true">P</span>
-            <span
-              class="absolute top-1 right-1 size-[5px] rounded-full bg-(--color-brand-dot)"
-              aria-hidden="true"
-            ></span>
           </.link>
 
           <%!-- "+" button opening the create & import popover --%>
