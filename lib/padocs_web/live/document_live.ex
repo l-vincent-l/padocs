@@ -167,16 +167,64 @@ defmodule PadocsWeb.DocumentLive do
                   phx-change="update_title"
                   phx-submit="update_title"
                 >
-                  <input
+                  <textarea
                     id="document-title"
                     name="title"
-                    value={@title_form[:title].value}
+                    rows="1"
                     placeholder={gettext("Untitled")}
                     phx-debounce="300"
+                    phx-hook=".TitleField"
                     autocomplete="off"
+                    spellcheck="false"
                     readonly={!@can_edit?}
-                    class="w-full bg-transparent text-[26px] font-semibold leading-tight tracking-tight text-(--color-document) outline-none placeholder:text-base-content/40 sm:text-[34px]"
-                  />
+                    class="block w-full resize-none overflow-hidden bg-transparent text-[26px] font-semibold leading-tight tracking-tight text-pretty text-(--color-document) outline-none placeholder:text-base-content/40 sm:text-[34px]"
+                  >{@title_form[:title].value}</textarea>
+                  <script :type={Phoenix.LiveView.ColocatedHook} name=".TitleField">
+                    // The title wraps instead of clipping sideways, but stays a
+                    // single line of text: the field grows with its content,
+                    // Enter saves the title as it did with an <input>, and line
+                    // breaks (pasted text) become spaces. The height is set
+                    // again after each LiveView patch, which removes the style
+                    // set here, and when the field's width changes.
+                    export default {
+                      mounted() {
+                        this.width = 0
+                        this.el.addEventListener("keydown", e => {
+                          if (e.key !== "Enter" || e.isComposing) return
+                          e.preventDefault()
+                          this.el.form.requestSubmit()
+                        })
+                        this.el.addEventListener("input", () => {
+                          const value = this.el.value
+                          const flat = value.replace(/[ \t]*[\r\n]+[ \t]*/g, " ")
+                          if (flat !== value) {
+                            const end = this.el.selectionEnd - (value.length - flat.length)
+                            this.el.value = flat
+                            this.el.setSelectionRange(end, end)
+                          }
+                          this.resize()
+                        })
+                        this.observer = new ResizeObserver(([entry]) => {
+                          const width = entry.contentRect.width
+                          if (width === this.width) return
+                          this.width = width
+                          this.resize()
+                        })
+                        this.observer.observe(this.el)
+                        this.resize()
+                      },
+                      updated() {
+                        this.resize()
+                      },
+                      destroyed() {
+                        this.observer.disconnect()
+                      },
+                      resize() {
+                        this.el.style.height = "auto"
+                        this.el.style.height = `${this.el.scrollHeight}px`
+                      }
+                    }
+                  </script>
                 </.form>
                 <div class={[
                   "mt-3 flex flex-wrap items-center gap-1.5",
@@ -1486,7 +1534,11 @@ defmodule PadocsWeb.DocumentLive do
     end
   end
 
+  # The title field is a textarea so that long titles wrap: a title is still
+  # one line, so the line breaks it may send (without JavaScript) become spaces.
   def handle_event("update_title", %{"title" => title}, socket) when is_binary(title) do
+    title = String.replace(title, ~r/[ \t]*[\r\n]+[ \t]*/, " ")
+
     case Document.rename_document(socket.assigns.current_user, socket.assigns.document, title) do
       {:ok, document} ->
         {:noreply, put_title(socket, document)}

@@ -32,7 +32,6 @@ Small, isolated fixes and UX tweaks with immediate impact.
 
 Focused, self-contained improvements across UI, maintenance, exports, and ops verification.
 
-- [ ] **Multi-line auto-growing document title** — [backlog/interface/README.md](backlog/interface/README.md#multi-line-document-title)
 - [ ] **Local dates and times in browser timezone** — [backlog/interface/README.md](backlog/interface/README.md#local-dates-and-times)
 - [ ] **Filter in the move modal** — [backlog/interface/README.md](backlog/interface/README.md#filter-in-the-move-modal)
 - [ ] **Sign-in page simplification & header spacing** — [backlog/interface/README.md](backlog/interface/README.md#sign-in-page-simplification-and-header-spacing)

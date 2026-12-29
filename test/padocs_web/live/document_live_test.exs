@@ -72,7 +72,7 @@ defmodule PadocsWeb.DocumentLiveTest do
         {:document_updated, document.id, DateTime.utc_now(), "Note du 01-02-2030"}
       )
 
-      assert has_element?(view, "#document-title[value='Note du 01-02-2030']")
+      assert has_element?(view, "#document-title", "Note du 01-02-2030")
       assert has_element?(view, "#documents-#{document.id}", "Note du 01-02-2030")
       assert page_title(view) =~ "Note du 01-02-2030"
     end
@@ -89,7 +89,19 @@ defmodule PadocsWeb.DocumentLiveTest do
         {:document_updated, document.id, DateTime.utc_now(), "Note du 01-02-2030"}
       )
 
-      assert has_element?(view, "#document-title[value='Mon titre']")
+      assert has_element?(view, "#document-title", "Mon titre")
+    end
+
+    test "a title stays on one line: line breaks become spaces", %{conn: conn, user: user} do
+      document = Fixtures.create_document!(user, %{})
+      {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
+
+      view
+      |> element("#title-form")
+      |> render_submit(%{"title" => "Compte rendu \r\n de l’assemblée\ngénérale"})
+
+      assert Padocs.SqliteRepo.get!(Document.Document, document.id).title ==
+               "Compte rendu de l’assemblée générale"
     end
 
     test "keeps the rename timestamp even when the re-read document has an older updated_at",
@@ -104,7 +116,7 @@ defmodule PadocsWeb.DocumentLiveTest do
         {:document_renamed, document.id, "Titre obsolète", new_time}
       )
 
-      assert has_element?(view, "#document-title[value='Titre en base']")
+      assert has_element?(view, "#document-title", "Titre en base")
       assert has_element?(view, "#last-update", Calendar.strftime(new_time, "%d/%m/%Y %H:%M:%S"))
     end
 
@@ -217,7 +229,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       owner_view |> element("#title-form") |> render_change(%{"title" => "Mon document"})
 
-      assert has_element?(view, "#document-title[value='Mon document']")
+      assert has_element?(view, "#document-title", "Mon document")
       assert has_element?(view, "#documents-#{document.id}", "Mon document")
       assert page_title(view) =~ "Mon document"
     end

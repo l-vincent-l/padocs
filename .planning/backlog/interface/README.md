@@ -45,12 +45,6 @@ always-visible tag `×` buttons sit very close to the clickable tag labels.
 Many tags take several lines: show the first ones, then `"+N"`, as in the
 search results.
 
-### Multi-line document title
-
-`#document-title` is a single-line `<input>`, so even short titles (~30 chars
-on desktop, ~15 on mobile) clip sideways instead of wrapping (unlike the
-public page's `<h1>`): use an auto-growing `<textarea>`.
-
 ## Sidebar, editor & identity UX
 
 ### Remember the sidebar's list
