@@ -235,6 +235,10 @@
   --color-rail: #e4e4de;
   --color-chrome: #eeeeea;
   --color-desk: #e8e8e2;
+  /* daisyUI paints the root in --root-bg (base-100 by default): the desk
+     instead, as the body, or it showed under a short page (the sign-in
+     pages) as a white band */
+  --root-bg: var(--color-desk);
   --color-surface-subtle: #f8f8f5;
   --color-border: #d7d7cf;
   --color-border-strong: #c4c4ba;
@@ -260,6 +264,7 @@
   --color-rail: #121210;
   --color-chrome: #181816;
   --color-desk: #141412;
+  --root-bg: var(--color-desk);
   --color-surface-subtle: #1c1c19;
   --color-border: #2e2e29;
   --color-border-strong: #43433b;
@@ -609,6 +614,7 @@
     --color-document: #000;
   }
 
+  :root,
   body {
     background: #fff !important;
     color: #000 !important;
