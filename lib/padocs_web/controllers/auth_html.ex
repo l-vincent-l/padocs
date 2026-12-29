@@ -50,10 +50,13 @@ defmodule PadocsWeb.AuthHTML do
         <.button class="btn w-full">{gettext("Email me a sign-in link")}</.button>
       </.form>
 
-      <div class="divider text-xs uppercase text-base-content/60">{gettext("or")}</div>
+      <div :if={@providers != []} class="divider text-xs uppercase text-base-content/60">
+        {gettext("or")}
+      </div>
 
-      <div class="flex flex-col gap-2">
-        <a href={~p"/auth/user/github"} class="btn w-full">
+      <%!-- only the providers whose OAuth application is configured --%>
+      <div :if={@providers != []} class="flex flex-col gap-2">
+        <a :if={"github" in @providers} href={~p"/auth/user/github"} class="btn w-full">
           <svg
             viewBox="0 0 24 24"
             aria-hidden="true"
@@ -63,7 +66,7 @@ defmodule PadocsWeb.AuthHTML do
           </svg>
           {gettext("Sign in with %{provider}", provider: "GitHub")}
         </a>
-        <a href={~p"/auth/user/gitlab"} class="btn w-full">
+        <a :if={"gitlab" in @providers} href={~p"/auth/user/gitlab"} class="btn w-full">
           <img src={~p"/images/gitlab.svg"} alt="" class="size-5 shrink-0" />
           {gettext("Sign in with %{provider}", provider: "GitLab")}
         </a>

@@ -64,8 +64,8 @@ development too (see [local setup](local-setup.md)).
 Each needs an OAuth application on the provider, whose callback URL is
 `https://<PHX_HOST>/auth/user/github/callback` (resp. `.../gitlab/callback`),
 `http://localhost:<PORT>/auth/...` in development. Without its client id and
-secret, signing in with that provider fails; password and email-link sign-in
-still work.
+secret, the sign-in page does not offer that provider; password and email-link
+sign-in still work.
 
 | Variable | Required | Default | Meaning |
 |---|---|---|---|

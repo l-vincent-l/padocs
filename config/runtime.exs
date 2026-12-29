@@ -46,7 +46,7 @@ end
 
 # Sign-in with GitHub and GitLab: an OAuth application on each, whose callback
 # URL is <app>/auth/user/github/callback (resp. .../gitlab/callback). Without
-# its client id and secret, signing in with a provider fails.
+# its client id and secret, the sign-in page does not offer the provider.
 auth_url =
   if config_env() == :prod,
     do: "https://#{public_host}/auth",

@@ -15,7 +15,10 @@ defmodule PadocsWeb.AuthController do
   plug :redirect_if_signed_in when action in [:sign_in, :create_session, :register, :create_user]
 
   def sign_in(conn, _params) do
-    render(conn, :sign_in, form: to_form(%{}, as: "user"))
+    render(conn, :sign_in,
+      form: to_form(%{}, as: "user"),
+      providers: PadocsWeb.OAuthController.configured_providers()
+    )
   end
 
   def create_session(conn, %{"user" => %{"email" => email, "password" => password} = params}) do

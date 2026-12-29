@@ -23,12 +23,38 @@ defmodule Padocs.Accounts.OAuthTest do
 
   defp identities(user), do: SqliteRepo.all_by(UserIdentity, user_id: user.id)
 
-  test "the sign-in page offers GitHub and GitLab", %{conn: conn} do
+  # Sets an OAuth application for `key` for the test only.
+  defp configure(key, settings) do
+    previous = Application.get_env(:padocs, key)
+    Application.put_env(:padocs, key, settings)
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:padocs, key, previous),
+        else: Application.delete_env(:padocs, key)
+    end)
+  end
+
+  test "the sign-in page offers the providers configured", %{conn: conn} do
+    settings = [client_id: "id", client_secret: "secret", redirect_uri: "http://localhost/auth"]
+    configure(:github, settings)
+    configure(:gitlab, [base_url: "https://gitlab.com"] ++ settings)
+
     html = conn |> get(~p"/sign-in") |> html_response(200)
 
     assert html =~ ~s(href="/auth/user/github")
     assert html =~ ~s(href="/auth/user/gitlab")
     assert html =~ "/images/gitlab.svg"
+  end
+
+  test "the sign-in page offers no provider without its OAuth application", %{conn: conn} do
+    configure(:github, [])
+    configure(:gitlab, base_url: "https://gitlab.com")
+
+    html = conn |> get(~p"/sign-in") |> html_response(200)
+
+    refute html =~ "/auth/user/github"
+    refute html =~ "/auth/user/gitlab"
   end
 
   test "registers a new user, and recognises them when they come back" do
