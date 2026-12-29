@@ -378,11 +378,6 @@ msgstr ""
 msgid "My documents"
 msgstr ""
 
-#: lib/padocs_web/controllers/auth_html.ex
-#, elixir-autogen, elixir-format
-msgid "Need an account?"
-msgstr ""
-
 #: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "New document"
@@ -1228,11 +1223,6 @@ msgstr ""
 msgid "Page not found"
 msgstr ""
 
-#: lib/padocs_web/controllers/auth_html.ex
-#, elixir-autogen, elixir-format
-msgid "Sign in without a password:"
-msgstr ""
-
 #: lib/padocs_web/controllers/error_html.ex
 #, elixir-autogen, elixir-format
 msgid "Something went wrong"
@@ -1369,3 +1359,23 @@ msgid "%{count} sub-document"
 msgid_plural "%{count} sub-documents"
 msgstr[0] ""
 msgstr[1] ""
+
+#: lib/padocs_web/controllers/auth_html.ex
+#, elixir-autogen, elixir-format
+msgid "Create an account"
+msgstr ""
+
+#: lib/padocs_web/controllers/auth_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Enter your password, or ask for a sign-in link"
+msgstr ""
+
+#: lib/padocs_web/controllers/auth_html.ex
+#, elixir-autogen, elixir-format
+msgid "No account yet?"
+msgstr ""
+
+#: lib/padocs_web/controllers/auth_html.ex
+#, elixir-autogen, elixir-format
+msgid "We will send a link to this address to choose a new password."
+msgstr ""

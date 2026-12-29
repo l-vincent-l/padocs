@@ -474,6 +474,14 @@
     text-decoration-style: dotted;
   }
 
+  /* The sign-in pages: field labels read as the names of what to type, not
+     as footnotes (daisyUI's .label is 12 px and faint) */
+  .auth-sheet .fieldset .label {
+    font-size: 13px;
+    font-weight: 500;
+    color: color-mix(in oklab, var(--color-base-content) 82%, transparent);
+  }
+
   /* Search match highlight */
   .search-mark {
     background-color: var(--color-mark-bg);

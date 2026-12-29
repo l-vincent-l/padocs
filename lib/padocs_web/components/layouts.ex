@@ -37,6 +37,10 @@ defmodule PadocsWeb.Layouts do
     doc:
       "when true, the page has no header: its sidebar holds the logo (`logo/1`) and the account controls (`account/1`)"
 
+  attr :sign_in_link, :boolean,
+    default: true,
+    doc: "when false, the header has no \"Sign in\" link (on the sign-in page itself)"
+
   slot :inner_block, required: true
 
   def app(assigns) do
@@ -49,7 +53,7 @@ defmodule PadocsWeb.Layouts do
         <.logo />
       </div>
       <div class="flex-none">
-        <ul class="flex items-center gap-4 text-sm">
+        <ul class="flex items-center gap-3 text-sm sm:gap-4">
           <%!-- Signed in, the rest is in the preferences --%>
           <li :if={@current_user}>
             <.link
@@ -63,7 +67,7 @@ defmodule PadocsWeb.Layouts do
               <span class="sr-only">{gettext("Preferences")}</span>
             </.link>
           </li>
-          <li :if={!@current_user}>
+          <li :if={!@current_user and @sign_in_link}>
             <.link href={~p"/sign-in"} class="link">{gettext("Sign in")}</.link>
           </li>
           <li :if={!@current_user}>

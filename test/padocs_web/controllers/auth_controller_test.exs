@@ -100,8 +100,50 @@ defmodule PadocsWeb.AuthControllerTest do
           "user" => %{"email" => user.email, "password" => "wrong-password"}
         })
 
-      assert redirected_to(conn) == ~p"/sign-in"
       refute get_session(conn, :user_token)
+
+      # the page again, its error next to the fields, with the address typed
+      # and never the password
+      html = html_response(conn, 401)
+      document = LazyHTML.from_document(html)
+      assert LazyHTML.query(document, "#sign-in-error[role=alert]") |> Enum.count() == 1
+
+      assert LazyHTML.query(
+               document,
+               ~s(#password-sign-in input[type=email][value="#{user.email}"])
+             )
+             |> Enum.count() == 1
+
+      assert LazyHTML.query(document, ~s(input[type=password][aria-invalid=true]))
+             |> Enum.count() == 1
+
+      refute html =~ "wrong-password"
+    end
+
+    test "an empty password asks for it, or for a sign-in link", %{conn: conn} do
+      user = Fixtures.register_user()
+
+      conn =
+        post(conn, ~p"/sign-in", %{"user" => %{"email" => user.email, "password" => ""}})
+
+      refute get_session(conn, :user_token)
+      document = conn |> html_response(401) |> LazyHTML.from_document()
+      assert LazyHTML.query(document, "#sign-in-error") |> Enum.count() == 1
+    end
+
+    test "one address field serves the password and the sign-in link", %{conn: conn} do
+      document = conn |> get(~p"/sign-in") |> html_response(200) |> LazyHTML.from_document()
+
+      assert LazyHTML.query(document, "input[type=email]") |> Enum.count() == 1
+
+      assert LazyHTML.query(
+               document,
+               ~s(#password-sign-in #magic-link-submit[formaction="/magic-link"])
+             )
+             |> Enum.count() == 1
+
+      # the header's "Sign in" link would lead to this very page
+      assert LazyHTML.query(document, ~s(header a[href="/sign-in"])) |> Enum.count() == 0
     end
 
     test "remember me keeps the session in a cookie", %{conn: conn} do

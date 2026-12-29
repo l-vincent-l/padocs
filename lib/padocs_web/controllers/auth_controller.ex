@@ -14,22 +14,21 @@ defmodule PadocsWeb.AuthController do
 
   plug :redirect_if_signed_in when action in [:sign_in, :create_session, :register, :create_user]
 
-  def sign_in(conn, _params) do
-    render(conn, :sign_in,
-      form: to_form(%{}, as: "user"),
-      providers: PadocsWeb.OAuthController.configured_providers()
-    )
-  end
+  def sign_in(conn, _params), do: render_sign_in(conn, %{}, nil)
 
   def create_session(conn, %{"user" => %{"email" => email, "password" => password} = params}) do
-    user = Accounts.get_user_by_email_and_password(email, password)
+    user = password != "" && Accounts.get_user_by_email_and_password(email, password)
 
     cond do
-      # Whether the address has an account is not told.
-      is_nil(user) ->
-        conn
-        |> put_flash(:error, gettext("Incorrect email or password"))
-        |> redirect(to: ~p"/sign-in")
+      # The password field is not required in the browser, so that its form
+      # can also ask for a sign-in link with the address alone.
+      password == "" ->
+        render_sign_in(conn, params, gettext("Enter your password, or ask for a sign-in link"))
+
+      # Whether the address has an account is not told. The address stays in
+      # its field, to correct the password only.
+      !user ->
+        render_sign_in(conn, params, gettext("Incorrect email or password"))
 
       # Told to whoever knows the password only.
       Accounts.confirmation_expired?(user) ->
@@ -47,6 +46,19 @@ defmodule PadocsWeb.AuthController do
         |> put_flash(:info, gettext("You are now signed in"))
         |> UserAuth.log_in_user(user, params)
     end
+  end
+
+  # The sign-in page, with the providers configured and, after a failed
+  # attempt, its error next to the fields and the address typed (never the
+  # password).
+  defp render_sign_in(conn, params, error) do
+    conn
+    |> put_status(if(error, do: :unauthorized, else: :ok))
+    |> render(:sign_in,
+      form: to_form(Map.take(params, ["email", "remember_me"]), as: "user"),
+      error: error,
+      providers: PadocsWeb.OAuthController.configured_providers()
+    )
   end
 
   def register(conn, _params) do

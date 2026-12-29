@@ -87,17 +87,6 @@ avatar and cursor colors.
 
 ## Auth page & flashes
 
-### Sign-in page simplification and header spacing
-
-`/sign-in` stacks two separate email inputs (`#password-sign-in` and
-`#magic-link`): simplify the layout (one email field or tabs for password vs.
-sign-in link). Also:
-- use a non-breaking space before `?` in French (`"Pas encore de compte ?"`)
-  so it does not wrap onto an orphan line;
-- hide the redundant "Sign in" link in the navbar on `/sign-in`;
-- give the unauthenticated mobile header breathing room between the logo and
-  "Sign in".
-
 ### Auto-dismiss info flashes
 
 Info toasts ("Signed in", "Public link created") stay pinned in the

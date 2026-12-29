@@ -34,7 +34,6 @@ Focused, self-contained improvements across UI, maintenance, exports, and ops ve
 
 - [ ] **Local dates and times in browser timezone** — [backlog/interface/README.md](backlog/interface/README.md#local-dates-and-times)
 - [ ] **Filter in the move modal** — [backlog/interface/README.md](backlog/interface/README.md#filter-in-the-move-modal)
-- [ ] **Sign-in page simplification & header spacing** — [backlog/interface/README.md](backlog/interface/README.md#sign-in-page-simplification-and-header-spacing)
 - [ ] **Collaborator identity (stable colors across avatars & cursors)** — [backlog/interface/README.md](backlog/interface/README.md#collaborator-identity)
 - [ ] **Menu keyboard navigation (`↑`/`↓`) & `aria-expanded`** — [backlog/interface/confirmation-modals-and-a11y.md](backlog/interface/confirmation-modals-and-a11y.md#menu-keyboard-navigation-and-aria-expanded)
 - [ ] **Purge expired `users_tokens` periodically** — [backlog/security-and-maintenance/README.md](backlog/security-and-maintenance/README.md#purge-expired-users_tokens)

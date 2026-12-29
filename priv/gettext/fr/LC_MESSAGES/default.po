@@ -82,7 +82,7 @@ msgstr "Tous les tags"
 #: lib/padocs_web/controllers/auth_html.ex
 #, elixir-autogen, elixir-format
 msgid "Already have an account?"
-msgstr "Déjà un compte ?"
+msgstr "Déjà un compte ?"
 
 #: lib/padocs_web/live/document_live.ex
 #, elixir-autogen, elixir-format
@@ -273,7 +273,7 @@ msgstr "Fichier indisponible"
 #: lib/padocs_web/controllers/auth_html.ex
 #, elixir-autogen, elixir-format
 msgid "Forgot your password?"
-msgstr "Mot de passe oublié ?"
+msgstr "Mot de passe oublié ?"
 
 #: lib/padocs_web/live/document_live/panel_components.ex
 #, elixir-autogen, elixir-format
@@ -377,11 +377,6 @@ msgstr "Déplacer vers…"
 #, elixir-autogen, elixir-format
 msgid "My documents"
 msgstr "Mes documents"
-
-#: lib/padocs_web/controllers/auth_html.ex
-#, elixir-autogen, elixir-format
-msgid "Need an account?"
-msgstr "Pas encore de compte ?"
 
 #: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
@@ -1228,11 +1223,6 @@ msgstr "Retour à la connexion"
 msgid "Page not found"
 msgstr "Page introuvable"
 
-#: lib/padocs_web/controllers/auth_html.ex
-#, elixir-autogen, elixir-format
-msgid "Sign in without a password:"
-msgstr "Connexion sans mot de passe :"
-
 #: lib/padocs_web/controllers/error_html.ex
 #, elixir-autogen, elixir-format
 msgid "Something went wrong"
@@ -1369,3 +1359,23 @@ msgid "%{count} sub-document"
 msgid_plural "%{count} sub-documents"
 msgstr[0] "%{count} sous-document"
 msgstr[1] "%{count} sous-documents"
+
+#: lib/padocs_web/controllers/auth_html.ex
+#, elixir-autogen, elixir-format
+msgid "Create an account"
+msgstr "Créer un compte"
+
+#: lib/padocs_web/controllers/auth_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Enter your password, or ask for a sign-in link"
+msgstr "Saisissez votre mot de passe, ou demandez un lien de connexion"
+
+#: lib/padocs_web/controllers/auth_html.ex
+#, elixir-autogen, elixir-format
+msgid "No account yet?"
+msgstr "Pas encore de compte ?"
+
+#: lib/padocs_web/controllers/auth_html.ex
+#, elixir-autogen, elixir-format
+msgid "We will send a link to this address to choose a new password."
+msgstr "Nous enverrons à cette adresse un lien pour choisir un nouveau mot de passe."
