@@ -68,11 +68,11 @@ defmodule PadocsWeb.PreferencesLiveTest do
     assert has_element?(view, "#layout-full", "Full width")
   end
 
-  test "the sidebar of a document leads there", %{conn: conn, user: user} do
+  test "the bar of a document leads there", %{conn: conn, user: user} do
     document = Fixtures.create_document!(user, %{title: "Notes"})
     {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
 
-    assert has_element?(view, "#account #preferences-link[href='/preferences']", user.email)
+    assert has_element?(view, "#preferences-link[href='/preferences']", user.email)
   end
 
   test "a confirmed account has no confirmation button", %{conn: conn} do

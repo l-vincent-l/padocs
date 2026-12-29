@@ -30,6 +30,11 @@ defmodule PadocsWeb.DocumentComponents do
     doc:
       "a function of a tag giving the `Phoenix.LiveView.JS` of a click on it; without it, the tags are not clickable"
 
+  attr :navigate?, :boolean,
+    default: false,
+    doc:
+      "whether the link navigates to the document (from another LiveView, e.g. the list of the documents) rather than patching the document's page"
+
   def document_card(assigns) do
     ~H"""
     <%!-- The title's link covers the whole card (its ::after); the tags,
@@ -42,7 +47,8 @@ defmodule PadocsWeb.DocumentComponents do
           if(@document.title, do: "text-base-content", else: "text-base-content/65")
         ]}>
           <.link
-            patch={~p"/documents/#{@document.id}"}
+            patch={!@navigate? && ~p"/documents/#{@document.id}"}
+            navigate={@navigate? && ~p"/documents/#{@document.id}"}
             class="no-underline outline-none after:absolute after:inset-0"
           >
             {@document.title || gettext("Untitled")}

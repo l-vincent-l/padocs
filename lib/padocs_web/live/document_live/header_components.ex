@@ -166,13 +166,12 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         <button
           id={"breadcrumb-menu-#{menu.crumb.id}-tree"}
           type="button"
-          data-sidebar-open
-          phx-click="pick_sidebar_scope"
-          phx-value-scope="tree"
+          data-tree-open
+          aria-controls="tree-panel"
           class="flex w-full cursor-pointer items-center gap-2 rounded-[3px] px-2.5 py-1.5 text-left transition-colors hover:bg-base-200 hover:text-base-content"
         >
           <.icon name="tree" class="size-4" />
-          {gettext("Show in sidebar")}
+          {gettext("Show in the tree")}
         </button>
       </div>
     </div>

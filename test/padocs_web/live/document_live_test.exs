@@ -18,7 +18,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       %{conn: log_in(conn, user), user: user}
     end
 
-    test "renaming updates the document and the sidebar", %{conn: conn, user: user} do
+    test "renaming updates the document and the tree", %{conn: conn, user: user} do
       document = Fixtures.create_document!(user, %{})
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
 
@@ -26,7 +26,6 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert has_element?(view, "#{editor}[data-document-id='#{document.id}']")
       assert has_element?(view, "#documents-link[href='/documents']")
       assert has_element?(view, "#search-button")
-      assert has_element?(view, "#search-button-collapsed")
       assert has_element?(view, "#{editor} [data-skeleton]")
       assert has_element?(view, "#{editor} [data-editor][hidden]")
 
@@ -36,15 +35,50 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert has_element?(view, "#documents-#{document.id}", "Mon document")
     end
 
-    test "the top bar keeps a search button when the menu is folded", %{
+    test "the bar leads to the documents, the preferences and the search", %{
       conn: conn,
       user: user
     } do
       document = Fixtures.create_document!(user, %{})
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
 
-      view |> element("#search-button-collapsed") |> render_click()
+      assert has_element?(view, "#document-top-bar #documents-link[href='/documents']")
+      assert has_element?(view, "#document-top-bar #preferences-link[href='/preferences']")
+      refute has_element?(view, "#sidebar")
+
+      view |> element("#search-button") |> render_click()
       assert has_element?(view, "#search-panel[role=dialog]")
+    end
+
+    test "the search over a document only switches to another one", %{conn: conn, user: user} do
+      document = Fixtures.create_document!(user, %{title: "Ouvert"})
+      other = Fixtures.create_document!(user, %{title: "Autre"})
+      {:ok, tag} = Document.add_tag(user, other.id, "Recettes")
+      {:ok, _view, _html} = live(conn, ~p"/documents/#{other.id}")
+      {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
+
+      view |> element("#search-button") |> render_click()
+
+      # the documents opened last, without filters, tags or trash
+      assert has_element?(view, "#search-listing")
+      assert has_element?(view, "#search-results a[href='/documents/#{other.id}']")
+      refute has_element?(view, "#search-scopes")
+      refute has_element?(view, "#search-tags")
+      refute has_element?(view, "#search-results #results-#{other.id} [phx-click*=filter_tag]")
+      assert has_element?(view, "#results-#{other.id}", tag.label)
+
+      # those are on the list of the documents
+      assert has_element?(view, ~s(#search-all-documents[href="/documents"]))
+    end
+
+    test "an address of the trash over a document goes to the list's", %{
+      conn: conn,
+      user: user
+    } do
+      document = Fixtures.create_document!(user, %{})
+
+      assert {:error, {:live_redirect, %{to: "/documents?search=trash"}}} =
+               live(conn, ~p"/documents/#{document.id}?search=trash")
     end
 
     test "shows content updates of the open document", %{conn: conn, user: user} do
@@ -153,7 +187,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert_redirect(view, ~p"/documents")
     end
 
-    test "a deleted empty document leaves the sidebar", %{conn: conn, user: user} do
+    test "a deleted empty document leaves the tree", %{conn: conn, user: user} do
       document = Fixtures.create_document!(user, %{title: "Notes"})
       {:ok, other} = Document.create_sub_document(user, document.id)
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
@@ -168,7 +202,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#documents-#{other.id}")
     end
 
-    test "creating a document from the sidebar opens it", %{conn: conn, user: user} do
+    test "creating a document from the + menu opens it", %{conn: conn, user: user} do
       document = Fixtures.create_document!(user, %{title: "Notes"})
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
 
@@ -474,50 +508,10 @@ defmodule PadocsWeb.DocumentLiveTest do
     end
   end
 
-  describe "/documents" do
+  describe "tree panel" do
     setup %{conn: conn} do
       user = register_user()
       %{conn: log_in(conn, user), user: user}
-    end
-
-    defp opened_at_documents(conn) do
-      assert {:error, {_redirect, %{to: "/documents/" <> id}}} = live(conn, ~p"/documents")
-      id
-    end
-
-    test "opens the document opened last", %{conn: conn, user: user} do
-      first = Fixtures.create_document!(user, %{title: "First"})
-      _last_updated = Fixtures.create_document!(user, %{title: "Last updated"})
-      {:ok, _view, _html} = live(conn, ~p"/documents/#{first.id}")
-
-      assert opened_at_documents(conn) == first.id
-    end
-
-    test "without one, opens the document updated last", %{conn: conn, user: user} do
-      older = Fixtures.create_document!(user, %{title: "Older"})
-      _newer = Fixtures.create_document!(user, %{title: "Newer"})
-      Document.History.append(older.id, Yex.encode_state_as_update!(Yex.Doc.new()), "edited")
-
-      assert opened_at_documents(conn) == older.id
-    end
-
-    test "skips a document opened last that can no longer be read", %{conn: conn, user: user} do
-      owner = register_user()
-      shared = Fixtures.create_document!(owner, %{title: "Shared"})
-      membership = Fixtures.share!(owner, shared, user, :viewer)
-      own = Fixtures.create_document!(user, %{title: "Mine"})
-      {:ok, view, _html} = live(conn, ~p"/documents/#{shared.id}")
-      :ok = Document.remove_member(owner, membership.id)
-      assert_redirect(view, ~p"/documents")
-
-      assert opened_at_documents(conn) == own.id
-    end
-
-    test "without any document, creates one", %{conn: conn, user: user} do
-      id = opened_at_documents(conn)
-
-      assert %{owner_id: owner_id, title: nil} = Document.get_document!(id)
-      assert owner_id == user.id
     end
 
     test "the sub-documents show the tree of the open document, from its highest parent",
@@ -534,7 +528,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       assert has_element?(
                view,
-               "#sidebar-tree #documents > #documents-#{own.id} > div.menu-active"
+               "#tree-panel #documents > #documents-#{own.id} > div.menu-active"
              )
 
       assert has_element?(view, "#documents-#{own.id} #documents-#{child.id}")
@@ -550,132 +544,42 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#documents-#{sibling.id}")
     end
 
-    test "the sidebar lists the documents opened last, the last first",
+    test "opens on demand, from the bar or the breadcrumb, by the TreePanel hook",
          %{conn: conn, user: user} do
-      first = Fixtures.create_document!(user, %{title: "First"})
-      second = Fixtures.create_document!(user, %{title: "Second"})
-      unopened = Fixtures.create_document!(user, %{title: "Never opened"})
+      parent = Fixtures.create_document!(user, %{title: "Projet"})
+      {:ok, child} = Document.create_sub_document(user, parent.id)
+      {:ok, view, _html} = live(conn, ~p"/documents/#{child.id}")
 
+      assert has_element?(view, "#workspace[phx-hook]")
+
+      assert has_element?(
+               view,
+               ~s(#tree-toggle[data-tree-toggle][aria-controls="tree-panel"][aria-expanded="false"])
+             )
+
+      assert has_element?(view, "#tree-panel #tree-panel-close[data-tree-toggle]")
+      assert has_element?(view, "#tree-backdrop[data-tree-toggle]")
+
+      assert has_element?(
+               view,
+               ~s(#breadcrumb-menu-#{parent.id}-tree[data-tree-open][aria-controls="tree-panel"])
+             )
+
+      # a document picked there closes it on a small screen
+      assert has_element?(view, "#tree-panel #documents-#{child.id} a[data-tree-close]")
+      assert has_element?(view, "#documents-#{parent.id}-new[data-tree-close]")
+    end
+
+    test "opening another document closes it on a small screen", %{conn: conn, user: user} do
+      first = Fixtures.create_document!(user, %{title: "Un"})
+      second = Fixtures.create_document!(user, %{title: "Deux"})
       {:ok, view, _html} = live(conn, ~p"/documents/#{first.id}")
-      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
-      view |> element("#sidebar-scope-recent") |> render_click()
-      assert has_element?(view, ~s(#sidebar-scope-recent[aria-current="true"]))
-      assert has_element?(view, "#sidebar-documents > #sidebar-#{first.id} > a.menu-active")
-      refute has_element?(view, "#sidebar-#{unopened.id}")
 
       render_patch(view, ~p"/documents/#{second.id}")
-      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
-      view |> element("#sidebar-scope-recent") |> render_click()
-      assert has_element?(view, "#sidebar-documents > li:nth-child(2)#sidebar-#{second.id}")
-      assert has_element?(view, "#sidebar-documents > li:nth-child(3)#sidebar-#{first.id}")
-      refute has_element?(view, "#sidebar-#{first.id} > a.menu-active")
+      assert_push_event(view, "close_tree_overlay", %{})
     end
 
-    test "the sidebar lists the user's documents, or those shared with them",
-         %{conn: conn, user: user} do
-      other = register_user()
-      own = Fixtures.create_document!(user, %{title: "Mine"})
-      shared = Fixtures.create_document!(other, %{title: "Shared"})
-      Fixtures.share!(other, shared, user, :viewer)
-
-      {:ok, view, _html} = live(conn, ~p"/documents/#{own.id}")
-      assert has_element?(view, ~s(#sidebar-drawer[phx-update="ignore"]))
-
-      view |> element("#sidebar-scope-own") |> render_click()
-      refute_push_event(view, "close_mobile_drawer", %{})
-      assert has_element?(view, ~s(#sidebar-scope-own[aria-current="true"]))
-      assert has_element?(view, "#sidebar-#{own.id}")
-      refute has_element?(view, "#sidebar-#{shared.id}")
-
-      view |> element("#sidebar-scope-shared") |> render_click()
-      assert has_element?(view, "#sidebar-#{shared.id} a[href='/documents/#{shared.id}']")
-      refute has_element?(view, "#sidebar-#{own.id}")
-    end
-
-    test "the sidebar lists the last 50 of the user's documents, then more on demand",
-         %{conn: conn, user: user} do
-      [oldest | _] = documents = for _ <- 1..51, do: Fixtures.create_document!(user)
-      {:ok, view, _html} = live(conn, ~p"/documents/#{List.last(documents).id}")
-
-      view |> element("#sidebar-scope-own") |> render_click()
-      refute has_element?(view, "#sidebar-#{oldest.id}")
-      assert has_element?(view, "#sidebar-documents > li:nth-child(51)")
-
-      view |> element("#sidebar-more") |> render_click()
-      assert has_element?(view, "#sidebar-#{oldest.id}")
-      refute has_element?(view, "#sidebar-more")
-    end
-
-    test "the sidebar lists the trash, where a document is restored",
-         %{conn: conn, user: user} do
-      document = Fixtures.create_document!(user, %{title: "Open"})
-      trashed = Fixtures.create_document!(user, %{title: "Trashed"})
-      :ok = Document.trash_document(user, trashed.id)
-
-      {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
-      refute has_element?(view, "#sidebar-#{trashed.id}")
-
-      view |> element("#sidebar-scope-trash") |> render_click()
-      refute has_element?(view, "#sidebar-#{trashed.id} a")
-
-      assert has_element?(
-               view,
-               "#sidebar-open-trash[href='/documents/#{document.id}?search=trash']"
-             )
-
-      view |> element("#sidebar-restore-#{trashed.id}") |> render_click()
-      refute has_element?(view, "#sidebar-#{trashed.id}")
-      assert Document.list_trash(user) == []
-
-      view |> element("#sidebar-scope-own") |> render_click()
-      assert has_element?(view, "#sidebar-#{trashed.id}")
-    end
-  end
-
-  describe "sidebar" do
-    test "can be folded and resized, by the Sidebar hook", %{conn: conn} do
-      owner = register_user()
-      document = Fixtures.create_document!(owner)
-      {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{document.id}")
-
-      assert has_element?(view, "#app-drawer[phx-hook]")
-      assert has_element?(view, "#sidebar-toggle[data-sidebar-toggle]")
-      assert has_element?(view, ~s(#app-drawer > #sidebar-resize[role="separator"]))
-    end
-
-    test "the tree can be shown in the sidebar from the rail and breadcrumb", %{conn: conn} do
-      owner = register_user()
-      document = Fixtures.create_document!(owner)
-      {:ok, child} = Document.create_sub_document(owner, document.id)
-      {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{document.id}")
-
-      assert has_element?(view, "#sidebar-scope-tree[aria-current=true]")
-      assert has_element?(view, "#sidebar-tree:not(.hidden) #documents-#{document.id}")
-      assert has_element?(view, "#sidebar-list.hidden")
-
-      view |> element("#sidebar-scope-recent") |> render_click()
-      assert has_element?(view, "#sidebar-scope-tree[aria-current=false]")
-      assert has_element?(view, "#sidebar-tree.hidden")
-
-      render_patch(view, ~p"/documents/#{child.id}")
-      assert has_element?(view, "#sidebar-scope-tree[aria-current=true]")
-
-      assert has_element?(
-               view,
-               "#sidebar-tree:not(.hidden) #documents-#{child.id} > div.menu-active"
-             )
-
-      assert has_element?(view, "#breadcrumb[phx-hook] #breadcrumb-current")
-
-      assert has_element?(
-               view,
-               "#sync-pill-box[phx-update=ignore] #sync-pill[data-sync-indicator]"
-             )
-    end
-
-    test "railbar holds the + menu, scopes, toggle and mobile drawer close attributes", %{
-      conn: conn
-    } do
+    test "the + menu creates or imports, a sub-document only for an editor", %{conn: conn} do
       owner = register_user()
       viewer = register_user()
       document = Fixtures.create_document!(owner, %{title: "Notes"})
@@ -683,9 +587,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{document.id}")
 
-      assert has_element?(view, "#icon-rail #sidebar-toggle[data-sidebar-toggle] svg")
-      assert has_element?(view, "#icon-rail #sidebar-scope-tree svg")
-      assert has_element?(view, "#icon-rail #new-document-group[data-import]")
+      assert has_element?(view, "#document-top-bar #new-document-group[data-import]")
 
       assert has_element?(
                view,
@@ -693,87 +595,16 @@ defmodule PadocsWeb.DocumentLiveTest do
              )
 
       assert has_element?(view, "#new-document-menu[data-import-menu]")
-      assert has_element?(view, "#new-document[data-drawer-close]")
-      assert has_element?(view, "#new-sub-document[data-drawer-close]")
-      assert has_element?(view, "#search-button[data-drawer-close]")
+      assert has_element?(view, "#new-document")
+      assert has_element?(view, "#new-sub-document")
       assert has_element?(view, "#import-files")
       assert has_element?(view, "#import-folder-files")
-      assert has_element?(view, "#documents-#{document.id}-new[data-drawer-close]")
 
-      for scope <- ~w(tree recent own shared trash) do
-        assert has_element?(view, "#sidebar-scope-#{scope}[data-rail-scope]")
-        refute has_element?(view, "#sidebar-scope-#{scope}[data-drawer-close]")
-      end
-
-      # Unknown scope is ignored cleanly
-      render_click(view, "pick_sidebar_scope", %{"scope" => "unknown"})
-      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
-
-      # Trash link carries data-drawer-close
-      view |> element("#sidebar-scope-trash") |> render_click()
-      assert has_element?(view, "#sidebar-open-trash[data-drawer-close]")
-
-      # Viewer cannot create a sub-document from the + menu
       {:ok, viewer_view, _html} =
         live(log_in(build_conn(), viewer), ~p"/documents/#{document.id}")
 
-      assert has_element?(viewer_view, "#new-document[data-drawer-close]")
+      assert has_element?(viewer_view, "#new-document")
       refute has_element?(viewer_view, "#new-sub-document")
-    end
-
-    test "breadcrumb menu switches the sidebar back to the tree and tree indicator reflects hierarchy",
-         %{conn: conn} do
-      owner = register_user()
-      standalone = Fixtures.create_document!(owner, %{title: "Isolé"})
-      parent = Fixtures.create_document!(owner, %{title: "Projet"})
-      {:ok, _child} = Document.create_sub_document(owner, parent.id)
-
-      # Standalone document has no tree indicator dot when another scope is active
-      {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{standalone.id}")
-      view |> element("#sidebar-scope-recent") |> render_click()
-      refute has_element?(view, "#sidebar-scope-tree span.rounded-full.bg-primary")
-
-      # Document with children shows the tree dot when another scope is active,
-      # and breadcrumb's "Show in sidebar" switches back to :tree
-      {:ok, view, _html} = live(log_in(build_conn(), owner), ~p"/documents/#{parent.id}")
-      view |> element("#sidebar-scope-own") |> render_click()
-      assert has_element?(view, "#sidebar-scope-tree span.rounded-full.bg-primary")
-      assert has_element?(view, "#breadcrumb-menu-#{parent.id}-tree[data-sidebar-open]")
-
-      view |> element("#breadcrumb-menu-#{parent.id}-tree") |> render_click()
-      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
-      assert has_element?(view, "#sidebar-tree:not(.hidden) #documents-#{parent.id}")
-      refute has_element?(view, "#sidebar-scope-tree span.rounded-full.bg-primary")
-    end
-
-    test "opening another document switches back to the tree and closes the mobile drawer, even when standalone",
-         %{conn: conn} do
-      owner = register_user()
-      first = Fixtures.create_document!(owner, %{title: "Un"})
-      second = Fixtures.create_document!(owner, %{title: "Deux"})
-
-      {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{first.id}")
-
-      view |> element("#sidebar-scope-own") |> render_click()
-      assert has_element?(view, ~s(#sidebar-scope-own[aria-current="true"]))
-
-      render_patch(view, ~p"/documents/#{second.id}")
-      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
-      assert_push_event(view, "close_mobile_drawer", %{})
-
-      # Creating a brand-new standalone document also returns to :tree and closes drawer
-      view |> element("#sidebar-scope-recent") |> render_click()
-      view |> element("#new-document") |> render_click()
-      assert has_element?(view, ~s(#sidebar-scope-tree[aria-current="true"]))
-      assert_push_event(view, "close_mobile_drawer", %{})
-
-      # Closing ?search=trash on the same document keeps :trash selected
-      view |> element("#sidebar-scope-trash") |> render_click()
-      view |> element("#sidebar-open-trash") |> render_click()
-      assert has_element?(view, "#search-panel")
-      view |> element("#search-close") |> render_click()
-      refute has_element?(view, "#search-panel")
-      assert has_element?(view, ~s(#sidebar-scope-trash[aria-current="true"]))
     end
 
     test "header sync indicator stays visible on mobile, opens history, and updates last update live",
@@ -824,7 +655,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       %{conn: log_in(conn, owner), owner: owner, parent: parent}
     end
 
-    test "an editor creates one from the sidebar, opened under its parent",
+    test "an editor creates one from the tree, opened under its parent",
          %{conn: conn, parent: parent} do
       {:ok, view, _html} = live(conn, ~p"/documents/#{parent.id}")
 
@@ -865,7 +696,7 @@ defmodule PadocsWeb.DocumentLiveTest do
                ~s(#{menu} a[aria-current="false"][href="/documents/#{sibling.id}"])
              )
 
-      assert has_element?(view, ~s(#{menu} [data-sidebar-open][phx-value-scope="tree"]))
+      assert has_element?(view, ~s(#{menu} [data-tree-open]))
 
       # the open document has no sub-document: "+" creates the first one
       refute has_element?(view, "#breadcrumb-sub-documents")
@@ -984,7 +815,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       assert has_element?(view, "#breadcrumb-#{parent.id}")
       assert has_element?(view, "#breadcrumb-#{child.id}")
-      # and in the sidebar, the whole tree, unfolded down to it
+      # and in the tree, unfolded down to it
       assert has_element?(view, "#documents > #documents-#{parent.id}")
 
       assert has_element?(
@@ -1142,7 +973,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#documents-#{parent.id} #documents-#{child.id}")
     end
 
-    test "a move on another page shows in the sidebar",
+    test "a move on another page shows in the tree",
          %{conn: conn, owner: owner, child: child, other: other} do
       {:ok, view, _html} = live(conn, ~p"/documents/#{other.id}")
 
@@ -1158,8 +989,9 @@ defmodule PadocsWeb.DocumentLiveTest do
     setup %{conn: conn} do
       owner = register_user()
       document = Fixtures.create_document!(owner, %{title: "Notes"})
-      {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{document.id}")
-      %{owner: owner, document: document, view: view}
+      conn = log_in(conn, owner)
+      {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
+      %{conn: conn, owner: owner, document: document, view: view}
     end
 
     defp add_tag(view, label) do
@@ -1197,14 +1029,18 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#tags-#{tag.id}")
     end
 
-    test "a tag opens the search on the documents carrying it",
-         %{owner: owner, document: document, view: view} do
+    test "a tag opens the list of the documents carrying it",
+         %{conn: conn, owner: owner, document: document, view: view} do
       other = Fixtures.create_document!(owner, %{title: "Autre"})
       untagged = Fixtures.create_document!(owner, %{title: "Sans tag"})
       {:ok, tag} = Document.add_tag(owner, document.id, "Recettes")
       {:ok, _} = Document.add_tag(owner, other.id, "Recettes")
 
-      view |> element("#tags-#{tag.id} button[phx-click=search_tag]") |> render_click()
+      assert {:error, {:live_redirect, %{to: to}}} =
+               view |> element("#tags-#{tag.id} button[phx-click=search_tag]") |> render_click()
+
+      assert to == "/documents?tag=#{tag.id}"
+      {:ok, view, _html} = live(conn, to)
 
       assert has_element?(view, "#search-panel #search-active-tag", "Recettes")
       assert has_element?(view, "#search-results a[href='/documents/#{document.id}']")
@@ -1451,22 +1287,24 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert html =~ "3 fichiers laissés de côté"
       assert html =~ "1 image externe copiée"
       assert_patch(view, ~p"/documents/#{root.id}")
-      assert_push_event(view, "close_mobile_drawer", %{})
+      assert_push_event(view, "close_tree_overlay", %{})
     end
   end
 
-  describe "search modal" do
+  # The search's tags and filters are on the list of the documents (see
+  # SearchModal's layouts).
+  describe "search on the list of the documents" do
     setup %{conn: conn} do
       user = register_user()
-      document = Fixtures.create_document!(user, %{title: "Notes"})
-      {:ok, view, _html} = live(log_in(conn, user), ~p"/documents/#{document.id}")
-      %{user: user, view: view}
+      _document = Fixtures.create_document!(user, %{title: "Notes"})
+      conn = log_in(conn, user)
+      {:ok, view, _html} = live(conn, ~p"/documents")
+      %{conn: conn, user: user, view: view}
     end
 
-    # Indexes the documents changed so far, opens the modal and searches.
+    # Indexes the documents changed so far and searches.
     defp search(view, query) do
       :ok = Document.SearchIndex.sync()
-      view |> element("#search-button") |> render_click()
       view |> form("#search-modal-form", search: %{query: query}) |> render_change()
       # Searches run in the background
       render_async(view, 2_000)
@@ -1583,8 +1421,8 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#search-results a[href='/documents/#{other.id}']")
     end
 
-    test "the empty modal offers the 4 most searched tags, then all of them by label",
-         %{user: user, view: view} do
+    test "the empty field offers the 4 most searched tags, then all of them by label",
+         %{conn: conn, user: user} do
       document = Fixtures.create_document!(user, %{title: "Tagué"})
 
       tags =
@@ -1596,7 +1434,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       feu = Enum.find(tags, &(&1.label == "Feu"))
       Document.record_tag_search(user, feu.id)
 
-      view |> element("#search-button") |> render_click()
+      {:ok, view, _html} = live(conn, ~p"/documents")
 
       assert labels(view) == ["Feu", "Arbre", "Bleu", "Ciel"]
       assert has_element?(view, "#search-more-tags")
@@ -1607,12 +1445,12 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#search-more-tags")
     end
 
-    test "picking a tag counts as a search of it", %{user: user, view: view} do
+    test "picking a tag counts as a search of it", %{conn: conn, user: user} do
       document = Fixtures.create_document!(user, %{title: "Tagué"})
       for label <- ~w(Arbre Bleu), do: Document.add_tag(user, document.id, label)
       {:ok, bleu} = Document.add_tag(user, document.id, "Bleu")
 
-      view |> element("#search-button") |> render_click()
+      {:ok, view, _html} = live(conn, ~p"/documents")
       refute has_element?(view, "#search-more-tags")
       view |> element("#search-tag-#{bleu.id}") |> render_click()
 
@@ -1653,17 +1491,18 @@ defmodule PadocsWeb.DocumentLiveTest do
     Yex.encode_state_as_update!(doc)
   end
 
-  describe "lists of the search modal" do
+  describe "filters of the list of the documents" do
     setup %{conn: conn} do
       user = register_user()
       open = Fixtures.create_document!(user, %{title: "Ouvert"})
       %{conn: log_in(conn, user), user: user, open: open}
     end
 
+    # The list of the documents, after `document` was opened.
     defp open_search(conn, document) do
       :ok = Document.SearchIndex.sync()
-      {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
-      view |> element("#search-button") |> render_click()
+      {:ok, _view, _html} = live(conn, ~p"/documents/#{document.id}")
+      {:ok, view, _html} = live(conn, ~p"/documents")
       view
     end
 
@@ -1767,23 +1606,12 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       assert {:error, :not_found} = Document.get_document(user, open.id)
 
-      # The message links to the trash: /documents goes on to the last
-      # document opened, the message along, with the search open on the trash
-      {:error, {:live_redirect, redirect}} =
-        follow_redirect({:error, {:live_redirect, redirect}}, conn)
-
+      # The message, on the list of the documents, links to its trash
       {:ok, view, _html} = follow_redirect({:error, {:live_redirect, redirect}}, conn)
       assert has_element?(view, "#flash-info a#flash-info-link[href='/documents?search=trash']")
 
-      {:error, {:live_redirect, %{to: to}}} = live(conn, ~p"/documents?search=trash")
-      assert to =~ "?search=trash"
-      {:ok, view, _html} = live(conn, to)
+      {:ok, view, _html} = live(conn, ~p"/documents?search=trash")
       assert has_element?(view, "#search-panel #restore-#{open.id}")
-
-      # closed, the address loses the parameter
-      view |> element("#search-close") |> render_click()
-      refute has_element?(view, "#search-panel")
-      refute assert_patch(view) =~ "search="
 
       other = Fixtures.create_document!(user, %{title: "Autre"})
       view = open_search(conn, other)
@@ -1797,7 +1625,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#restore-#{open.id}")
       assert has_element?(view, "#flash-info", "restauré")
       assert {:ok, _} = Document.get_document(user, open.id)
-      # back in the sidebar if under the open document: here, not shown
+      # back in the tree if under the open document: here, not shown
       refute has_element?(view, "#documents-#{open.id}")
     end
 
@@ -1890,8 +1718,8 @@ defmodule PadocsWeb.DocumentLiveTest do
       %{conn: log_in(conn, owner), owner: owner, parent: parent, a: a, b: b, c: c}
     end
 
-    # The titles of the sub-documents of `parent` in the sidebar, in order.
-    defp sidebar_order(view, parent) do
+    # The titles of the sub-documents of `parent` in the tree, in order.
+    defp tree_order(view, parent) do
       view
       |> render()
       |> LazyHTML.from_fragment()
@@ -1899,9 +1727,9 @@ defmodule PadocsWeb.DocumentLiveTest do
       |> Enum.map(&(&1 |> LazyHTML.text() |> String.trim()))
     end
 
-    test "the sidebar shows them in their order", %{conn: conn, parent: parent} do
+    test "the tree shows them in their order", %{conn: conn, parent: parent} do
       {:ok, view, _html} = live(conn, ~p"/documents/#{parent.id}")
-      assert sidebar_order(view, parent) == ["A", "B", "C"]
+      assert tree_order(view, parent) == ["A", "B", "C"]
     end
 
     test "a document dropped before or after another takes its place",
@@ -1912,13 +1740,13 @@ defmodule PadocsWeb.DocumentLiveTest do
       |> element("#documents-tree")
       |> render_hook("place_document", %{"id" => c.id, "sibling_id" => a.id, "place" => "before"})
 
-      assert sidebar_order(view, parent) == ["C", "A", "B"]
+      assert tree_order(view, parent) == ["C", "A", "B"]
 
       view
       |> element("#documents-tree")
       |> render_hook("place_document", %{"id" => c.id, "sibling_id" => a.id, "place" => "after"})
 
-      assert sidebar_order(view, parent) == ["A", "C", "B"]
+      assert tree_order(view, parent) == ["A", "C", "B"]
     end
 
     test "an order changed on another page shows",
@@ -1927,7 +1755,7 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       {:ok, _} = Document.place_document(owner, b.id, a.id, :before)
 
-      assert sidebar_order(view, parent) == ["B", "A", "C"]
+      assert tree_order(view, parent) == ["B", "A", "C"]
     end
 
     test "the rows say what they allow", %{owner: owner, parent: parent, a: a} do
@@ -1935,7 +1763,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       Fixtures.share!(owner, parent, editor, :editor)
       {:ok, view, _html} = live(log_in(build_conn(), editor), ~p"/documents/#{parent.id}")
 
-      # the open document heads the sidebar: nothing goes before or after it
+      # the open document heads the tree: nothing goes before or after it
       refute has_element?(view, "#documents-#{parent.id} > [data-in-order]")
       # its sub-documents: the editor orders them, without moving them elsewhere
       assert has_element?(view, ~s(#documents-#{a.id} > [data-in-order][draggable="true"]))
@@ -1954,7 +1782,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       |> render_hook("place_document", %{"id" => c.id, "sibling_id" => a.id, "place" => "before"})
 
       assert has_element?(view, "#flash-error")
-      assert sidebar_order(view, parent) == ["A", "B", "C"]
+      assert tree_order(view, parent) == ["A", "B", "C"]
     end
   end
 

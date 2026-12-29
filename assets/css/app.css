@@ -533,7 +533,7 @@
 }
 
 @media (min-width: 1024px) {
-  [data-layout="full"] #app-drawer:not([data-collapsed]) .doc-stage {
+  [data-layout="full"] #workspace[data-tree-open] .doc-stage {
     padding-left: 0;
   }
 }
@@ -550,7 +550,7 @@
   border-bottom-color: transparent;
 }
 
-[data-layout="full"] #sidebar {
+[data-layout="full"] #tree-panel {
   border-right-color: transparent;
 }
 
@@ -574,10 +574,9 @@
 /* Print only the document itself, without the navigation chrome or shadows. */
 @media print {
   header,
-  .drawer-side,
   #document-top-bar,
-  #icon-rail,
-  #sidebar-resize,
+  #tree-panel,
+  #tree-backdrop,
   #history-panel,
   #version-banner,
   #flash-group,
@@ -589,7 +588,7 @@
     display: none !important;
   }
 
-  .drawer-content,
+  #workspace,
   .doc-stage,
   .doc-sheet {
     display: block !important;

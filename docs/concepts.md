@@ -70,7 +70,7 @@ A document cannot go under itself nor under one of its sub-documents.
 **An empty document goes away by itself.** A document with neither title,
 text nor sub-document is deleted for good a few seconds after the last person
 leaves it, without going to the trash: so that "New document" leaves nothing
-behind when nothing is typed. The sidebar shows it while it is open (a cross
+behind when nothing is typed. The tree shows it while it is open (a cross
 in a dotted ring), then while it is being deleted (a ring emptying). An empty
 document with sub-documents is kept.
 
@@ -89,8 +89,8 @@ document with sub-documents is kept.
   shows them, so that restoring it brings them back; once none does, they
   are deleted a day after the document's last edit, unless another document
   shows them too (copied there).
-- The trash is reached from the sidebar's list (Trash) or the search's
-  filters; restoring is done from either, deleting for good from the search.
+- The trash is one of the filters of the list of the documents (Trash); a
+  document is restored or deleted for good there.
 
 ## History
 
@@ -122,28 +122,35 @@ is wrong:
 
 ## Finding documents
 
-- **The sidebar** lists, as picked above it: the documents the user opened
-  last (the last first, 15 at most), their own, those shared with them (the
-  last updated first, 50 at a time: "Show more" lists the next ones), or
-  their trash.
+The page of a document has no sidebar: the document has the whole width (see
+[ADR 0025](adr/0025-no-sidebar-lists-on-their-page.md)).
+
+- **The list of the documents** (`/documents`: "P Documents" at the start
+  of every bar, where signing in leads) shows the documents the user opened
+  last, the last first, and searches them all. Its filters list their own
+  documents, those shared with them (the last updated first, 50 at a time:
+  "Show more" lists the next ones) or their trash, and its tags the
+  documents carrying them; "New document" creates one. A tag of a document,
+  clicked, opens it on that tag.
 - **The breadcrumb**, at the top of the document, gives the path to it,
   from its highest parent. Each › after a document lists that document's
   sub-documents, with "New sub-document" for those who can write it; after
   the open document, "…" lists its own sub-documents, or "+" creates the
   first one. A long path scrolls sideways.
-- **The tree** of the open document, from its highest parent, shows on the
-  page as a column beside the sidebar ("Show the tree on the page", in the
-  breadcrumb's menus), the breadcrumb then hiding: it is the place to drag
-  documents to move or reorder them. That choice, the sidebar's width and
-  its folding (`Ctrl+\`) are kept in the browser.
-- **The search** (the magnifier, at the top of the sidebar) looks through the
-  titles, the text and the tags of the documents the user can read, with the
-  same filters as the sidebar's lists (up to 50 last-updated documents when
-  browsing "My documents" or "Shared with me").
+- **The tree** of the open document, from its highest parent, opens on
+  demand (its button in the bar, "Show in the tree" in the breadcrumb's
+  menus, `Ctrl+\`): beside the document on a large screen, where the
+  browser keeps it open or closed; over it on a small one. It is the place
+  to drag documents to move or reorder them.
+- **The quick search** (the magnifier in the bar, `Ctrl+K`), over the
+  document, switches to another one: it opens on the documents opened last
+  and looks through the titles, the text and the tags of all those the user
+  can read. Filters, tags and the trash are the list's ("All the
+  documents", at its foot).
 
 ## Importing
 
-The menu beside "New document" imports files: Markdown, HTML, text and
+The "+" menu of a document's bar imports files: Markdown, HTML, text and
 Word files, each one a document, and zip archives, each one a tree of
 documents. It also imports a folder, as a zip of it would be: browsers pick
 either files or a folder, hence two entries. The files are converted in the browser by BlockNote, the editor's

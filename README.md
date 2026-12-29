@@ -36,10 +36,12 @@ everything else in one [Phoenix](https://www.phoenixframework.org) application:
   merged when it comes back.
 - **Sub-documents**: a tree opened from the document, or shown beside it,
   reordered by drag and drop. Access is inherited from the parents.
-- **A sidebar** listing the recent documents, your own, those shared with you
-  or the trash.
-- **Search**: full-text search with snippets, filters (recent, mine, shared
-  with me, trash) and tags.
+- **A list of the documents**: the recent ones, your own, those shared with
+  you or the trash, on their own page; the document itself keeps the whole
+  width.
+- **Search**: full-text search with snippets, with filters (recent, mine,
+  shared with me, trash) and tags on the list of the documents, and `Ctrl+K`
+  over a document to switch to another.
 - **Sharing**: viewer and editor roles per document, and a public read-only
   link for people without an account.
 - **History**: every change kept, grouped by minute, then by hour, day and

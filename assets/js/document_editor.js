@@ -19,7 +19,7 @@ export const DocumentEditor = {
       )
 
     // On a document's page (data-report-empty), whether it is empty: the
-    // sidebar shows that it will be deleted when left.
+    // tree shows that it will be deleted when left.
     const documentId = this.el.dataset.documentId
     const onEmptyChange =
       this.el.dataset.reportEmpty === undefined

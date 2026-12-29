@@ -32,10 +32,18 @@ defmodule PadocsWeb.Layouts do
     default: false,
     doc: "when true, the content spans the whole page instead of a centered column"
 
-  attr :sidebar, :boolean,
+  attr :own_bar, :boolean,
     default: false,
     doc:
-      "when true, the page has no header: its sidebar holds the logo (`logo/1`) and the account controls (`account/1`)"
+      "when true, the page has no header: it has its own bar, with the way back to the documents and to the preferences (the document's page)"
+
+  attr :documents_page, :boolean,
+    default: false,
+    doc: "whether the page is the list of the documents, where the logo leads"
+
+  attr :wide, :boolean,
+    default: false,
+    doc: "when true, the centered column is wider (the list of the documents)"
 
   attr :sign_in_link, :boolean,
     default: true,
@@ -46,11 +54,11 @@ defmodule PadocsWeb.Layouts do
   def app(assigns) do
     ~H"""
     <header
-      :if={!@sidebar}
+      :if={!@own_bar}
       class="navbar h-12 min-h-12 border-b border-(--color-border) bg-(--color-chrome) px-4 sm:px-6 lg:px-8"
     >
       <div class="flex-1">
-        <.logo />
+        <.logo current_user={@current_user} current?={@documents_page} />
       </div>
       <div class="flex-none">
         <ul class="flex items-center gap-3 text-sm sm:gap-4">
@@ -84,8 +92,11 @@ defmodule PadocsWeb.Layouts do
       {render_slot(@inner_block)}
     </main>
 
-    <main :if={!@full_width} class="px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-      <div class="mx-auto max-w-2xl space-y-4">
+    <main
+      :if={!@full_width}
+      class={["px-4 sm:px-6 lg:px-8", if(@wide, do: "py-8 sm:py-10", else: "py-12 sm:py-16")]}
+    >
+      <div class={["mx-auto space-y-4", if(@wide, do: "max-w-3xl", else: "max-w-2xl")]}>
         {render_slot(@inner_block)}
       </div>
     </main>
@@ -94,48 +105,42 @@ defmodule PadocsWeb.Layouts do
     """
   end
 
-  @doc "The site's name, linking to the documents."
-  attr :class, :any, default: nil
+  @doc """
+  The way back to the documents, at the start of every bar: the "P" mark,
+  then where it leads. Signed in, "Documents" (the label left out on the list
+  itself, where the mark is all there is to show); signed out, the name of
+  the product, which has nothing else to show then.
+  """
+  attr :current_user, :map, default: nil
+  attr :current?, :boolean, default: false, doc: "whether the page is the list of the documents"
+  attr :compact?, :boolean, default: false, doc: "whether the label is left out on small screens"
 
   def logo(assigns) do
     ~H"""
     <.link
       id="documents-link"
       navigate={~p"/documents"}
-      class={[
-        "font-pixel text-base uppercase tracking-wide no-underline hover:underline hover:decoration-dotted",
-        @class
-      ]}
+      aria-current={@current? && "page"}
+      aria-label={if(@current_user, do: gettext("Documents"), else: "Padocs")}
+      class="group flex min-w-0 shrink-0 items-center gap-2 rounded-[3px] text-base-content no-underline"
     >
-      padocs
-    </.link>
-    """
-  end
-
-  @doc """
-  The account at the bottom of a page's sidebar: the user's email, leading
-  to their preferences (language, theme, signing out, see
-  `PadocsWeb.PreferencesLive`). See the `sidebar` attribute of `app/1`.
-  """
-  attr :current_user, :map, required: true
-
-  def account(assigns) do
-    ~H"""
-    <div id="account" class="mt-auto border-t-2 border-dotted border-base-content/40 pt-4 text-sm">
-      <.link
-        id="preferences-link"
-        navigate={~p"/preferences"}
-        title={gettext("Preferences")}
-        class="group -mx-2 flex items-center gap-2 px-2 py-1.5 transition-colors hover:bg-base-200"
+      <span
+        aria-hidden="true"
+        class="flex size-7 shrink-0 items-center justify-center rounded-[3px] bg-(--color-brand-bg) font-pixel text-sm uppercase text-(--color-brand-fg) transition-opacity group-hover:opacity-90"
       >
-        <span class="min-w-0 flex-1 truncate">{@current_user.email}</span>
-        <.icon
-          name="hero-cog-6-tooth"
-          class="size-4 shrink-0 text-base-content/70 transition-transform duration-300 group-hover:rotate-45 group-hover:text-base-content motion-reduce:transition-none motion-reduce:group-hover:rotate-0"
-        />
-        <span class="sr-only">{gettext("Preferences")}</span>
-      </.link>
-    </div>
+        P
+      </span>
+      <span
+        :if={!@current?}
+        aria-hidden="true"
+        class={[
+          "text-sm font-semibold tracking-tight decoration-dotted underline-offset-4 group-hover:underline",
+          @compact? && "max-sm:hidden"
+        ]}
+      >
+        {if(@current_user, do: gettext("Documents"), else: "Padocs")}
+      </span>
+    </.link>
     """
   end
 
