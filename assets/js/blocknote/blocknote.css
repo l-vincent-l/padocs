@@ -80,6 +80,33 @@
 .bn-root .bn-block-content[data-content-type="heading"][data-level="2"] { --level: 1.32em; }
 .bn-root .bn-block-content[data-content-type="heading"][data-level="3"] { --level: 1.12em; }
 
+/* Checklists: BlockNote centers a 12 px browser checkbox in a 24 px box, above
+   the middle of a 28 px line of text. The box takes the line's height, the
+   checkbox a size read next to the text and the theme's accent; a done item
+   recedes, as well as being struck through. */
+.bn-root .bn-block-content[data-content-type="checkListItem"] > div:has(> input) {
+  height: 1lh;
+}
+.bn-root .bn-block-content[data-content-type="checkListItem"] > div > input {
+  width: 15px;
+  height: 1lh;
+  margin-left: 2px;
+  margin-right: 10px;
+  accent-color: var(--color-primary);
+}
+/* The editor is rendered in BlockNote's light scheme: in the dark theme an
+   unchecked box would be a white square on the dark sheet (printing stays
+   light, see app.css) */
+@media screen {
+  [data-theme="dark"] .bn-root .bn-block-content[data-content-type="checkListItem"] > div > input {
+    color-scheme: dark;
+  }
+}
+.bn-root .bn-block-content[data-content-type="checkListItem"][data-checked="true"] .bn-inline-content {
+  color: color-mix(in oklab, var(--color-document, var(--color-base-content)) 62%, transparent);
+  text-decoration-color: color-mix(in oklab, var(--color-document, var(--color-base-content)) 45%, transparent);
+}
+
 /* Empty file and image blocks */
 .bn-root .bn-add-file-button {
   border: 1px dashed var(--color-border-strong);
