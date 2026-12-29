@@ -23,6 +23,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
     assigns =
       assign(assigns,
         path: path,
+        sub_document_count: length(Map.get(children, assigns.document.id, [])),
         menus:
           path
           |> Enum.with_index()
@@ -64,7 +65,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
           :if={is_nil(parent) and crumb.id == @document.id}
           id="breadcrumb-current"
           aria-current="page"
-          class="max-w-48 shrink-0 truncate px-1.5 py-1 font-medium text-base-content"
+          class="max-w-48 min-w-16 truncate px-1.5 py-1 font-medium text-base-content lg:max-w-80"
         >
           {crumb.title || gettext("Untitled")}
         </span>
@@ -77,27 +78,46 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
           aria-label={
             gettext("Sub-documents of “%{title}”", title: parent.title || gettext("Untitled"))
           }
-          class={[
-            "flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-0.5 rounded-[3px] pr-1.5 transition-colors hover:bg-base-300 hover:text-base-content",
-            crumb.id == @document.id && "font-medium text-base-content"
-          ]}
+          class={
+            [
+              "flex h-7 cursor-pointer items-center gap-0.5 rounded-[3px] pr-1.5 transition-colors hover:bg-base-300 hover:text-base-content",
+              # the open document's title gives way first, so that what follows
+              # it (its sub-documents) stays in view on a narrow screen
+              if(crumb.id == @document.id,
+                do: "min-w-20 font-medium text-base-content",
+                else: "min-w-0 shrink-0"
+              )
+            ]
+          }
         >
           <.icon name="hero-chevron-right-micro" class="size-4 shrink-0 opacity-60" />
-          <span class={["truncate", if(crumb.id == @document.id, do: "max-w-48", else: "max-w-40")]}>
+          <span class={[
+            "truncate",
+            if(crumb.id == @document.id, do: "max-w-48 lg:max-w-80", else: "max-w-40")
+          ]}>
             {crumb.title || gettext("Untitled")}
           </span>
         </button>
       <% end %>
+      <%!-- Says what it opens: "…" after the path read as a cut title --%>
       <button
-        :if={Map.has_key?(@children, @document.id)}
+        :if={@sub_document_count > 0}
         id="breadcrumb-sub-documents"
         type="button"
         popovertarget={"breadcrumb-menu-#{@document.id}"}
-        aria-label={gettext("Sub-documents")}
-        title={gettext("Sub-documents")}
-        class="flex h-6 shrink-0 cursor-pointer items-center justify-center rounded-[3px] px-1.5 tracking-widest transition-colors hover:bg-base-300 hover:text-base-content"
+        class="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-[3px] pr-1.5 transition-colors hover:bg-base-300 hover:text-base-content"
       >
-        <.icon name="hero-chevron-right-micro" class="size-4 opacity-60" />…
+        <.icon name="hero-chevron-right-micro" class="size-4 shrink-0 opacity-60" />
+        <span class="hidden sm:inline">
+          {ngettext("%{count} sub-document", "%{count} sub-documents", @sub_document_count)}
+        </span>
+        <span class="inline-flex items-center gap-0.5 sm:hidden">
+          <.icon name="hero-document-duplicate-micro" class="size-3.5 opacity-70" />
+          <span aria-hidden="true">{@sub_document_count}</span>
+          <span class="sr-only">
+            {ngettext("%{count} sub-document", "%{count} sub-documents", @sub_document_count)}
+          </span>
+        </span>
       </button>
       <button
         :if={!Map.has_key?(@children, @document.id) and @can_edit?}
@@ -157,7 +177,8 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
       </div>
     </div>
     <script :type={Phoenix.LiveView.ColocatedHook} name=".Breadcrumb">
-      // Keeps the end of the path in view, fading its start out once
+      // Keeps the end of the path in view, also when the bar's width changes
+      // (a phone turned, the menu resized), fading its start out once
       // scrolled (data-scrolled), and puts each menu of the path
       // (a popover, see breadcrumb/1) under the button opening it, within
       // the screen; a document chosen or created closes it. Attributes set
@@ -181,6 +202,13 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
           document.addEventListener("beforetoggle", this.onToggle, true)
           document.addEventListener("click", this.onClick)
           this.el.addEventListener("scroll", () => this.markScrolled(), {passive: true})
+          this.width = this.el.clientWidth
+          this.observer = new ResizeObserver(() => {
+            if (this.el.clientWidth === this.width) return
+            this.width = this.el.clientWidth
+            this.toEnd()
+          })
+          this.observer.observe(this.el)
         },
         updated() {
           this.toEnd()
@@ -188,6 +216,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         destroyed() {
           document.removeEventListener("beforetoggle", this.onToggle, true)
           document.removeEventListener("click", this.onClick)
+          this.observer.disconnect()
         },
         toEnd() {
           this.el.scrollLeft = this.el.scrollWidth

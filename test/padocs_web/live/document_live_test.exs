@@ -876,7 +876,8 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       assert_patch(view, ~p"/documents/#{grandchild.id}")
 
-      # back to it: "…" lists it, and creates another from its menu
+      # back to it: the button says how many sub-documents it lists, lists
+      # it, and creates another from its menu
       render_patch(view, ~p"/documents/#{child.id}")
       refute has_element?(view, "#breadcrumb-new")
 
@@ -884,6 +885,8 @@ defmodule PadocsWeb.DocumentLiveTest do
                view,
                ~s(#breadcrumb-sub-documents[popovertarget="breadcrumb-menu-#{child.id}"])
              )
+
+      assert view |> element("#breadcrumb-sub-documents") |> render() =~ "1 sous-document"
 
       assert has_element?(
                view,

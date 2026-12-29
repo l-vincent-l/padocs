@@ -1129,7 +1129,6 @@ msgstr ""
 msgid "See the trash"
 msgstr ""
 
-#: lib/padocs_web/live/document_live/header_components.ex
 #: lib/padocs_web/live/document_live/sidebar_components.ex
 #, elixir-autogen, elixir-format
 msgid "Sub-documents"
@@ -1363,3 +1362,10 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Move, history, export…"
 msgstr ""
+
+#: lib/padocs_web/live/document_live/header_components.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} sub-document"
+msgid_plural "%{count} sub-documents"
+msgstr[0] ""
+msgstr[1] ""
