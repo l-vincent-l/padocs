@@ -2,7 +2,8 @@
 // `aria-controls` (options: `role="option"`, each holding a link). The focus
 // stays in the field: ↑ and ↓ move through the results, Enter opens the
 // selected one. The first result is selected whenever they change. The field
-// is emptied on the server's `search:clear` event.
+// is emptied on the server's `search:clear` event. Backspace in the empty
+// field removes the last filter shown in it (`data-search-remove`).
 //
 // The selection is `aria-selected` on the option and `aria-activedescendant`
 // on the field. LiveView removes these attributes when it patches the
@@ -31,6 +32,10 @@ export const SearchNav = {
       } else if (event.key === "Enter" && options[this.active]) {
         event.preventDefault()
         options[this.active].querySelector("a")?.click()
+      } else if (event.key === "Backspace" && this.el.value === "") {
+        // the empty field: the last filter shown in it, removed
+        const removes = this.el.form?.querySelectorAll("[data-search-remove]") ?? []
+        removes[removes.length - 1]?.click()
       }
     })
 

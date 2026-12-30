@@ -26,6 +26,10 @@ defmodule PadocsWeb.SearchModal do
   - `:modal` (the default), over a document, to switch to another one: the
     field, the documents opened last under it, the results, and a link to
     the list of the documents. No filter, tag or trash: those are the list's.
+    Over a document of a tree, `within` its root (the highest the user can
+    read), it searches that tree first, listing its documents in its order
+    under the empty field; "In “…”", shown in the field, removed (its ✕,
+    Backspace in the empty field), searches all the documents.
   - `:page`, the body of the list of the documents (`PadocsWeb.DocumentsLive`),
     to find and sort them out: the filters (scopes), the tags, the trash; its
     results navigate to the document rather than patch it.
@@ -68,6 +72,12 @@ defmodule PadocsWeb.SearchModal do
        scope_limit: @scope_limit,
        more?: false,
        layout: :modal,
+       # The root of the tree searched, given by the LiveView; within? false
+       # once removed, all the documents searched
+       within: nil,
+       within?: true,
+       # The depth of each document of the tree listed, for its indent
+       depths: %{},
        initialized?: false
      )
      |> stream(:results, [])}
@@ -130,6 +140,29 @@ defmodule PadocsWeb.SearchModal do
           <label class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <.icon name="hero-magnifying-glass" class="size-4 shrink-0 text-base-content/65" />
             <span
+              :if={within(@within, @within?)}
+              id="search-within"
+              class="flex min-w-0 max-w-[calc(100%-1.5rem)] shrink items-center gap-1 sm:max-w-64 rounded-[2px] border border-(--color-border-strong) bg-base-200 px-1.5 py-0.5 font-mono text-[11px]"
+            >
+              <.icon name="tree" class="size-3 shrink-0" />
+              <span class="truncate">
+                {gettext("In “%{title}”", title: @within.title || gettext("Untitled"))}
+              </span>
+              <button
+                id="search-clear-within"
+                type="button"
+                data-search-remove
+                phx-click={
+                  JS.push("clear_within", target: @myself) |> JS.focus(to: "#search-modal-query")
+                }
+                aria-label={gettext("Search all the documents")}
+                title={gettext("Search all the documents")}
+                class="shrink-0 cursor-pointer opacity-65 transition-opacity hover:opacity-100"
+              >
+                <.icon name="hero-x-mark-micro" class="size-3" />
+              </button>
+            </span>
+            <span
               :if={@scope}
               id="search-active-scope"
               class="flex shrink-0 items-center gap-1 rounded-[2px] border border-(--color-border-strong) bg-base-200 px-1.5 py-0.5 font-mono text-[11px]"
@@ -139,6 +172,7 @@ defmodule PadocsWeb.SearchModal do
               <button
                 id="search-clear-scope"
                 type="button"
+                data-search-remove
                 phx-click={
                   JS.push("clear_scope", target: @myself) |> JS.focus(to: "#search-modal-query")
                 }
@@ -152,6 +186,7 @@ defmodule PadocsWeb.SearchModal do
               <button
                 id="search-clear-tag"
                 type="button"
+                data-search-remove
                 phx-click={
                   JS.push("clear_tag", target: @myself) |> JS.focus(to: "#search-modal-query")
                 }
@@ -167,10 +202,11 @@ defmodule PadocsWeb.SearchModal do
               type="search"
               value={@form[:query].value}
               placeholder={
-                if(@tag || @scope,
-                  do: gettext("Search these documents"),
-                  else: gettext("Search the documents")
-                )
+                cond do
+                  within(@within, @within?) -> gettext("Search this tree")
+                  @tag || @scope -> gettext("Search these documents")
+                  true -> gettext("Search the documents")
+                end
               }
               autocomplete="off"
               phx-debounce="300"
@@ -301,7 +337,10 @@ defmodule PadocsWeb.SearchModal do
           id="search-listing"
           class="px-4 pt-3 font-mono text-[10.5px] uppercase tracking-wider text-base-content/70"
         >
-          {gettext("Opened recently")}
+          {if(within(@within, @within?),
+            do: gettext("Documents of the tree"),
+            else: gettext("Opened recently")
+          )}
         </p>
         <%!-- Best match first. ↑ ↓ and Enter in the field select and open them --%>
         <ul
@@ -335,7 +374,10 @@ defmodule PadocsWeb.SearchModal do
               :if={!document.deleted_at}
               id={id}
               role="option"
-              class="[&[aria-selected=true]>div]:border-(--color-border-strong) [&[aria-selected=true]>div]:bg-(--color-surface-subtle) [&[aria-selected=true]>div]:shadow-[inset_3px_0_0_var(--color-primary)]"
+              class={[
+                depth_indent(Map.get(@depths, document.id, 0)),
+                "[&[aria-selected=true]>div]:border-(--color-border-strong) [&[aria-selected=true]>div]:bg-(--color-surface-subtle) [&[aria-selected=true]>div]:shadow-[inset_3px_0_0_var(--color-primary)]"
+              ]}
             >
               <.document_card
                 document={document}
@@ -491,6 +533,10 @@ defmodule PadocsWeb.SearchModal do
     {:noreply, socket |> update(:scope_limit, &(&1 + @scope_limit)) |> search_again()}
   end
 
+  def handle_event("clear_within", _params, socket) do
+    {:noreply, socket |> assign(within?: false) |> search_again()}
+  end
+
   def handle_event("clear_scope", _params, socket) do
     {:noreply,
      socket
@@ -602,10 +648,21 @@ defmodule PadocsWeb.SearchModal do
 
   defp search_again(socket), do: search(socket, socket.assigns.form[:query].value)
 
+  # A sub-document of the tree listed, under its parent: up to 3 levels
+  defp depth_indent(0), do: nil
+  defp depth_indent(1), do: "ml-4 sm:ml-6"
+  defp depth_indent(2), do: "ml-8 sm:ml-12"
+  defp depth_indent(_depth), do: "ml-12 sm:ml-18"
+
+  # The root of the tree searched, if any (see the moduledoc)
+  defp within(%{} = root, true), do: root
+  defp within(_root, _within?), do: nil
+
   defp search(socket, query) do
     # "Show more" only for a scope listed, set below
     socket = assign(socket, form: to_form(%{"query" => query}, as: "search"), more?: false)
     %{user: user, tag: tag, scope: scope} = socket.assigns
+    root = within(socket.assigns.within, socket.assigns.within?)
 
     case {String.trim(query), tag, scope} do
       # In the trash, which the index does not hold: by title
@@ -624,6 +681,19 @@ defmodule PadocsWeb.SearchModal do
         |> assign(loading?: false, trash_count: length(trash))
         |> put_top_tags()
         |> show_results({:ok, documents}, query != "" or tag != nil, tagged?: true)
+
+      # The documents of the tree, in its order, `scope_limit` at most
+      {"", nil, nil} when root != nil ->
+        {listed, more} =
+          user
+          |> Document.list_subtree_documents(root.id)
+          |> Enum.split(socket.assigns.scope_limit)
+
+        socket
+        |> assign(loading?: false, more?: more != [])
+        |> show_results({:ok, Enum.map(listed, &elem(&1, 0))}, false,
+          depths: Map.new(listed, fn {document, depth} -> {document.id, depth} end)
+        )
 
       # The recent documents, or those of the scope, `scope_limit` at most
       {"", nil, scope} ->
@@ -658,7 +728,7 @@ defmodule PadocsWeb.SearchModal do
         |> start_async(:search, fn ->
           results =
             user
-            |> Search.search(query, tag_id)
+            |> Search.search(query, tag_id, root && root.id)
             |> in_scope(user, scope)
             |> Document.with_tags()
 
@@ -713,7 +783,12 @@ defmodule PadocsWeb.SearchModal do
       if Keyword.get(opts, :tagged?, false), do: documents, else: Document.with_tags(documents)
 
     socket
-    |> assign(loading?: false, failed?: false, searched?: searched?)
+    |> assign(
+      loading?: false,
+      failed?: false,
+      searched?: searched?,
+      depths: Keyword.get(opts, :depths, %{})
+    )
     |> stream(:results, documents, reset: true)
   end
 

@@ -1349,3 +1349,23 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Preferences (%{email})"
 msgstr ""
+
+#: lib/padocs_web/live/search_modal.ex
+#, elixir-autogen, elixir-format
+msgid "In “%{title}”"
+msgstr ""
+
+#: lib/padocs_web/live/search_modal.ex
+#, elixir-autogen, elixir-format
+msgid "Search all the documents"
+msgstr ""
+
+#: lib/padocs_web/live/search_modal.ex
+#, elixir-autogen, elixir-format
+msgid "Search this tree"
+msgstr ""
+
+#: lib/padocs_web/live/search_modal.ex
+#, elixir-autogen, elixir-format
+msgid "Documents of the tree"
+msgstr ""

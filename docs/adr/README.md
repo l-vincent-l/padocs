@@ -50,3 +50,4 @@ says why it is built that way, and may link to them.
 | [0024](0024-bounded-search-index-batches.md) | Index search changes in bounded per-batch transactions | Accepted | 2026-12-11 |
 | [0025](0025-no-sidebar-lists-on-their-page.md) | No sidebar: the lists of the documents on their own page | Superseded by 0026 | 2026-12-29 |
 | [0026](0026-document-bar-holds-the-document.md) | The bar of a document holds the way around it and the document | Accepted | 2026-12-29 |
+| [0027](0027-quick-search-looks-in-the-tree-first.md) | The quick search looks in the open tree first | Accepted | 2026-12-30 |

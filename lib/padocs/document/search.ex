@@ -45,11 +45,12 @@ defmodule Padocs.Document.Search do
   their `snippet` the fragment of their body around the words of the query
   (see `Padocs.Document.Snippet`), `nil` when only the title matches. A
   query of no word matches nothing. With `tag_id`, only among the documents
-  carrying that tag.
+  carrying that tag; with `root_id`, only in the tree under that document,
+  itself included.
   """
-  def search(user, query, tag_id \\ nil) do
+  def search(user, query, tag_id \\ nil, root_id \\ nil) do
     with {:ok, terms, match} <- parse(query) do
-      for {document, text} <- hits(match, user, tag_id),
+      for {document, text} <- hits(match, user, tag_id, root_id),
           do: %{document | snippet: Snippet.segments(text, terms)}
     else
       :none -> []
@@ -59,7 +60,7 @@ defmodule Padocs.Document.Search do
   # `{document, text}` of the best matches among the documents `user` can
   # read. Ranked by FTS5, the matches come best first: SQLite stops at the
   # 20th readable, the others neither sorted nor checked.
-  defp hits(match, user, tag_id) do
+  defp hits(match, user, tag_id, root_id) do
     from(s in SearchDocument,
       join: i in "search_index",
       on: i.rowid == s.id,
@@ -73,8 +74,12 @@ defmodule Padocs.Document.Search do
     )
     |> Document.readable(user)
     |> tagged(tag_id)
+    |> within(root_id)
     |> Repo.all()
   end
+
+  defp within(query, nil), do: query
+  defp within(query, root_id), do: Document.in_subtree(query, root_id)
 
   defp tagged(query, nil), do: query
 

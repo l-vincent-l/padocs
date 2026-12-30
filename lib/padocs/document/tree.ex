@@ -488,6 +488,57 @@ defmodule Padocs.Document.Tree do
     end
   end
 
+  @doc """
+  `query` (whose document is bound as `:document`) narrowed to the tree under
+  `root_id`, itself included, out of the trash.
+  """
+  def in_subtree(query, root_id) do
+    query
+    |> join(:inner, [document: d], s in "live_subtree", on: s.id == d.id)
+    |> recursive_ctes(true)
+    |> with_cte("live_subtree", as: ^live_subtree_cte(root_id))
+  end
+
+  @doc """
+  The documents of the tree under `root_id`, itself included, that `user` can
+  read, in the order of the tree: `{document, depth}`, each parent before its
+  sub-documents, those by position. A document whose parent `user` cannot
+  read comes after the root's, at depth 0.
+  """
+  def list_subtree_documents(user, root_id) do
+    documents =
+      from(d in Document, as: :document)
+      |> in_subtree(root_id)
+      |> Queries.readable(user)
+      |> Queries.role_up(user)
+      |> Repo.all()
+      |> Enum.map(fn {document, rank} -> %{document | role: Queries.role(rank)} end)
+
+    ids = MapSet.new(documents, & &1.id)
+    {tops, below} = Enum.split_with(documents, &(not MapSet.member?(ids, &1.parent_id)))
+    children = below |> Enum.group_by(& &1.parent_id) |> Map.new(fn {k, v} -> {k, sorted(v)} end)
+
+    tops
+    |> sorted()
+    |> Enum.sort_by(&(&1.id != root_id))
+    |> Enum.flat_map(&walk(&1, 0, children))
+  end
+
+  defp walk(document, depth, children) do
+    [
+      {document, depth}
+      | Enum.flat_map(Map.get(children, document.id, []), &walk(&1, depth + 1, children))
+    ]
+  end
+
+  # As in the tree panel: by position, then by creation.
+  defp sorted(documents),
+    do:
+      Enum.sort_by(
+        documents,
+        &{&1.position || 2_147_483_647, DateTime.to_unix(&1.inserted_at, :microsecond)}
+      )
+
   defp live_subtree_cte(root_id) do
     first =
       from d in Document,

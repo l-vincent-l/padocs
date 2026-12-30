@@ -275,6 +275,7 @@ defmodule PadocsWeb.DocumentLive do
                   module={PadocsWeb.SearchModal}
                   id="search-modal"
                   user={@current_user}
+                  within={@search_within}
                 />
                 <PanelComponents.move_panel
                   :if={@moving?}
@@ -438,6 +439,7 @@ defmodule PadocsWeb.DocumentLive do
        inherited_accesses: [],
        public_token: nil,
        search_open?: false,
+       search_within: nil,
        share_form: nil,
        history_open?: false,
        # the versions listed, by id, and the one shown in place of the editor
@@ -561,6 +563,17 @@ defmodule PadocsWeb.DocumentLive do
   end
 
   defp close_search(socket), do: assign(socket, search_open?: false)
+
+  # The tree the search looks in first (see SearchModal): from the root of
+  # the tree panel, when the document has a parent or sub-documents read.
+  defp search_within(%{assigns: %{document: nil}}), do: nil
+
+  defp search_within(%{
+         assigns: %{document: document, ancestors: ancestors, documents: documents}
+       }) do
+    if ancestors != [] or Map.has_key?(NavigationComponents.children(documents), document.id),
+      do: List.first(ancestors) || document
+  end
 
   # Lists the versions of the open document, each with whether it is the
   # first of its day (the list being the last first) and the last of all.
@@ -897,7 +910,7 @@ defmodule PadocsWeb.DocumentLive do
 
   # The quick search, to switch to another document (see SearchModal).
   def handle_event("open_search", _params, socket),
-    do: {:noreply, assign(socket, search_open?: true)}
+    do: {:noreply, assign(socket, search_open?: true, search_within: search_within(socket))}
 
   # A tag of the document: the list of the documents, on those carrying it.
   def handle_event("search_tag", %{"id" => id}, socket) do
