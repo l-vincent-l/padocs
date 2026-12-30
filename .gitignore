@@ -45,3 +45,6 @@ npm-debug.log
 
 # The screenshots, snapshots and logs of the Playwright MCP server.
 /.playwright-mcp/
+
+# Product record of the flawless-ui-ux skill, kept locally
+/.flawless-ui-ux/
