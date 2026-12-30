@@ -166,6 +166,7 @@
    lavender in Prune). */
 .bn-root .bn-thread-mark:not([data-orphan="true"]) {
   background-color: var(--color-comment-bg, rgba(245, 180, 0, 0.22));
+  color: var(--color-comment-fg, inherit);
   border-bottom: 2px solid var(--color-comment-underline, #c98a00);
   border-radius: 2px 2px 0 0;
   cursor: pointer;
