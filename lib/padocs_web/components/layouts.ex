@@ -57,9 +57,11 @@ defmodule PadocsWeb.Layouts do
 
   def app(assigns) do
     ~H"""
+    <%!-- The padding of the document's bar (see DocumentLive): the mark stays
+         in place from one page to another --%>
     <header
       :if={!@own_bar}
-      class="navbar h-12 min-h-12 border-b border-(--color-border) bg-(--color-chrome) px-4 sm:px-6 lg:px-8"
+      class="navbar h-12 min-h-12 border-b border-(--color-border) bg-(--color-chrome) px-2.5 sm:px-3.5"
     >
       <div class="flex-1">
         <.logo current_user={@current_user} current?={@documents_page} />

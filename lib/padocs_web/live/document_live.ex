@@ -22,6 +22,7 @@ defmodule PadocsWeb.DocumentLive do
         phx-hook=".TreePanel"
         class="group/workspace flex min-h-dvh flex-col bg-(--color-chrome)"
       >
+        <%!-- The padding of the other pages' bar (see Layouts.app) --%>
         <header
           id="document-top-bar"
           phx-hook=".SearchShortcut"
