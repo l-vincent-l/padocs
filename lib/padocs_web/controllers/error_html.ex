@@ -48,14 +48,10 @@ defmodule PadocsWeb.ErrorHTML do
         <link rel="stylesheet" href={~p"/assets/css/app.css"} />
       </head>
       <body class="flex min-h-dvh flex-col bg-base-100 text-base-content">
-        <header class="navbar h-14 min-h-14 border-b-2 border-base-content px-4 sm:px-6 lg:px-8">
+        <%!-- the bar of the other pages (see Layouts.app), the user unknown here --%>
+        <header class="navbar h-12 min-h-12 border-b border-(--color-border) bg-(--color-chrome) px-2.5 sm:px-3.5">
           <div class="flex-1">
-            <a
-              href={~p"/documents"}
-              class="font-pixel text-base uppercase tracking-wide no-underline hover:underline hover:decoration-dotted"
-            >
-              padocs
-            </a>
+            <Layouts.logo />
           </div>
         </header>
         <main class="flex flex-1 items-center justify-center px-4 py-12">

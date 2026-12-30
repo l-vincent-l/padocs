@@ -2,12 +2,12 @@
 //
 //   - `[data-sync-indicator]` (header pill, inside a `phx-update="ignore"`
 //     wrapper so LiveView patches never overwrite `data-state`): always
-//     reflects the live state (`synced`, `syncing`, `offline`, `server_down`);
+//     reflects the live state (`synced`, `syncing`, `offline`, `server-down`);
 //   - `[data-sync-status]` (bottom toast): hidden while all is well, shown only
-//     when `offline` or `server_down` where a longer message helps.
+//     when `offline` or `server-down` where a longer message helps.
 
 /**
- * @typedef {"offline" | "syncing" | "server_down" | "synced"} LiveState
+ * @typedef {"offline" | "syncing" | "server-down" | "synced"} LiveState
  * @typedef {import("y-phoenix-channel").PhoenixChannelProvider} PhoenixChannelProvider
  */
 
@@ -26,7 +26,7 @@ export function watchSyncStatus({ toast, indicator }, provider) {
 
   /** @returns {LiveState} */
   const current = () => {
-    if (serverDown) return "server_down";
+    if (serverDown) return "server-down";
     if (!connected) return hasConnectedOnce ? "offline" : "syncing";
     if (!synced) return "syncing";
     return "synced";
@@ -41,7 +41,7 @@ export function watchSyncStatus({ toast, indicator }, provider) {
 
     if (toast) {
       toast.dataset.state =
-        state === "offline" || state === "server_down" ? state : "hidden";
+        state === "offline" || state === "server-down" ? state : "hidden";
     }
   };
 

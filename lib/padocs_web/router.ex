@@ -40,7 +40,7 @@ defmodule PadocsWeb.Router do
         PadocsWeb.Locale,
         PadocsWeb.StaticChanged
       ] do
-      live "/documents", DocumentLive, :index
+      live "/documents", DocumentsLive, :index
       live "/documents/:id", DocumentLive, :show
       live "/preferences", PreferencesLive, :index
     end

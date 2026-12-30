@@ -174,8 +174,8 @@ describe("watchSyncStatus", () => {
     provider.emit("sync", true)
 
     provider.channel.emit("yjs_server_down")
-    assert.equal(indicator.dataset.state, "server_down")
-    assert.equal(toast.dataset.state, "server_down")
+    assert.equal(indicator.dataset.state, "server-down")
+    assert.equal(toast.dataset.state, "server-down")
 
     provider.emit("status", {status: "connected"})
     assert.equal(indicator.dataset.state, "synced")
@@ -190,7 +190,7 @@ describe("watchSyncStatus", () => {
 
     const stop = watchSyncStatus({indicator: null, toast}, provider)
     provider.channel.emit("yjs_server_down")
-    assert.equal(toast.dataset.state, "server_down")
+    assert.equal(toast.dataset.state, "server-down")
 
     stop()
     assert.equal(toast.dataset.state, "hidden")

@@ -281,6 +281,22 @@ export function mountEditor(
   };
   el.addEventListener("mousedown", editAtEnd);
 
+  // Enter in the title goes on to the text (`padocs:edit-start`, from the
+  // title's hook): at the start of its first block, or in a new paragraph
+  // before it when that block has no text.
+  const editAtStart = () => {
+    if (!editor || !editable || editorNode.hidden) return;
+    const first = editor.document[0];
+    if (Array.isArray(first.content)) {
+      editor.setTextCursorPosition(first, "start");
+    } else {
+      const [paragraph] = editor.insertBlocks([{ type: "paragraph" }], first, "before");
+      editor.setTextCursorPosition(paragraph, "start");
+    }
+    editor.focus();
+  };
+  el.addEventListener("padocs:edit-start", editAtStart);
+
   const root = createRoot(editorNode);
   root.render(
     <Editor
@@ -370,6 +386,7 @@ export function mountEditor(
   // for each document opened.
   const unmount = () => {
     el.removeEventListener("mousedown", editAtEnd);
+    el.removeEventListener("padocs:edit-start", editAtStart);
     try {
       hideVersion();
       root.unmount();

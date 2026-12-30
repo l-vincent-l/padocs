@@ -68,11 +68,36 @@ defmodule PadocsWeb.PreferencesLiveTest do
     assert has_element?(view, "#layout-full", "Full width")
   end
 
-  test "the sidebar of a document leads there", %{conn: conn, user: user} do
+  test "the bar of a document leads there, and they lead back to it",
+       %{conn: conn, user: user} do
     document = Fixtures.create_document!(user, %{title: "Notes"})
     {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
+    assert has_element?(view, "#account-link", user.email)
 
-    assert has_element?(view, "#account #preferences-link[href='/preferences']", user.email)
+    {:ok, view, _html} = live(conn, ~p"/preferences?#{[return_to: "/documents/#{document.id}"]}")
+    assert has_element?(view, "#preferences-back[href='/documents/#{document.id}']")
+  end
+
+  test "they lead back to the list of the documents, with its filter", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/documents?scope=own")
+
+    assert has_element?(
+             view,
+             ~s(#header-preferences-link[href="/preferences?return_to=%2Fdocuments%3Fscope%3Down"])
+           )
+
+    {:ok, view, _html} = live(conn, ~p"/preferences?#{[return_to: "/documents?scope=own"]}")
+    assert has_element?(view, ~s(#preferences-back[href="/documents?scope=own"]))
+  end
+
+  test "they lead back nowhere else than to the documents", %{conn: conn} do
+    for return_to <- ["https://example.com", "//example.com", "/documents//evil", "/admin"] do
+      {:ok, view, _html} = live(conn, ~p"/preferences?#{[return_to: return_to]}")
+      assert has_element?(view, "#preferences-back[href='/documents']")
+    end
+
+    {:ok, view, _html} = live(conn, ~p"/preferences")
+    assert has_element?(view, "#preferences-back[href='/documents']")
   end
 
   test "a confirmed account has no confirmation button", %{conn: conn} do

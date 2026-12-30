@@ -9,7 +9,7 @@ defmodule PadocsWeb.SearchModal do
   trash. Picked, it shows in the field like a tag, and lists its documents;
   a query, or a tag, then searches among them. In the trash, a document is
   restored or deleted for good; restoring one sends `{:document_restored,
-  message}` to the LiveView, whose sidebar may show it again, and which shows
+  message}` to the LiveView, whose tree may show it again, and which shows
   `message`.
 
   Under the empty field too, the user's 4 most searched tags are offered (see
@@ -20,6 +20,15 @@ defmodule PadocsWeb.SearchModal do
 
   Closing (its button, a click outside, Escape) sends `close_search` to the
   LiveView, which stops rendering it.
+
+  It has two layouts, for two jobs:
+
+  - `:modal` (the default), over a document, to switch to another one: the
+    field, the documents opened last under it, the results, and a link to
+    the list of the documents. No filter, tag or trash: those are the list's.
+  - `:page`, the body of the list of the documents (`PadocsWeb.DocumentsLive`),
+    to find and sort them out: the filters (scopes), the tags, the trash; its
+    results navigate to the document rather than patch it.
   """
   use PadocsWeb, :live_component
 
@@ -29,6 +38,10 @@ defmodule PadocsWeb.SearchModal do
   alias Padocs.Document.Search
 
   @scope_names [:recent, :own, :shared, :trash]
+
+  # The documents of "My documents" or "Shared with me" listed at first, and
+  # for each "Show more"
+  @scope_limit 50
 
   def mount(socket) do
     {:ok,
@@ -50,13 +63,18 @@ defmodule PadocsWeb.SearchModal do
        # trash has, when it is the scope
        scope: nil,
        trash_count: 0,
+       # How many documents of "My documents" or "Shared with me" are listed,
+       # and whether there are more ("Show more" lists the next ones)
+       scope_limit: @scope_limit,
+       more?: false,
+       layout: :modal,
        initialized?: false
      )
      |> stream(:results, [])}
   end
 
-  # The first update can bring `initial_tag`, a tag picked on the page, or
-  # `initial_scope`, e.g. :trash from a link: the modal opens filtered by it.
+  # The first update can bring `initial_tag`, a tag picked on the page, and
+  # `initial_scope`, e.g. :trash from a link: the modal opens filtered by them.
   # Later ones bring them again, ignored.
   def update(assigns, socket) do
     {tag, assigns} = Map.pop(assigns, :initial_tag)
@@ -68,7 +86,8 @@ defmodule PadocsWeb.SearchModal do
         {:ok, socket}
 
       tag ->
-        {:ok, socket |> assign(initialized?: true) |> put_tag(tag)}
+        scope = if scope in @scope_names, do: scope
+        {:ok, socket |> assign(initialized?: true, scope: scope) |> put_tag(tag)}
 
       scope in @scope_names ->
         {:ok, socket |> assign(initialized?: true, scope: scope) |> search("")}
@@ -80,14 +99,24 @@ defmodule PadocsWeb.SearchModal do
 
   def render(assigns) do
     ~H"""
-    <div class="modal modal-open" phx-window-keydown="close_search" phx-key="Escape">
+    <div
+      class={@layout == :modal && "modal modal-open"}
+      phx-window-keydown={@layout == :modal && "close_search"}
+      phx-key={@layout == :modal && "Escape"}
+    >
       <section
         id="search-panel"
-        role="dialog"
-        aria-modal="true"
+        role={@layout == :modal && "dialog"}
+        aria-modal={@layout == :modal && "true"}
         aria-labelledby="search-title"
-        phx-hook="ModalFocus"
-        class="modal-box flex max-h-[85dvh] w-11/12 max-w-3xl flex-col overflow-hidden rounded-[4px] border border-(--color-border-strong) bg-base-100 p-0 shadow-pop sm:max-h-[82dvh]"
+        phx-hook={@layout == :modal && "ModalFocus"}
+        class={[
+          "flex flex-col overflow-hidden rounded-[4px] border border-(--color-border-strong) bg-base-100 p-0",
+          if(@layout == :modal,
+            do: "modal-box max-h-[85dvh] w-11/12 max-w-3xl shadow-pop sm:max-h-[82dvh]",
+            else: "shadow-sheet"
+          )
+        ]}
       >
         <h2 id="search-title" class="sr-only">{gettext("Search")}</h2>
         <.form
@@ -145,7 +174,7 @@ defmodule PadocsWeb.SearchModal do
               }
               autocomplete="off"
               phx-debounce="300"
-              phx-mounted={JS.focus()}
+              phx-mounted={@layout == :modal && JS.focus()}
               phx-hook="SearchNav"
               role="combobox"
               aria-expanded="true"
@@ -161,6 +190,7 @@ defmodule PadocsWeb.SearchModal do
             ></span>
           </label>
           <button
+            :if={@layout == :modal}
             id="search-close"
             type="button"
             phx-click="close_search"
@@ -173,8 +203,9 @@ defmodule PadocsWeb.SearchModal do
         <%!-- Filter sub-bar: tags and scopes --%>
         <div
           :if={
-            @tag_suggestions != [] or browsing?(@scope, @tag, @form) or
-              (@scope == :trash and @trash_count > 0)
+            @layout == :page and
+              (@tag_suggestions != [] or browsing?(@scope, @tag, @form) or
+                 (@scope == :trash and @trash_count > 0))
           }
           class="flex flex-wrap items-center justify-between gap-2 border-b border-(--color-border) bg-(--color-surface-subtle) px-3.5 py-2 sm:px-4"
         >
@@ -264,13 +295,24 @@ defmodule PadocsWeb.SearchModal do
             </button>
           </div>
         </div>
+        <%!-- What the list shows before any query or filter --%>
+        <p
+          :if={browsing?(@scope, @tag, @form)}
+          id="search-listing"
+          class="px-4 pt-3 font-mono text-[10.5px] uppercase tracking-wider text-base-content/70"
+        >
+          {gettext("Opened recently")}
+        </p>
         <%!-- Best match first. ↑ ↓ and Enter in the field select and open them --%>
         <ul
           id="search-results"
           role="listbox"
           aria-label={gettext("Results")}
           phx-update="stream"
-          class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-2.5 sm:px-4"
+          class={[
+            "flex min-h-0 flex-1 flex-col gap-2 px-3 py-2.5 sm:px-4",
+            @layout == :modal && "overflow-y-auto"
+          ]}
         >
           <li
             id="search-results-empty"
@@ -298,19 +340,48 @@ defmodule PadocsWeb.SearchModal do
               <.document_card
                 document={document}
                 snippet={document.snippet}
+                navigate?={@layout == :page}
                 on_tag={
-                  &(JS.push("filter_tag", value: %{id: &1.id}, target: @myself)
-                    |> JS.focus(to: "#search-modal-query"))
+                  @layout == :page &&
+                    (&(JS.push("filter_tag", value: %{id: &1.id}, target: @myself)
+                       |> JS.focus(to: "#search-modal-query")))
                 }
               />
             </li>
           <% end %>
         </ul>
-        <p class="hidden border-t border-(--color-border) bg-(--color-surface-subtle) px-4 py-2 font-mono text-[11px] text-base-content/65 sm:block">
-          {gettext("↑ ↓ to choose · Enter to open · Esc to close")}
-        </p>
+        <div :if={@more?} class="px-3 pb-3 sm:px-4">
+          <button
+            id="search-more"
+            type="button"
+            phx-click="more"
+            phx-target={@myself}
+            class="btn btn-sm w-full"
+          >
+            {gettext("Show more")}
+          </button>
+        </div>
+        <div class="flex items-center justify-between gap-3 border-t border-(--color-border) bg-(--color-surface-subtle) px-4 py-2 font-mono text-[11px] text-base-content/70">
+          <p class="hidden sm:block">
+            {if(@layout == :modal,
+              do: gettext("↑ ↓ to choose · Enter to open · Esc to close"),
+              else: gettext("↑ ↓ to choose · Enter to open")
+            )}
+          </p>
+          <%!-- The filters, the tags and the trash are the list's --%>
+          <.link
+            :if={@layout == :modal}
+            id="search-all-documents"
+            navigate={~p"/documents"}
+            class="ml-auto inline-flex items-center gap-1 text-base-content no-underline decoration-dotted underline-offset-2 hover:underline"
+          >
+            {gettext("All the documents")}
+            <.icon name="hero-arrow-right-micro" class="size-3.5" />
+          </.link>
+        </div>
       </section>
       <button
+        :if={@layout == :modal}
         type="button"
         class="modal-backdrop"
         phx-click="close_search"
@@ -380,8 +451,7 @@ defmodule PadocsWeb.SearchModal do
 
   @doc """
   The scopes: their label, icon, and the text of their empty list, in the
-  user's language (see PadocsWeb.Locale). The sidebar of DocumentLive lists
-  them too.
+  user's language (see PadocsWeb.Locale).
   """
   def scopes do
     [
@@ -409,23 +479,30 @@ defmodule PadocsWeb.SearchModal do
       scope ->
         {:noreply,
          socket
-         |> assign(scope: scope)
+         |> assign(scope: scope, scope_limit: @scope_limit)
          |> push_event("search:clear", %{})
-         |> search("")}
+         |> search("")
+         |> filters_changed()}
     end
+  end
+
+  # The next documents of "My documents" or "Shared with me".
+  def handle_event("more", _params, socket) do
+    {:noreply, socket |> update(:scope_limit, &(&1 + @scope_limit)) |> search_again()}
   end
 
   def handle_event("clear_scope", _params, socket) do
     {:noreply,
      socket
      |> assign(scope: nil)
-     |> search(socket.assigns.form[:query].value)}
+     |> search(socket.assigns.form[:query].value)
+     |> filters_changed()}
   end
 
   def handle_event("restore", %{"id" => id}, socket) do
     case Document.restore_document(socket.assigns.user, id) do
       {:ok, document} ->
-        # The LiveView shows it in its sidebar if it belongs there, and the
+        # The LiveView shows it in its tree if it belongs there, and the
         # flash, which a component's would not reach
         send(
           self(),
@@ -461,7 +538,7 @@ defmodule PadocsWeb.SearchModal do
 
       tag ->
         Document.record_tag_search(socket.assigns.user, tag.id)
-        {:noreply, socket |> push_event("search:clear", %{}) |> put_tag(tag)}
+        {:noreply, socket |> push_event("search:clear", %{}) |> put_tag(tag) |> filters_changed()}
     end
   end
 
@@ -474,7 +551,7 @@ defmodule PadocsWeb.SearchModal do
 
       tag ->
         Document.record_tag_search(socket.assigns.user, tag.id)
-        {:noreply, socket |> push_event("search:clear", %{}) |> put_tag(tag)}
+        {:noreply, socket |> push_event("search:clear", %{}) |> put_tag(tag) |> filters_changed()}
     end
   end
 
@@ -487,7 +564,8 @@ defmodule PadocsWeb.SearchModal do
     {:noreply,
      socket
      |> assign(tag: nil)
-     |> search(socket.assigns.form[:query].value)}
+     |> search(socket.assigns.form[:query].value)
+     |> filters_changed()}
   end
 
   # Filters by `tag`, the field emptied: every document carrying it. A query
@@ -495,8 +573,21 @@ defmodule PadocsWeb.SearchModal do
   # seconds later.
   defp put_tag(socket, tag), do: socket |> assign(tag: tag) |> search("")
 
+  # On the list's page, the filters picked go to the LiveView, which keeps
+  # them in the address: a reload, "back" or the preferences find them again.
+  defp filters_changed(%{assigns: %{layout: :page, scope: scope, tag: tag}} = socket) do
+    send(self(), {:search_filters, scope, tag})
+    socket
+  end
+
+  defp filters_changed(socket), do: socket
+
   # The tags offered under the empty field: the 4 most searched, "…" showing
   # whether there are others; or all of them, by label.
+  # Over a document, no tag is offered: they are the list's.
+  defp put_top_tags(%{assigns: %{layout: :modal}} = socket),
+    do: assign(socket, tag_suggestions: [], more_tags?: false)
+
   defp put_top_tags(%{assigns: %{all_tags?: true}} = socket) do
     assign(socket, tag_suggestions: Document.visible_tags(socket.assigns.user), more_tags?: false)
   end
@@ -512,7 +603,8 @@ defmodule PadocsWeb.SearchModal do
   defp search_again(socket), do: search(socket, socket.assigns.form[:query].value)
 
   defp search(socket, query) do
-    socket = assign(socket, form: to_form(%{"query" => query}, as: "search"))
+    # "Show more" only for a scope listed, set below
+    socket = assign(socket, form: to_form(%{"query" => query}, as: "search"), more?: false)
     %{user: user, tag: tag, scope: scope} = socket.assigns
 
     case {String.trim(query), tag, scope} do
@@ -533,12 +625,17 @@ defmodule PadocsWeb.SearchModal do
         |> put_top_tags()
         |> show_results({:ok, documents}, query != "" or tag != nil, tagged?: true)
 
-      # The recent documents, or those of the scope
+      # The recent documents, or those of the scope, `scope_limit` at most
       {"", nil, scope} ->
+        {documents, more} =
+          user
+          |> scope_documents(scope || :recent, socket.assigns.scope_limit + 1)
+          |> Enum.split(socket.assigns.scope_limit)
+
         socket
-        |> assign(loading?: false)
+        |> assign(loading?: false, more?: more != [])
         |> put_top_tags()
-        |> show_results({:ok, scope_documents(user, scope || :recent)}, false)
+        |> show_results({:ok, documents}, false)
 
       # Every document carrying the tag, in the scope
       {"", tag, scope} ->
@@ -554,7 +651,8 @@ defmodule PadocsWeb.SearchModal do
         socket
         |> assign(
           loading?: true,
-          tag_suggestions: tag_suggestions(user, query, tag),
+          tag_suggestions:
+            if(socket.assigns.layout == :page, do: tag_suggestions(user, query, tag), else: []),
           more_tags?: false
         )
         |> start_async(:search, fn ->
@@ -569,11 +667,9 @@ defmodule PadocsWeb.SearchModal do
     end
   end
 
-  @scope_limit 50
-
-  defp scope_documents(user, :recent), do: Document.list_recent_documents(user)
-  defp scope_documents(user, :own), do: Document.list_own_documents(user, @scope_limit)
-  defp scope_documents(user, :shared), do: Document.list_shared_documents(user, @scope_limit)
+  defp scope_documents(user, :recent, _limit), do: Document.list_recent_documents(user)
+  defp scope_documents(user, :own, limit), do: Document.list_own_documents(user, limit)
+  defp scope_documents(user, :shared, limit), do: Document.list_shared_documents(user, limit)
 
   # Those of `documents` in `scope`, in their order.
   defp in_scope(documents, _user, nil), do: documents

@@ -235,6 +235,10 @@
   --color-rail: #e4e4de;
   --color-chrome: #eeeeea;
   --color-desk: #e8e8e2;
+  /* daisyUI paints the root in --root-bg (base-100 by default): the desk
+     instead, as the body, or it showed under a short page (the sign-in
+     pages) as a white band */
+  --root-bg: var(--color-desk);
   --color-surface-subtle: #f8f8f5;
   --color-border: #d7d7cf;
   --color-border-strong: #c4c4ba;
@@ -260,6 +264,7 @@
   --color-rail: #121210;
   --color-chrome: #181816;
   --color-desk: #141412;
+  --root-bg: var(--color-desk);
   --color-surface-subtle: #1c1c19;
   --color-border: #2e2e29;
   --color-border-strong: #43433b;
@@ -469,6 +474,14 @@
     text-decoration-style: dotted;
   }
 
+  /* The sign-in pages: field labels read as the names of what to type, not
+     as footnotes (daisyUI's .label is 12 px and faint) */
+  .auth-sheet .fieldset .label {
+    font-size: 13px;
+    font-weight: 500;
+    color: color-mix(in oklab, var(--color-base-content) 82%, transparent);
+  }
+
   /* Search match highlight */
   .search-mark {
     background-color: var(--color-mark-bg);
@@ -520,7 +533,7 @@
 }
 
 @media (min-width: 1024px) {
-  [data-layout="full"] #app-drawer:not([data-collapsed]) .doc-stage {
+  [data-layout="full"] #workspace[data-tree-open] .doc-stage {
     padding-left: 0;
   }
 }
@@ -537,7 +550,7 @@
   border-bottom-color: transparent;
 }
 
-[data-layout="full"] #sidebar {
+[data-layout="full"] #tree-panel {
   border-right-color: transparent;
 }
 
@@ -561,10 +574,9 @@
 /* Print only the document itself, without the navigation chrome or shadows. */
 @media print {
   header,
-  .drawer-side,
   #document-top-bar,
-  #icon-rail,
-  #sidebar-resize,
+  #tree-panel,
+  #tree-backdrop,
   #history-panel,
   #version-banner,
   #flash-group,
@@ -576,7 +588,7 @@
     display: none !important;
   }
 
-  .drawer-content,
+  #workspace,
   .doc-stage,
   .doc-sheet {
     display: block !important;
@@ -609,6 +621,7 @@
     --color-document: #000;
   }
 
+  :root,
   body {
     background: #fff !important;
     color: #000 !important;

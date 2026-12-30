@@ -163,8 +163,8 @@ export GITLAB_CLIENT_ID=... GITLAB_CLIENT_SECRET=...
 iex -S mix phx.server
 ```
 
-Without them, the sign-in page still shows the buttons, but signing in with
-the provider fails.
+Without them, the sign-in page does not offer that provider: each button
+appears once its client id and secret are set.
 
 ## Images on S3 or Bunny Storage (optional)
 

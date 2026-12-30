@@ -16,6 +16,14 @@ defmodule PadocsWeb.OAuthController do
     "gitlab" => {:gitlab, Assent.Strategy.OIDC}
   }
 
+  @doc """
+  The providers whose OAuth application is configured, among "github" and
+  "gitlab": the sign-in page offers only these.
+  """
+  def configured_providers do
+    for provider <- ["github", "gitlab"], match?({:ok, _, _}, strategy(provider)), do: provider
+  end
+
   def authorize(conn, %{"provider" => provider}) when is_map_key(@providers, provider) do
     with {:ok, strategy, config} <- strategy(provider),
          {:ok, %{url: url, session_params: session_params}} <- strategy.authorize_url(config) do

@@ -3,7 +3,6 @@
 ## Dedicated specs
 
 - [Table of contents of a document](table-of-contents.md)
-- [Sub-documents tree in the sidebar](sidebar-tree.md)
 - [Confirmation modals, focus traps, and keyboard navigation](confirmation-modals-and-a11y.md)
 
 ## Bugs & visual fixes
@@ -45,19 +44,7 @@ always-visible tag `×` buttons sit very close to the clickable tag labels.
 Many tags take several lines: show the first ones, then `"+N"`, as in the
 search results.
 
-### Multi-line document title
-
-`#document-title` is a single-line `<input>`, so even short titles (~30 chars
-on desktop, ~15 on mobile) clip sideways instead of wrapping (unlike the
-public page's `<h1>`): use an auto-growing `<textarea>`.
-
 ## Sidebar, editor & identity UX
-
-### Remember the sidebar's list
-
-The list picked (recent, my documents, shared with me, trash) resets to recent
-documents on reload or when the open document goes to the trash: keep it in
-the browser, as with the folding of the menu.
 
 ### Focus on the title of a new document
 
@@ -92,17 +79,6 @@ does not match the header avatar: derive a stable color per user and align
 avatar and cursor colors.
 
 ## Auth page & flashes
-
-### Sign-in page simplification and header spacing
-
-`/sign-in` stacks two separate email inputs (`#password-sign-in` and
-`#magic-link`): simplify the layout (one email field or tabs for password vs.
-sign-in link). Also:
-- use a non-breaking space before `?` in French (`"Pas encore de compte ?"`)
-  so it does not wrap onto an orphan line;
-- hide the redundant "Sign in" link in the navbar on `/sign-in`;
-- give the unauthenticated mobile header breathing room between the logo and
-  "Sign in".
 
 ### Auto-dismiss info flashes
 

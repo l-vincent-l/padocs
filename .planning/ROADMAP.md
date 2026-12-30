@@ -16,7 +16,6 @@ Small, isolated fixes and UX tweaks with immediate impact.
 
 - [ ] **Document actions button blank when open** — [backlog/interface/README.md](backlog/interface/README.md#document-actions-button-turns-blank-when-open)
 - [ ] **Share modal public link layout & `"(you)"` spacing** — [backlog/interface/README.md](backlog/interface/README.md#share-modal-public-link-and-you-label)
-- [ ] **Remember the sidebar's selected list** — [backlog/interface/README.md](backlog/interface/README.md#remember-the-sidebars-list)
 - [ ] **Focus on the title of a new document** — [backlog/interface/README.md](backlog/interface/README.md#focus-on-the-title-of-a-new-document)
 - [ ] **Open imported document automatically** — [backlog/import/README.md](backlog/import/README.md#open-what-is-imported)
 - [ ] **Dark theme in BlockNote** — [backlog/interface/README.md](backlog/interface/README.md#dark-theme-in-blocknote)
@@ -32,10 +31,8 @@ Small, isolated fixes and UX tweaks with immediate impact.
 
 Focused, self-contained improvements across UI, maintenance, exports, and ops verification.
 
-- [ ] **Multi-line auto-growing document title** — [backlog/interface/README.md](backlog/interface/README.md#multi-line-document-title)
 - [ ] **Local dates and times in browser timezone** — [backlog/interface/README.md](backlog/interface/README.md#local-dates-and-times)
 - [ ] **Filter in the move modal** — [backlog/interface/README.md](backlog/interface/README.md#filter-in-the-move-modal)
-- [ ] **Sign-in page simplification & header spacing** — [backlog/interface/README.md](backlog/interface/README.md#sign-in-page-simplification-and-header-spacing)
 - [ ] **Collaborator identity (stable colors across avatars & cursors)** — [backlog/interface/README.md](backlog/interface/README.md#collaborator-identity)
 - [ ] **Menu keyboard navigation (`↑`/`↓`) & `aria-expanded`** — [backlog/interface/confirmation-modals-and-a11y.md](backlog/interface/confirmation-modals-and-a11y.md#menu-keyboard-navigation-and-aria-expanded)
 - [ ] **Purge expired `users_tokens` periodically** — [backlog/security-and-maintenance/README.md](backlog/security-and-maintenance/README.md#purge-expired-users_tokens)
@@ -56,11 +53,10 @@ Self-contained product, security, and performance features spanning multiple mod
 
 - [ ] **Replace native `data-confirm` dialogs & Undo trash flash** — [backlog/interface/confirmation-modals-and-a11y.md](backlog/interface/confirmation-modals-and-a11y.md#replace-native-data-confirm-dialogs)
 - [ ] **CSP header & authentication rate limiting** — [backlog/security-and-maintenance/csp-and-rate-limiting.md](backlog/security-and-maintenance/csp-and-rate-limiting.md)
-- [ ] **Sub-documents tree directly in the sidebar** — [backlog/interface/sidebar-tree.md](backlog/interface/sidebar-tree.md)
 - [ ] **Table of contents of a document** — [backlog/interface/table-of-contents.md](backlog/interface/table-of-contents.md)
 - [ ] **DOCX embedded fonts & PDF embedded images** — [backlog/export/README.md](backlog/export/README.md#images-in-the-pdf) · [DOCX fonts](backlog/export/README.md#fonts-in-the-word-file)
 - [ ] **External images copied beyond imports (URL paste / inline)** — [backlog/files/README.md](backlog/files/README.md#external-images-beyond-imports)
-- [ ] **Live sidebar updates for other users** — [backlog/sub-documents/live-sidebar.md](backlog/sub-documents/live-sidebar.md)
+- [ ] **Live tree and list updates for other users** — [backlog/sub-documents/live-sidebar.md](backlog/sub-documents/live-sidebar.md)
 - [ ] **Sub-documents access query benchmark on large trees** — [backlog/sub-documents/README.md](backlog/sub-documents/README.md#performance)
 - [ ] **Batched edit broadcasts & crowded document joins** — [backlog/performance/batched-edit-broadcast.md](backlog/performance/batched-edit-broadcast.md) · [crowded joins](backlog/performance/crowded-document-joins.md)
 - [ ] **Load tests against real hosts (Fly & Bunny)** — [backlog/performance/README.md](backlog/performance/README.md#load-tests-on-the-real-hosts)

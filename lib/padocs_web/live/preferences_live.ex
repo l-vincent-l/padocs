@@ -5,6 +5,10 @@ defmodule PadocsWeb.PreferencesLive do
   and comes back here), the theme, palette and document layout (kept in this
   browser, see the root layout), signing out, and sending again the link
   confirming the address when it is not confirmed yet.
+
+  `?return_to=` gives the page it was opened from, which its "Back" link
+  leads to: a document, or the list of the documents (with its filter). Only
+  those addresses of this site are taken, the list otherwise.
   """
   use PadocsWeb, :live_view
 
@@ -12,7 +16,7 @@ defmodule PadocsWeb.PreferencesLive do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user={@current_user}>
+    <Layouts.app flash={@flash} current_user={@current_user} return_to={@return_to}>
       <div
         id="preferences"
         class="space-y-7 rounded-[3px] border border-(--color-border-strong) bg-base-100 p-6 shadow-sheet sm:p-8"
@@ -20,10 +24,14 @@ defmodule PadocsWeb.PreferencesLive do
         <div>
           <.link
             id="preferences-back"
-            navigate={~p"/documents"}
+            navigate={@return_to}
             class="inline-flex items-center gap-1 font-mono text-xs text-base-content/65 transition-colors hover:text-base-content"
           >
-            <.icon name="hero-arrow-left-micro" class="size-4" /> {gettext("Back to the documents")}
+            <.icon name="hero-arrow-left-micro" class="size-4" />
+            {if(String.starts_with?(@return_to, "/documents/"),
+              do: gettext("Back to the document"),
+              else: gettext("Back to the documents")
+            )}
           </.link>
           <h1 class="mt-2 text-2xl font-semibold tracking-tight">{gettext("Preferences")}</h1>
         </div>
@@ -257,9 +265,23 @@ defmodule PadocsWeb.PreferencesLive do
     """
   end
 
-  def mount(_params, _session, socket) do
-    {:ok, assign(socket, page_title: gettext("Preferences"), confirmation_sent: false)}
+  def mount(params, _session, socket) do
+    {:ok,
+     assign(socket,
+       page_title: gettext("Preferences"),
+       confirmation_sent: false,
+       return_to: return_to(params)
+     )}
   end
+
+  # A document, or the list of the documents and its query: nothing else, so
+  # that the link cannot lead off this site.
+  defp return_to(%{"return_to" => "/documents" <> rest = path})
+       when rest == "" or binary_part(rest, 0, 1) in ["/", "?"] do
+    if String.contains?(path, ["//", "\\"]), do: ~p"/documents", else: path
+  end
+
+  defp return_to(_params), do: ~p"/documents"
 
   # One link per visit of the page: the button is then disabled.
   def handle_event(
