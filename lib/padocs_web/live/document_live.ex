@@ -198,7 +198,7 @@ defmodule PadocsWeb.DocumentLive do
                   <script :type={Phoenix.LiveView.ColocatedHook} name=".TitleField">
                     // The title wraps instead of clipping sideways, but stays a
                     // single line of text: the field grows with its content,
-                    // Enter saves the title as it did with an <input>, and line
+                    // Enter saves the title and goes on to the text, and line
                     // breaks (pasted text) become spaces. The height is set
                     // again after each LiveView patch, which removes the style
                     // set here, and when the field's width changes. It takes
@@ -215,7 +215,14 @@ defmodule PadocsWeb.DocumentLive do
                         this.el.addEventListener("keydown", e => {
                           if (e.key !== "Enter" || e.isComposing) return
                           e.preventDefault()
-                          this.el.form.requestSubmit()
+                          // On to the text, at its start (see blocknote.tsx):
+                          // leaving the field sends the title at once. Were it
+                          // submitted, LiveView would give the focus back to it.
+                          document
+                            .querySelector("[id^='document-editor-']")
+                            ?.dispatchEvent(new CustomEvent("padocs:edit-start"))
+                          // the editor not ready yet: the title is saved here
+                          if (document.activeElement === this.el) this.el.form.requestSubmit()
                         })
                         this.el.addEventListener("input", () => {
                           const value = this.el.value
