@@ -131,6 +131,27 @@ defmodule PadocsWeb.AuthControllerTest do
       assert LazyHTML.query(document, "#sign-in-error") |> Enum.count() == 1
     end
 
+    test "\"Remember me\" is checked at first, and kept as sent after a failure",
+         %{conn: conn} do
+      user = Fixtures.register_user()
+      checked = "#password-sign-in input[type=checkbox][name='user[remember_me]'][checked]"
+
+      document = conn |> get(~p"/sign-in") |> html_response(200) |> LazyHTML.from_document()
+      assert LazyHTML.query(document, checked) |> Enum.count() == 1
+
+      for {sent, count} <- [{"false", 0}, {"true", 1}] do
+        document =
+          build_conn()
+          |> post(~p"/sign-in", %{
+            "user" => %{"email" => user.email, "password" => "", "remember_me" => sent}
+          })
+          |> html_response(401)
+          |> LazyHTML.from_document()
+
+        assert LazyHTML.query(document, checked) |> Enum.count() == count
+      end
+    end
+
     test "one address field serves the password and the sign-in link", %{conn: conn} do
       document = conn |> get(~p"/sign-in") |> html_response(200) |> LazyHTML.from_document()
 

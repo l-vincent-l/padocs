@@ -37,11 +37,13 @@ defmodule PadocsWeb.AuthHTML do
           aria-describedby={@error && "sign-in-error"}
         />
         <div class="-mt-1 mb-3 flex flex-wrap items-center justify-between gap-x-3">
+          <%!-- Checked at first; after a failed attempt, as it was sent --%>
           <.input
             field={@form[:remember_me]}
             type="checkbox"
             label={gettext("Remember me")}
             value="true"
+            checked={@form[:remember_me].value in [nil, "true"]}
           />
           <.link id="forgot-password" href={~p"/reset"} class="link mb-2 text-sm">
             {gettext("Forgot your password?")}
