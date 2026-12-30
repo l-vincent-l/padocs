@@ -3,29 +3,41 @@
 @import "@blocknote/mantine/style.css";
 
 /* The editor inherits the page's palette and theme (app.css), light or dark,
-   with crisp 1px borders and clean 3-4px corners. */
+   with crisp 1px borders and clean 4px corners. These are the theme
+   variables of BlockNote 0.59 (@blocknote/react/src/editor/theme.css): it
+   renamed them (--bn-colors-* before), and an unknown name is silently
+   ignored, which left the editor white in the dark theme. */
 .bn-root[data-color-scheme] {
-  --bn-colors-editor-text: var(--color-document, var(--color-base-content));
-  --bn-colors-editor-background: var(--color-base-100);
-  --bn-colors-menu-text: var(--color-base-content);
-  --bn-colors-menu-background: var(--color-base-100);
-  --bn-colors-tooltip-text: var(--color-neutral-content);
-  --bn-colors-tooltip-background: var(--color-neutral);
-  --bn-colors-hovered-text: var(--color-base-content);
-  --bn-colors-hovered-background: var(--color-base-200);
-  --bn-colors-selected-text: var(--color-primary-content);
-  --bn-colors-selected-background: var(--color-primary);
-  --bn-colors-disabled-text: color-mix(in oklab, var(--color-base-content) 40%, transparent);
-  --bn-colors-disabled-background: var(--color-base-200);
-  --bn-colors-shadow: var(--color-border-strong, rgba(22, 22, 20, 0.18));
-  --bn-colors-border: var(--color-border-strong, var(--color-base-300));
-  --bn-colors-side-menu: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+  --bn-text-color-primary: var(--color-document, var(--color-base-content));
+  --bn-background-color-editor: var(--color-base-100);
+  --bn-text-color-menu: var(--color-base-content);
+  --bn-background-color-menu: var(--color-base-100);
+  --bn-text-color-tooltip: var(--color-neutral-content);
+  --bn-background-color-tooltip: var(--color-neutral);
+  --bn-text-color-hovered: var(--color-base-content);
+  --bn-background-color-hovered: var(--color-base-200);
+  --bn-text-color-selected: var(--color-primary-content);
+  --bn-background-color-selected: var(--color-primary);
+  --bn-text-color-disabled: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+  --bn-background-color-disabled: var(--color-base-200);
+  --bn-text-color-muted: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+  --bn-border-color: var(--color-border-strong, var(--color-base-300));
+  --bn-border-color-strong: var(--color-border-strong, var(--color-base-300));
+  --bn-side-menu-icon-color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+  /* The block icons of the "/" menu and the shortcut badges take the
+     tooltip colours by default: inverted, they were light squares on the
+     dark sheet. Quiet instead, as the menu around them. */
+  --bn-suggestion-menu-icon-background: var(--color-base-200);
+  --bn-suggestion-menu-icon-color: var(--color-base-content);
+  --bn-badge-background: var(--color-base-200);
+  --bn-badge-color: var(--color-base-content);
 
-  --bn-font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --bn-border-radius: 4px;
-  --bn-border: 1px solid var(--bn-colors-border);
-  --bn-shadow-medium: var(--app-shadow-pop, 0 10px 30px rgba(22, 22, 20, 0.12));
-  --bn-shadow-light: var(--app-shadow-sm, 0 2px 8px rgba(22, 22, 20, 0.08));
+  --bn-font-family-default: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --bn-radius-small: 4px;
+  --bn-radius-medium: 4px;
+  --bn-radius-large: 4px;
+  --bn-shadow-default: var(--app-shadow-pop, 0 10px 30px rgba(22, 22, 20, 0.12));
+  --bn-shadow-subtle: var(--app-shadow-sm, 0 2px 8px rgba(22, 22, 20, 0.08));
 }
 
 .bn-root .bn-default-styles {
