@@ -139,7 +139,7 @@ defmodule PadocsWeb.SearchModal do
           <label class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <.icon name="hero-magnifying-glass" class="size-4 shrink-0 text-base-content/65" />
             <span
-              :if={within(assigns)}
+              :if={within(@within, @within?)}
               id="search-within"
               class="flex min-w-0 max-w-[calc(100%-1.5rem)] shrink items-center gap-1 sm:max-w-64 rounded-[2px] border border-(--color-border-strong) bg-base-200 px-1.5 py-0.5 font-mono text-[11px]"
             >
@@ -202,7 +202,7 @@ defmodule PadocsWeb.SearchModal do
               value={@form[:query].value}
               placeholder={
                 cond do
-                  within(assigns) -> gettext("Search this tree")
+                  within(@within, @within?) -> gettext("Search this tree")
                   @tag || @scope -> gettext("Search these documents")
                   true -> gettext("Search the documents")
                 end
@@ -336,7 +336,7 @@ defmodule PadocsWeb.SearchModal do
           id="search-listing"
           class="px-4 pt-3 font-mono text-[10.5px] uppercase tracking-wider text-base-content/70"
         >
-          {if(within(assigns),
+          {if(within(@within, @within?),
             do: gettext("Documents of the tree"),
             else: gettext("Opened recently")
           )}
@@ -642,14 +642,14 @@ defmodule PadocsWeb.SearchModal do
   defp depth_indent(_depth), do: "ml-12 sm:ml-18"
 
   # The root of the tree searched, if any (see the moduledoc)
-  defp within(%{within: %{} = root, within?: true}), do: root
-  defp within(_assigns), do: nil
+  defp within(%{} = root, true), do: root
+  defp within(_root, _within?), do: nil
 
   defp search(socket, query) do
     # "Show more" only for a scope listed, set below
     socket = assign(socket, form: to_form(%{"query" => query}, as: "search"), more?: false)
     %{user: user, tag: tag, scope: scope} = socket.assigns
-    root = within(socket.assigns)
+    root = within(socket.assigns.within, socket.assigns.within?)
 
     case {String.trim(query), tag, scope} do
       # In the trash, which the index does not hold: by title
