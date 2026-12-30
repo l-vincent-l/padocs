@@ -276,9 +276,13 @@
   --color-mark-underline: rgba(239, 99, 50, 0.55);
   --color-selection-bg: #1e4273;
   --color-selection-fg: #f0f0eb;
-  --color-comment-bg: color-mix(in srgb, #f5b400 24%, var(--color-base-100));
-  --color-comment-bg-selected: color-mix(in srgb, #f5b400 38%, var(--color-base-100));
-  --color-comment-underline: #f5b400;
+  /* A light highlighter with dark text, as on paper: a dark amber tint read
+     only by its hue, and a colour-blind reader saw light text on a muddy
+     patch close to the sheet. The difference in lightness carries it. */
+  --color-comment-bg: color-mix(in srgb, #f5b400 70%, #f0f0eb);
+  --color-comment-bg-selected: #f5b400;
+  --color-comment-fg: #161614;
+  --color-comment-underline: #c98a00;
   --app-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.45);
   --app-shadow-sheet: 0 2px 6px rgba(0, 0, 0, 0.42), 0 14px 36px rgba(0, 0, 0, 0.34);
   --app-shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.55);

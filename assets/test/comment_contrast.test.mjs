@@ -184,11 +184,12 @@ ${blocknoteCss}
     const selection = getComputedStyle(document.getElementById("selection"));
     document.getElementById("out").textContent = JSON.stringify({
       sheetBg: sheet.backgroundColor,
-      sheetFg: sheet.color,
       commentBg: comment.backgroundColor,
+      commentFg: comment.color,
       commentBorderWidth: parseFloat(comment.borderBottomWidth),
       commentBorderColor: comment.borderBottomColor,
       commentSelectedBg: commentSelected.backgroundColor,
+      commentSelectedFg: commentSelected.color,
       selectionBg: selection.backgroundColor,
       selectionFg: selection.color,
     });
@@ -230,7 +231,10 @@ describe("comment vs selection contrast", {skip: !browser && "No headless Chrome
     test(`${palette} (${theme}) clearly separates commented text from selected text with accessible contrast`, () => {
       const m = measureVariant(theme, palette)
       const sheetBg = parseRgb(m.sheetBg)
-      const sheetFg = parseRgb(m.sheetFg)
+      // Commented text may take its own colour (dark on the light highlighter
+      // of the dark theme): measure the colour it is drawn in
+      const commentFg = parseRgb(m.commentFg)
+      const commentSelectedFg = parseRgb(m.commentSelectedFg)
       const commentBg = compositeOver(parseRgb(m.commentBg), sheetBg)
       const commentSelectedBg = compositeOver(parseRgb(m.commentSelectedBg), sheetBg)
       const selectionBg = compositeOver(parseRgb(m.selectionBg), sheetBg)
@@ -260,12 +264,12 @@ describe("comment vs selection contrast", {skip: !browser && "No headless Chrome
 
       // WCAG AA text contrast on all highlighted states
       assert.ok(
-        contrastRatio(commentBg, sheetFg) >= 4.5,
-        `${palette}/${theme}: comment text contrast too low (${contrastRatio(commentBg, sheetFg).toFixed(2)})`,
+        contrastRatio(commentBg, commentFg) >= 4.5,
+        `${palette}/${theme}: comment text contrast too low (${contrastRatio(commentBg, commentFg).toFixed(2)})`,
       )
       assert.ok(
-        contrastRatio(commentSelectedBg, sheetFg) >= 4.5,
-        `${palette}/${theme}: selected comment text contrast too low (${contrastRatio(commentSelectedBg, sheetFg).toFixed(2)})`,
+        contrastRatio(commentSelectedBg, commentSelectedFg) >= 4.5,
+        `${palette}/${theme}: selected comment text contrast too low (${contrastRatio(commentSelectedBg, commentSelectedFg).toFixed(2)})`,
       )
       assert.ok(
         contrastRatio(selectionBg, selectionFg) >= 4.5,
