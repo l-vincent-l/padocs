@@ -264,6 +264,27 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert page_title(view) =~ "Mon document"
     end
 
+    test "an untitled document opens with the focus in its title, for an editor only",
+         %{conn: conn, user: user} do
+      untitled = Fixtures.create_document!(user, %{})
+      {:ok, view, _html} = live(conn, ~p"/documents/#{untitled.id}")
+      assert_push_event(view, "focus_title", %{})
+
+      # a sub-document created from the "⋯" menu: the same page, patched
+      view |> element("#new-sub-document") |> render_click()
+      assert_push_event(view, "focus_title", %{})
+
+      titled = Fixtures.create_document!(user, %{title: "Notes"})
+      {:ok, view, _html} = live(conn, ~p"/documents/#{titled.id}")
+      refute_push_event(view, "focus_title", %{})
+
+      owner = register_user()
+      shared = Fixtures.create_document!(owner, %{})
+      Fixtures.share!(owner, shared, user, :viewer)
+      {:ok, view, _html} = live(conn, ~p"/documents/#{shared.id}")
+      refute_push_event(view, "focus_title", %{})
+    end
+
     test "a viewer reads the document without editing it", %{conn: conn, user: user} do
       owner = register_user()
       document = Fixtures.create_document!(owner, %{title: "Notes"})

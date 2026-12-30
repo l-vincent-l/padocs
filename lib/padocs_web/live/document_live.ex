@@ -201,10 +201,17 @@ defmodule PadocsWeb.DocumentLive do
                     // Enter saves the title as it did with an <input>, and line
                     // breaks (pasted text) become spaces. The height is set
                     // again after each LiveView patch, which removes the style
-                    // set here, and when the field's width changes.
+                    // set here, and when the field's width changes. It takes
+                    // the focus when an untitled document opens (focus_title).
                     export default {
                       mounted() {
                         this.width = 0
+                        this.handleEvent("focus_title", () => {
+                          if (this.el.readOnly) return
+                          this.el.focus()
+                          const end = this.el.value.length
+                          this.el.setSelectionRange(end, end)
+                        })
                         this.el.addEventListener("keydown", e => {
                           if (e.key !== "Enter" || e.isComposing) return
                           e.preventDefault()
@@ -497,6 +504,13 @@ defmodule PadocsWeb.DocumentLive do
       if socket.assigns.document != nil,
         do: push_event(socket, "close_tree_overlay", %{}),
         else: socket
+
+    # an untitled document, a new one above all, is named first
+    socket =
+      if connected?(socket) and Policy.can?(document.role, :write) and
+           (document.title || "") == "",
+         do: push_event(socket, "focus_title", %{}),
+         else: socket
 
     socket
     |> close_search()
