@@ -1,6 +1,6 @@
 # 0025. No sidebar: the lists of the documents on their own page
 
-- **Status**: Accepted
+- **Status**: Superseded by [0026](0026-document-bar-holds-the-document.md)
 - **Date**: 2026-12-29
 
 ## Context
