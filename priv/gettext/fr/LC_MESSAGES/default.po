@@ -1349,3 +1349,23 @@ msgstr "Importer"
 #, elixir-autogen, elixir-format
 msgid "Preferences (%{email})"
 msgstr "Préférences (%{email})"
+
+#: lib/padocs_web/live/search_modal.ex
+#, elixir-autogen, elixir-format
+msgid "In “%{title}”"
+msgstr "Dans « %{title} »"
+
+#: lib/padocs_web/live/search_modal.ex
+#, elixir-autogen, elixir-format
+msgid "Search all the documents"
+msgstr "Chercher dans tous les documents"
+
+#: lib/padocs_web/live/search_modal.ex
+#, elixir-autogen, elixir-format
+msgid "Search this tree"
+msgstr "Rechercher dans cette arborescence"
+
+#: lib/padocs_web/live/search_modal.ex
+#, elixir-autogen, elixir-format
+msgid "Documents of the tree"
+msgstr "Documents de l’arborescence"

@@ -78,6 +78,8 @@ defmodule Padocs.Document do
   # Hierarchy & ordering
   defdelegate list_children(user, parents), to: Tree
   defdelegate list_ancestors(user, document), to: Tree
+  defdelegate in_subtree(query, root_id), to: Tree
+  defdelegate list_subtree_documents(user, root_id), to: Tree
   defdelegate create_sub_document(user, parent_id), to: Tree
   defdelegate place_document(user, id, sibling_id, place), to: Tree
   defdelegate move_document(user, id, parent_id, position \\ nil), to: Tree

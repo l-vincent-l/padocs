@@ -436,6 +436,54 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#search-panel")
     end
 
+    test "over a document of a tree, the search modal looks in that tree first", %{
+      conn: conn,
+      owner: owner,
+      document: root
+    } do
+      {:ok, _} = Document.rename_document(owner, root, "Projet")
+      {:ok, child} = Document.create_sub_document(owner, root.id)
+      {:ok, child} = Document.rename_document(owner, child, "Annexe budget")
+      {:ok, second} = Document.create_sub_document(owner, root.id)
+      {:ok, grandchild} = Document.create_sub_document(owner, child.id)
+      outside = Fixtures.create_document!(owner, %{title: "Budget annuel"})
+      :ok = Document.SearchIndex.sync()
+      {:ok, view, _html} = live(conn, ~p"/documents/#{child.id}")
+
+      # from the root of the tree, its documents listed in its order
+      view |> element("#search-button") |> render_click()
+      assert has_element?(view, "#search-within", "Projet")
+
+      listed =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("#search-results [role=option] a")
+        |> LazyHTML.attribute("href")
+
+      assert listed ==
+               Enum.map([root, child, grandchild, second], &"/documents/#{&1.id}")
+
+      refute has_element?(view, "#search-results a[href='/documents/#{outside.id}']")
+
+      view |> form("#search-modal-form", search: %{query: "budget"}) |> render_change()
+      render_async(view, 2_000)
+      assert has_element?(view, "#search-results a[href='/documents/#{child.id}']")
+      refute has_element?(view, "#search-results a[href='/documents/#{outside.id}']")
+
+      # removed, all the documents searched
+      view |> element("#search-clear-within") |> render_click()
+      render_async(view, 2_000)
+      refute has_element?(view, "#search-within")
+      assert has_element?(view, "#search-results a[href='/documents/#{outside.id}']")
+
+      # a document alone: all the documents at once
+      view |> element("#search-close") |> render_click()
+      render_patch(view, ~p"/documents/#{outside.id}")
+      view |> element("#search-button") |> render_click()
+      refute has_element?(view, "#search-within")
+    end
+
     test "selecting the currently open document in search closes the modal", %{
       conn: conn,
       owner: owner,

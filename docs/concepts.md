@@ -144,10 +144,14 @@ The page of a document has no sidebar: the document has the whole width (see
   browser keeps it open or closed; over it on a small one. It is the place
   to drag documents to move or reorder them.
 - **The quick search** (the magnifier in the bar, `Ctrl+K`), over the
-  document, switches to another one: it opens on the documents opened last
-  and looks through the titles, the text and the tags of all those the user
-  can read. Filters, tags and the trash are the list's ("All the
-  documents", at its foot).
+  document, looks through the titles, the text and the tags of the
+  documents the user can read. Over a document of a tree, it looks in that
+  tree first, from its highest document the user can read ("In “…”" in the
+  field, the documents of the tree listed under it in its order, each
+  sub-document under its parent); its ✕, or Backspace
+  in the empty field, widens it to all the documents. Over a document alone,
+  it opens on the documents opened last. Filters, tags and the trash are the
+  list's ("All the documents", at its foot).
 
 ## Importing
 
