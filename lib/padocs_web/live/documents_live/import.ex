@@ -3,8 +3,10 @@ defmodule PadocsWeb.DocumentsLive.Import do
   The imports of the list of the documents (`PadocsWeb.DocumentsLive`): the
   events of the `DocumentImport` hook, which converts the files in the
   browser (Markdown, HTML, text, Word, zip archives, a folder) and sends each
-  document's Yjs state. A single file imported opens; an archive opens its
-  root.
+  document's Yjs state. A file, an archive or a folder imported alone opens
+  (an archive or a folder, at its root), once the hook is done with the whole
+  choice ("open_imported"): leaving the page sooner would cut the imports
+  still running.
 
   The archive being imported is kept in the `archive_plan` assign: the id
   and the parent's of each of its documents not created yet, by key (see
@@ -21,7 +23,7 @@ defmodule PadocsWeb.DocumentsLive.Import do
   # The entries of an archive read at most, beyond its documents and images
   @max_archive_entries 20_000
 
-  @events ~w(import_document import_archive_plan import_archive_document import_archive_done import_failed)
+  @events ~w(import_document import_archive_plan import_archive_document import_archive_done import_failed open_imported)
 
   @doc "The events handled here."
   def events, do: @events
@@ -139,10 +141,29 @@ defmodule PadocsWeb.DocumentsLive.Import do
 
     socket = put_flash(socket, if(imported > 0, do: :info, else: :error), message)
 
+    # its root, for the hook to open once the whole choice is imported
     case params["root_id"] &&
            Document.get_document(socket.assigns.current_user, params["root_id"]) do
-      {:ok, root} -> {:noreply, push_navigate(socket, to: ~p"/documents/#{root.id}")}
-      _ -> {:noreply, socket}
+      {:ok, root} -> {:reply, %{root_id: root.id}, socket}
+      _ -> {:reply, %{}, socket}
+    end
+  end
+
+  # The document imported alone, opened when all is done (see the hook).
+  # LiveView only carries to the next page the flash put in this very event:
+  # the report of the import, put before, is put again.
+  def handle_event("open_imported", %{"id" => id}, socket) do
+    case Document.get_document(socket.assigns.current_user, id) do
+      {:ok, document} ->
+        socket =
+          Enum.reduce(socket.assigns.flash, socket, fn {kind, message}, socket ->
+            put_flash(socket, kind, message)
+          end)
+
+        {:noreply, push_navigate(socket, to: ~p"/documents/#{document.id}")}
+
+      _ ->
+        {:noreply, socket}
     end
   end
 

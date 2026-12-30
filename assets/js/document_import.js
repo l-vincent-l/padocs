@@ -1,8 +1,10 @@
 // Hook of the file input of a document's menu: each chosen file (Markdown, HTML,
 // plain text or Word) is converted to a document by BlockNote, in the browser, and its
-// Yjs state sent to the server, which creates the document. One imported file
-// is opened. A zip is imported as a tree of documents (see archive_import.js),
-// and so is a folder, chosen by an input with `webkitdirectory`.
+// Yjs state sent to the server, which creates the document. A zip is imported
+// as a tree of documents (see archive_import.js), and so is a folder, chosen
+// by an input with `webkitdirectory`. One file, zip or folder imported alone
+// is opened once done (`open_imported`, the server checking it): leaving the
+// page sooner would cut the imports still running.
 // The BlockNote bundle is only loaded on the first import.
 import {toBase64} from "./base64"
 import {importArchive, importFolder} from "./archive_import"
@@ -26,29 +28,32 @@ export const DocumentImport = {
     const trigger = card?.querySelector("[aria-expanded]")
     if (trigger) this.js().setAttribute(trigger, "aria-expanded", "false")
     this.js().setAttribute(card, "aria-busy", "true")
+    // the documents to open: each file's, each zip's or the folder's root
     const ids = []
+    const folder = this.el.hasAttribute("webkitdirectory")
 
     try {
       const {toYjsState} = await import("./blocknote/convert")
 
-      if (this.el.hasAttribute("webkitdirectory")) {
-        await importFolder(this, files, {toYjsState, uploadFile})
-        return
-      }
-
-      for (const file of files) {
-        if (/\.zip$/i.test(file.name)) {
-          await importArchive(this, file, {toYjsState, uploadFile})
-        } else {
-          const reply = await this.importFile(file, toYjsState)
-          if (reply.id) ids.push(reply.id)
+      if (folder) {
+        const reply = await importFolder(this, files, {toYjsState, uploadFile})
+        if (reply?.root_id) ids.push(reply.root_id)
+      } else {
+        for (const file of files) {
+          const reply = /\.zip$/i.test(file.name)
+            ? await importArchive(this, file, {toYjsState, uploadFile})
+            : await this.importFile(file, toYjsState)
+          const id = reply?.root_id || reply?.id
+          if (id) ids.push(id)
         }
       }
     } finally {
       this.js().removeAttribute(card, "aria-busy")
     }
 
-    if (files.length === 1 && ids.length === 1) this.js().navigate(`/documents/${ids[0]}`)
+    if ((folder || files.length === 1) && ids.length === 1) {
+      this.pushEvent("open_imported", {id: ids[0]})
+    }
   },
 
   async importFile(file, toYjsState) {

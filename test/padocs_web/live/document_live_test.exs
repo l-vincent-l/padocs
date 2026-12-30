@@ -1280,25 +1280,39 @@ defmodule PadocsWeb.DocumentLiveTest do
     end
 
     test "when done, reports what was imported and opens the root",
-         %{conn: conn, user: user, view: view} do
+         %{user: user, view: view} do
       root = Fixtures.create_document!(user, %{title: "Coffre"})
 
-      assert {:error, {:live_redirect, %{to: to}}} =
-               result =
-               render_hook(view, "import_archive_done", %{
-                 "name" => "Coffre.zip",
-                 "root_id" => root.id,
-                 "imported" => 12,
-                 "left_out" => 3,
-                 "copied_images" => 1
-               })
+      # its root, for the hook, which goes on with the other files chosen
+      html =
+        render_hook(view, "import_archive_done", %{
+          "name" => "Coffre.zip",
+          "root_id" => root.id,
+          "imported" => 12,
+          "left_out" => 3,
+          "copied_images" => 1
+        })
 
-      assert to == ~p"/documents/#{root.id}"
-      {:ok, _view, html} = follow_redirect(result, log_in(conn, user))
-
+      assert_reply(view, %{root_id: root_id})
+      assert root_id == root.id
       assert html =~ "12 documents importés"
       assert html =~ "3 fichiers laissés de côté"
       assert html =~ "1 image externe copiée"
+
+      # opened once all is done, if it was imported alone, the report kept
+      assert {:error, {:live_redirect, %{to: to}}} =
+               result = render_hook(view, "open_imported", %{"id" => root.id})
+
+      assert to == ~p"/documents/#{root.id}"
+      {:ok, _view, html} = follow_redirect(result, log_in(build_conn(), user))
+      assert html =~ "12 documents importés"
+    end
+
+    test "only a document the user can read is opened after an import", %{view: view} do
+      other = Fixtures.create_document!(register_user(), %{title: "Pas à moi"})
+
+      render_hook(view, "open_imported", %{"id" => other.id})
+      assert has_element?(view, "#new-document-group")
     end
   end
 
