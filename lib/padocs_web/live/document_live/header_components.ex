@@ -252,7 +252,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
             "group/state inline-flex h-7 w-7 cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-(--color-border) bg-(--color-surface-subtle) font-mono text-[10.5px] uppercase tracking-wider text-base-content/75 transition-colors md:w-auto md:px-2",
             "hover:border-(--color-border-strong) hover:bg-base-100 hover:text-base-content",
             "data-[state=offline]:border-warning data-[state=offline]:bg-warning/25 data-[state=offline]:text-base-content",
-            "data-[state=server_down]:border-error data-[state=server_down]:bg-error/15 data-[state=server_down]:text-error"
+            "data-[state=server-down]:border-error data-[state=server-down]:bg-error/15 data-[state=server-down]:text-error"
           ]}
         >
           <span
@@ -260,7 +260,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
               "size-1.5 shrink-0 rounded-full bg-success",
               "group-data-[state=syncing]/state:bg-base-content/50 group-data-[state=syncing]/state:motion-safe:animate-pulse",
               "group-data-[state=offline]/state:bg-warning",
-              "group-data-[state=server_down]/state:bg-error"
+              "group-data-[state=server-down]/state:bg-error"
             ]}
             aria-hidden="true"
           ></span>
@@ -268,7 +268,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
             <span class="hidden group-data-[state=synced]/state:inline">{gettext("Synced")}</span>
             <span class="hidden group-data-[state=syncing]/state:inline">{gettext("Syncing…")}</span>
             <span class="hidden group-data-[state=offline]/state:inline">{gettext("Offline")}</span>
-            <span class="hidden group-data-[state=server_down]/state:inline">
+            <span class="hidden group-data-[state=server-down]/state:inline">
               {gettext("Server down")}
             </span>
           </span>
@@ -497,7 +497,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         <div class="h-4 w-2/3 rounded-[2px] bg-base-300"></div>
       </div>
       <div data-editor hidden></div>
-      <%!-- Bottom toast shown only for offline / server_down states where a
+      <%!-- Bottom toast shown only for offline / server-down states where a
            longer message helps; healthy & syncing states live in the header
            sync pill (see assets/js/blocknote/sync_status.js). --%>
       <div
@@ -512,14 +512,14 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
           "bg-base-100 text-base-content transition duration-200 ease-out",
           "data-[state=hidden]:translate-y-3 data-[state=hidden]:opacity-0",
           "data-[state=offline]:border-warning data-[state=offline]:bg-warning data-[state=offline]:text-warning-content",
-          "data-[state=server_down]:border-error data-[state=server_down]:bg-error data-[state=server_down]:text-error-content"
+          "data-[state=server-down]:border-error data-[state=server-down]:bg-error data-[state=server-down]:text-error-content"
         ]}
       >
         <span class="hidden items-center gap-2 group-data-[state=offline]:inline-flex">
           <.icon name="hero-signal-slash" class="size-4 shrink-0" />
           {gettext("Offline — your edits are kept on this device")}
         </span>
-        <span class="hidden items-center gap-2 group-data-[state=server_down]:inline-flex">
+        <span class="hidden items-center gap-2 group-data-[state=server-down]:inline-flex">
           <.icon name="hero-exclamation-triangle" class="size-4 shrink-0" />
           {gettext("The server does not answer, trying again soon")}
         </span>
