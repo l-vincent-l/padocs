@@ -160,8 +160,8 @@ defmodule PadocsWeb.DocumentsLive do
   def mount(_params, _session, socket),
     do: {:ok, assign(socket, page_title: gettext("Documents"), archive_plan: %{})}
 
-  # The filter is only read on the way in: the search keeps the one picked
-  # afterwards.
+  # The filter is read on the way in; the search keeps the one picked
+  # afterwards, and tells it to be put in the address (:search_filters).
   def handle_params(params, uri, socket) do
     scope =
       case params do
@@ -196,6 +196,21 @@ defmodule PadocsWeb.DocumentsLive do
 
   # Restored from the trash (see SearchModal), whose message only the page
   # can show.
+  def handle_info({:search_filters, scope, tag}, socket),
+    do: {:noreply, push_patch(socket, to: documents_path(scope, tag), replace: true)}
+
   def handle_info({:document_restored, message}, socket),
     do: {:noreply, put_flash(socket, :info, message)}
+
+  # The address of the list with `scope` and `tag`, read by handle_params/3
+  defp documents_path(scope, tag) do
+    params =
+      case scope do
+        nil -> []
+        :trash -> [search: "trash"]
+        scope -> [scope: scope]
+      end ++ if(tag, do: [tag: tag.id], else: [])
+
+    if params == [], do: ~p"/documents", else: ~p"/documents?#{params}"
+  end
 end

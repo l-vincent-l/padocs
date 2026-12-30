@@ -41,6 +41,33 @@ defmodule PadocsWeb.DocumentsLiveTest do
            )
   end
 
+  test "the filters picked go in the address, which the preferences come back to",
+       %{conn: conn, user: user} do
+    document = Fixtures.create_document!(user, %{title: "Tarte"})
+    {:ok, tag} = Document.add_tag(user, document.id, "Recettes")
+    {:ok, view, _html} = live(conn, ~p"/documents")
+    preferences = "#header-preferences-link[href='/preferences?return_to="
+
+    view |> element("#search-scope-own") |> render_click()
+    assert_patch(view, ~p"/documents?scope=own")
+    assert has_element?(view, preferences <> "%2Fdocuments%3Fscope%3Down']")
+
+    view |> element("#search-tag-#{tag.id}") |> render_click()
+    assert_patch(view, ~p"/documents?scope=own&tag=#{tag.id}")
+
+    view |> element("#search-clear-scope") |> render_click()
+    assert_patch(view, ~p"/documents?tag=#{tag.id}")
+
+    view |> element("#search-clear-tag") |> render_click()
+    assert_patch(view, ~p"/documents")
+    assert has_element?(view, preferences <> "%2Fdocuments']")
+
+    # both read again on the way in
+    {:ok, view, _html} = live(conn, ~p"/documents?scope=own&tag=#{tag.id}")
+    assert has_element?(view, "#search-active-scope")
+    assert has_element?(view, "#search-active-tag")
+  end
+
   test "lists the user's documents, or those shared with them", %{conn: conn, user: user} do
     other = Fixtures.confirmed_user()
     own = Fixtures.create_document!(user, %{title: "Mine"})

@@ -73,8 +73,8 @@ defmodule PadocsWeb.SearchModal do
      |> stream(:results, [])}
   end
 
-  # The first update can bring `initial_tag`, a tag picked on the page, or
-  # `initial_scope`, e.g. :trash from a link: the modal opens filtered by it.
+  # The first update can bring `initial_tag`, a tag picked on the page, and
+  # `initial_scope`, e.g. :trash from a link: the modal opens filtered by them.
   # Later ones bring them again, ignored.
   def update(assigns, socket) do
     {tag, assigns} = Map.pop(assigns, :initial_tag)
@@ -86,7 +86,8 @@ defmodule PadocsWeb.SearchModal do
         {:ok, socket}
 
       tag ->
-        {:ok, socket |> assign(initialized?: true) |> put_tag(tag)}
+        scope = if scope in @scope_names, do: scope
+        {:ok, socket |> assign(initialized?: true, scope: scope) |> put_tag(tag)}
 
       scope in @scope_names ->
         {:ok, socket |> assign(initialized?: true, scope: scope) |> search("")}
@@ -480,7 +481,8 @@ defmodule PadocsWeb.SearchModal do
          socket
          |> assign(scope: scope, scope_limit: @scope_limit)
          |> push_event("search:clear", %{})
-         |> search("")}
+         |> search("")
+         |> filters_changed()}
     end
   end
 
@@ -493,7 +495,8 @@ defmodule PadocsWeb.SearchModal do
     {:noreply,
      socket
      |> assign(scope: nil)
-     |> search(socket.assigns.form[:query].value)}
+     |> search(socket.assigns.form[:query].value)
+     |> filters_changed()}
   end
 
   def handle_event("restore", %{"id" => id}, socket) do
@@ -535,7 +538,7 @@ defmodule PadocsWeb.SearchModal do
 
       tag ->
         Document.record_tag_search(socket.assigns.user, tag.id)
-        {:noreply, socket |> push_event("search:clear", %{}) |> put_tag(tag)}
+        {:noreply, socket |> push_event("search:clear", %{}) |> put_tag(tag) |> filters_changed()}
     end
   end
 
@@ -548,7 +551,7 @@ defmodule PadocsWeb.SearchModal do
 
       tag ->
         Document.record_tag_search(socket.assigns.user, tag.id)
-        {:noreply, socket |> push_event("search:clear", %{}) |> put_tag(tag)}
+        {:noreply, socket |> push_event("search:clear", %{}) |> put_tag(tag) |> filters_changed()}
     end
   end
 
@@ -561,13 +564,23 @@ defmodule PadocsWeb.SearchModal do
     {:noreply,
      socket
      |> assign(tag: nil)
-     |> search(socket.assigns.form[:query].value)}
+     |> search(socket.assigns.form[:query].value)
+     |> filters_changed()}
   end
 
   # Filters by `tag`, the field emptied: every document carrying it. A query
   # then searches among them in the index, which follows the tags put a few
   # seconds later.
   defp put_tag(socket, tag), do: socket |> assign(tag: tag) |> search("")
+
+  # On the list's page, the filters picked go to the LiveView, which keeps
+  # them in the address: a reload, "back" or the preferences find them again.
+  defp filters_changed(%{assigns: %{layout: :page, scope: scope, tag: tag}} = socket) do
+    send(self(), {:search_filters, scope, tag})
+    socket
+  end
+
+  defp filters_changed(socket), do: socket
 
   # The tags offered under the empty field: the 4 most searched, "…" showing
   # whether there are others; or all of them, by label.
