@@ -37,6 +37,10 @@ defmodule PadocsWeb.Layouts do
     doc:
       "when true, the page has no header: it has its own bar, with the way back to the documents and to the preferences (the document's page)"
 
+  attr :return_to, :string,
+    default: nil,
+    doc: "the address the preferences come back to, from the header's link (the page itself)"
+
   attr :documents_page, :boolean,
     default: false,
     doc: "whether the page is the list of the documents, where the logo leads"
@@ -66,7 +70,12 @@ defmodule PadocsWeb.Layouts do
           <li :if={@current_user}>
             <.link
               id="header-preferences-link"
-              navigate={~p"/preferences"}
+              navigate={
+                if(@return_to,
+                  do: ~p"/preferences?#{[return_to: @return_to]}",
+                  else: ~p"/preferences"
+                )
+              }
               title={gettext("Preferences")}
               class="flex items-center gap-1.5 hover:underline"
             >

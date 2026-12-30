@@ -35,7 +35,10 @@ defmodule PadocsWeb.DocumentsLiveTest do
              ~s(#results-#{second.id} a[href="/documents/#{second.id}"][data-phx-link="redirect"])
            )
 
-    assert has_element?(view, "#header-preferences-link[href='/preferences']")
+    assert has_element?(
+             view,
+             ~s(#header-preferences-link[href="/preferences?return_to=%2Fdocuments"])
+           )
   end
 
   test "lists the user's documents, or those shared with them", %{conn: conn, user: user} do

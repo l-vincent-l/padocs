@@ -43,7 +43,12 @@ defmodule PadocsWeb.DocumentLiveTest do
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
 
       assert has_element?(view, "#document-top-bar #documents-link[href='/documents']")
-      assert has_element?(view, "#document-top-bar #preferences-link[href='/preferences']")
+
+      assert has_element?(
+               view,
+               ~s(#document-top-bar #account-link[href="/preferences?return_to=%2Fdocuments%2F#{document.id}"])
+             )
+
       refute has_element?(view, "#sidebar")
 
       view |> element("#search-button") |> render_click()
@@ -162,7 +167,9 @@ defmodule PadocsWeb.DocumentLiveTest do
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
       {:ok, other_view, _html} = live(log_in(build_conn(), other), ~p"/documents/#{document.id}")
 
-      assert has_element?(view, "#viewers-#{user.id}")
+      # the user is the account at the end of the bar, not a viewer
+      refute has_element?(view, "#viewers-#{user.id}")
+      assert has_element?(view, "#account-link")
       assert has_element?(view, "#viewers-#{other.id}")
 
       # the leave is handled asynchronously by the Presence tracker
@@ -202,17 +209,6 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#documents-#{other.id}")
     end
 
-    test "creating a document from the + menu opens it", %{conn: conn, user: user} do
-      document = Fixtures.create_document!(user, %{title: "Notes"})
-      {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
-
-      view |> element("#new-document") |> render_click()
-      assert "/documents/" <> id = assert_patch(view)
-
-      assert has_element?(view, "#document-editor-#{id}")
-      assert has_element?(view, "#documents-#{id} > div.menu-active")
-    end
-
     test "switching documents moves the editor, the active item and the viewer",
          %{conn: conn, user: user} do
       first = Fixtures.create_document!(user, %{title: "First"})
@@ -226,7 +222,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#document-editor-#{first.id}")
       assert has_element?(view, "#documents-#{second.id} > div.menu-active")
       refute has_element?(view, "#documents-#{first.id}")
-      assert has_element?(view, "#viewers-#{user.id}")
+      assert PadocsWeb.Presence.list_users("viewers:#{second.id}") != []
       assert PadocsWeb.Presence.list_users("viewers:#{first.id}") == []
     end
 
@@ -544,7 +540,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       refute has_element?(view, "#documents-#{sibling.id}")
     end
 
-    test "opens on demand, from the bar or the breadcrumb, by the TreePanel hook",
+    test "opens on demand, from the breadcrumb, by the TreePanel hook",
          %{conn: conn, user: user} do
       parent = Fixtures.create_document!(user, %{title: "Projet"})
       {:ok, child} = Document.create_sub_document(user, parent.id)
@@ -552,10 +548,8 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       assert has_element?(view, "#workspace[phx-hook]")
 
-      assert has_element?(
-               view,
-               ~s(#tree-toggle[data-tree-toggle][aria-controls="tree-panel"][aria-expanded="false"])
-             )
+      # no button of its own in the bar: the breadcrumb's menus and Ctrl+\\
+      refute has_element?(view, "#document-top-bar [data-tree-toggle]")
 
       assert has_element?(view, "#tree-panel #tree-panel-close[data-tree-toggle]")
       assert has_element?(view, "#tree-backdrop[data-tree-toggle]")
@@ -579,31 +573,24 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert_push_event(view, "close_tree_overlay", %{})
     end
 
-    test "the + menu creates or imports, a sub-document only for an editor", %{conn: conn} do
+    test "the ⋯ menu creates a sub-document, for an editor only", %{conn: conn} do
       owner = register_user()
       viewer = register_user()
       document = Fixtures.create_document!(owner, %{title: "Notes"})
       Fixtures.share!(owner, document, viewer, :viewer)
 
       {:ok, view, _html} = live(log_in(conn, owner), ~p"/documents/#{document.id}")
+      refute has_element?(view, "#document-top-bar #new-document-group")
+      view |> element("#document-actions-menu #new-sub-document") |> render_click()
 
-      assert has_element?(view, "#document-top-bar #new-document-group[data-import]")
+      [child] =
+        Padocs.SqliteRepo.all(from d in Document.Document, where: d.parent_id == ^document.id)
 
-      assert has_element?(
-               view,
-               "#new-document-more[aria-expanded=false][aria-controls=new-document-menu]"
-             )
-
-      assert has_element?(view, "#new-document-menu[data-import-menu]")
-      assert has_element?(view, "#new-document")
-      assert has_element?(view, "#new-sub-document")
-      assert has_element?(view, "#import-files")
-      assert has_element?(view, "#import-folder-files")
+      assert_patch(view, ~p"/documents/#{child.id}")
 
       {:ok, viewer_view, _html} =
         live(log_in(build_conn(), viewer), ~p"/documents/#{document.id}")
 
-      assert has_element?(viewer_view, "#new-document")
       refute has_element?(viewer_view, "#new-sub-document")
     end
 
@@ -1069,11 +1056,11 @@ defmodule PadocsWeb.DocumentLiveTest do
     end
   end
 
+  # The imports are on the list of the documents (see DocumentsLive.Import).
   describe "import" do
     setup %{conn: conn} do
       user = register_user()
-      document = Fixtures.create_document!(user, %{title: "Notes"})
-      {:ok, view, _html} = live(log_in(conn, user), ~p"/documents/#{document.id}")
+      {:ok, view, _html} = live(log_in(conn, user), ~p"/documents")
       %{user: user, view: view}
     end
 
@@ -1082,7 +1069,8 @@ defmodule PadocsWeb.DocumentLiveTest do
 
     test "the menu beside New document offers a file input and a folder input to the hook",
          %{view: view} do
-      assert has_element?(view, "#new-document-more[aria-controls=new-document-menu]")
+      assert has_element?(view, "#new-document-group[data-import] #documents-new")
+      assert has_element?(view, "#import-menu-button[aria-controls=new-document-menu]")
 
       assert has_element?(
                view,
@@ -1160,8 +1148,7 @@ defmodule PadocsWeb.DocumentLiveTest do
   describe "archive import" do
     setup %{conn: conn} do
       user = register_user()
-      document = Fixtures.create_document!(user, %{title: "Notes"})
-      {:ok, view, _html} = live(log_in(conn, user), ~p"/documents/#{document.id}")
+      {:ok, view, _html} = live(log_in(conn, user), ~p"/documents")
       %{user: user, view: view}
     end
 
@@ -1271,23 +1258,26 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert {:error, :not_found} = Padocs.Files.get_readable(user, image.id)
     end
 
-    test "when done, reports what was imported and opens the root", %{user: user, view: view} do
+    test "when done, reports what was imported and opens the root",
+         %{conn: conn, user: user, view: view} do
       root = Fixtures.create_document!(user, %{title: "Coffre"})
 
-      html =
-        render_hook(view, "import_archive_done", %{
-          "name" => "Coffre.zip",
-          "root_id" => root.id,
-          "imported" => 12,
-          "left_out" => 3,
-          "copied_images" => 1
-        })
+      assert {:error, {:live_redirect, %{to: to}}} =
+               result =
+               render_hook(view, "import_archive_done", %{
+                 "name" => "Coffre.zip",
+                 "root_id" => root.id,
+                 "imported" => 12,
+                 "left_out" => 3,
+                 "copied_images" => 1
+               })
+
+      assert to == ~p"/documents/#{root.id}"
+      {:ok, _view, html} = follow_redirect(result, log_in(conn, user))
 
       assert html =~ "12 documents importés"
       assert html =~ "3 fichiers laissés de côté"
       assert html =~ "1 image externe copiée"
-      assert_patch(view, ~p"/documents/#{root.id}")
-      assert_push_event(view, "close_tree_overlay", %{})
     end
   end
 

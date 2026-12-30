@@ -107,6 +107,7 @@ msgid "Attempting to reconnect"
 msgstr ""
 
 #: lib/padocs_web/live/document_live/panel_components.ex
+#: lib/padocs_web/live/preferences_live.ex
 #, elixir-autogen, elixir-format
 msgid "Back to the document"
 msgstr ""
@@ -368,7 +369,6 @@ msgstr ""
 msgid "My documents"
 msgstr ""
 
-#: lib/padocs_web/live/document_live/navigation_components.ex
 #: lib/padocs_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
 msgid "New document"
@@ -930,27 +930,27 @@ msgstr ""
 msgid "via a parent document"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/documents_live/import.ex
 #, elixir-autogen, elixir-format
 msgid "“%{name}” could not be imported"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/documents_live/import.ex
 #, elixir-autogen, elixir-format
 msgid "“%{name}” could not be read"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/documents_live/import.ex
 #, elixir-autogen, elixir-format
 msgid "“%{name}” is too large (%{max} MB at most)"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/documents_live/import.ex
 #, elixir-autogen, elixir-format
 msgid "“%{title}” imported"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/documents_live/import.ex
 #, elixir-autogen, elixir-format
 msgid "“%{title}” imported, without its image"
 msgid_plural "“%{title}” imported, without its %{count} images"
@@ -1014,7 +1014,6 @@ msgid "Light"
 msgstr ""
 
 #: lib/padocs_web/components/layouts.ex
-#: lib/padocs_web/live/document_live.ex
 #: lib/padocs_web/live/preferences_live.ex
 #, elixir-autogen, elixir-format
 msgid "Preferences"
@@ -1105,36 +1104,36 @@ msgstr ""
 msgid "Path to the document"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/documents_live/import.ex
 #, elixir-autogen, elixir-format
 msgid "%{count} file left out"
 msgid_plural "%{count} files left out"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/documents_live/import.ex
 #, elixir-autogen, elixir-format
 msgid "“%{name}”: %{count} document imported"
 msgid_plural "“%{name}”: %{count} documents imported"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/padocs_web/live/document_live/navigation_components.ex
+#: lib/padocs_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
 msgid "An Obsidian vault, a Logseq graph…"
 msgstr ""
 
-#: lib/padocs_web/live/document_live/navigation_components.ex
+#: lib/padocs_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
 msgid "Import a folder…"
 msgstr ""
 
-#: lib/padocs_web/live/document_live/navigation_components.ex
+#: lib/padocs_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
 msgid "Import files…"
 msgstr ""
 
-#: lib/padocs_web/live/document_live/navigation_components.ex
+#: lib/padocs_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
 msgid "Markdown, HTML, text, Word or zip"
 msgstr ""
@@ -1149,14 +1148,14 @@ msgstr ""
 msgid "Show more"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/documents_live/import.ex
 #, elixir-autogen, elixir-format
 msgid "%{count} external image copied"
 msgid_plural "%{count} external images copied"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/padocs_web/live/document_live.ex
+#: lib/padocs_web/live/documents_live/import.ex
 #, elixir-autogen, elixir-format
 msgid "%{count} external image not reachable, left as a link"
 msgid_plural "%{count} external images not reachable, left as links"
@@ -1243,11 +1242,6 @@ msgstr ""
 msgid "Last update"
 msgstr ""
 
-#: lib/padocs_web/live/document_live/navigation_components.ex
-#, elixir-autogen, elixir-format
-msgid "New or import"
-msgstr ""
-
 #: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
 msgid "Offline"
@@ -1271,16 +1265,6 @@ msgstr ""
 #: lib/padocs_web/live/preferences_live.ex
 #, elixir-autogen, elixir-format
 msgid "The colors of the interface, kept in this browser."
-msgstr ""
-
-#: lib/padocs_web/live/document_live.ex
-#, elixir-autogen, elixir-format
-msgid "Tree"
-msgstr ""
-
-#: lib/padocs_web/live/document_live/navigation_components.ex
-#, elixir-autogen, elixir-format
-msgid "Under “%{title}”"
 msgstr ""
 
 #: lib/padocs_web/live/document_live/header_components.ex
@@ -1351,12 +1335,17 @@ msgstr ""
 msgid "Show in the tree"
 msgstr ""
 
-#: lib/padocs_web/live/document_live.ex
-#, elixir-autogen, elixir-format
-msgid "Tree (Ctrl+\\)"
-msgstr ""
-
 #: lib/padocs_web/live/search_modal.ex
 #, elixir-autogen, elixir-format
 msgid "↑ ↓ to choose · Enter to open"
+msgstr ""
+
+#: lib/padocs_web/live/documents_live.ex
+#, elixir-autogen, elixir-format
+msgid "Import"
+msgstr ""
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Preferences (%{email})"
 msgstr ""

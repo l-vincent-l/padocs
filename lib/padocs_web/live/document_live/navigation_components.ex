@@ -1,138 +1,13 @@
 defmodule PadocsWeb.DocumentLive.NavigationComponents do
   @moduledoc """
   The ways around a document of `PadocsWeb.DocumentLive` other than its
-  breadcrumb: the "+" menu (a new document, a sub-document, an import), and
-  the panel of its tree, opened on demand to see the whole of it and to
+  breadcrumb: the panel of its tree, opened on demand to see the whole of it and to
   reorganize it by drag and drop (the `.DocumentTree` colocated hook). The
   lists of the documents are a page of their own, `PadocsWeb.DocumentsLive`.
   """
   use PadocsWeb, :html
 
   alias Padocs.Document.Policy
-
-  attr :document, :any, required: true
-  attr :can_edit?, :boolean, required: true
-
-  @doc "The \"+\" button of the bar, and its menu: create or import."
-  def new_document_menu(assigns) do
-    ~H"""
-    <div
-      id="new-document-group"
-      data-import
-      class="group/import relative flex justify-center aria-busy:pointer-events-none"
-      phx-click-away={hide_new_menu()}
-    >
-      <button
-        id="new-document-more"
-        type="button"
-        aria-haspopup="true"
-        aria-expanded="false"
-        aria-controls="new-document-menu"
-        aria-label={gettext("New or import")}
-        title={gettext("New or import")}
-        phx-click={toggle_new_menu()}
-        class={[
-          "flex size-7 cursor-pointer items-center justify-center rounded-[3px] border border-(--color-border-strong) bg-base-100 text-base-content transition-colors",
-          "hover:border-primary hover:bg-primary hover:text-primary-content",
-          "aria-expanded:border-primary aria-expanded:bg-primary aria-expanded:text-primary-content"
-        ]}
-      >
-        <.icon name="hero-plus" class="size-4 group-aria-busy/import:hidden" />
-        <span class="loading loading-spinner loading-xs hidden group-aria-busy/import:inline-block"></span>
-      </button>
-
-      <ul
-        id="new-document-menu"
-        data-import-menu
-        aria-labelledby="new-document-more"
-        phx-window-keydown={hide_new_menu()}
-        phx-key="Escape"
-        class="absolute top-[calc(100%+6px)] right-0 z-50 hidden w-60 rounded-[4px] border border-(--color-border-strong) bg-base-100 p-1 shadow-pop"
-      >
-        <li>
-          <button
-            id="new-document"
-            type="button"
-            phx-click={hide_new_menu() |> JS.push("new_document")}
-            class="flex w-full cursor-pointer items-center gap-2.5 rounded-[3px] px-2.5 py-2 text-left text-[13px] transition-colors hover:bg-base-200"
-          >
-            <.icon name="hero-document-plus" class="size-4 shrink-0 text-base-content/75" />
-            <span>{gettext("New document")}</span>
-          </button>
-        </li>
-        <li :if={@document && @can_edit?}>
-          <button
-            id="new-sub-document"
-            type="button"
-            phx-click={
-              hide_new_menu()
-              |> JS.push("new_sub_document", value: %{id: @document.id})
-            }
-            class="flex w-full cursor-pointer items-start gap-2.5 rounded-[3px] px-2.5 py-2 text-left text-[13px] transition-colors hover:bg-base-200"
-          >
-            <.icon
-              name="hero-bars-3-bottom-left"
-              class="mt-0.5 size-4 shrink-0 text-base-content/75"
-            />
-            <span class="min-w-0">
-              <span class="block">{gettext("New sub-document")}</span>
-              <span class="block truncate font-mono text-[10.5px] text-base-content/65">
-                {gettext("Under “%{title}”", title: @document.title || gettext("Untitled"))}
-              </span>
-            </span>
-          </button>
-        </li>
-        <li class="my-1 h-px bg-(--color-border)" aria-hidden="true"></li>
-        <li>
-          <label
-            id="import-document"
-            class="flex cursor-pointer items-start gap-2.5 rounded-[3px] px-2.5 py-2 text-[13px] transition-colors hover:bg-base-200 focus-within:bg-base-200"
-          >
-            <.icon
-              name="hero-arrow-up-tray"
-              class="mt-0.5 size-4 shrink-0 text-base-content/75"
-            />
-            <span>
-              {gettext("Import files…")}
-              <span class="block font-mono text-[10.5px] text-base-content/65">
-                {gettext("Markdown, HTML, text, Word or zip")}
-              </span>
-            </span>
-            <input
-              id="import-files"
-              type="file"
-              multiple
-              accept=".md,.markdown,.txt,.html,.htm,.docx,.zip,application/zip,text/markdown,text/plain,text/html,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              phx-hook="DocumentImport"
-              class="sr-only"
-            />
-          </label>
-        </li>
-        <li>
-          <label
-            id="import-folder"
-            class="flex cursor-pointer items-start gap-2.5 rounded-[3px] px-2.5 py-2 text-[13px] transition-colors hover:bg-base-200 focus-within:bg-base-200"
-          >
-            <.icon name="hero-folder" class="mt-0.5 size-4 shrink-0 text-base-content/75" />
-            <span>
-              {gettext("Import a folder…")}
-              <span class="block font-mono text-[10.5px] text-base-content/65">
-                {gettext("An Obsidian vault, a Logseq graph…")}
-              </span>
-            </span>
-            <input
-              id="import-folder-files"
-              type="file"
-              webkitdirectory
-              phx-hook="DocumentImport"
-              class="sr-only"
-            />
-          </label>
-        </li>
-      </ul>
-    </div>
-    """
-  end
 
   attr :current_user, :map, required: true
   attr :document, :any, required: true
@@ -572,23 +447,4 @@ defmodule PadocsWeb.DocumentLive.NavigationComponents do
   end
 
   defp blank?(title), do: is_nil(title) or String.trim(title) == ""
-
-  defp toggle_new_menu do
-    JS.toggle(
-      to: "#new-document-menu",
-      in:
-        {"transition ease-out duration-100", "opacity-0 -translate-y-1",
-         "opacity-100 translate-y-0"},
-      out: {"transition ease-in duration-75", "opacity-100", "opacity-0"}
-    )
-    |> JS.toggle_attribute({"aria-expanded", "true", "false"}, to: "#new-document-more")
-  end
-
-  defp hide_new_menu do
-    JS.hide(
-      to: "#new-document-menu",
-      transition: {"transition ease-in duration-75", "opacity-100", "opacity-0"}
-    )
-    |> JS.set_attribute({"aria-expanded", "false"}, to: "#new-document-more")
-  end
 end

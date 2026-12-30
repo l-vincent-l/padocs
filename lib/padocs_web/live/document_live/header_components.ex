@@ -48,7 +48,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
       phx-hook=".Breadcrumb"
       aria-label={gettext("Path to the document")}
       class={[
-        "flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-[12.5px] text-base-content/65 [scrollbar-width:none]",
+        "flex min-w-0 flex-initial items-center gap-0.5 overflow-x-auto text-[12.5px] text-base-content/65 [scrollbar-width:none]",
         "data-[scrolled]:[mask-image:linear-gradient(to_right,transparent,black_1.5rem)]"
       ]}
     >
@@ -232,13 +232,15 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
 
   attr :last_update, :any, required: true
 
-  # Live sync status badge in the top header (driven by sync_status.js via
-  # `[data-sync-indicator]`). The button itself lives inside a
+  # The state of the document's sync, right after its path in the bar: a
+  # quiet text while all is well, a tinted badge when offline or the server
+  # is down (driven by sync_status.js via `[data-sync-indicator]`). A click
+  # opens the history. The button itself lives inside a
   # `phx-update="ignore"` wrapper so LiveView patches never overwrite its live
   # `data-state`, while the sibling tooltip stays reactive for `@last_update`.
   def sync_indicator(assigns) do
     ~H"""
-    <div class="group/sync relative inline-flex">
+    <div class="group/sync relative inline-flex shrink-0">
       <span id="sync-pill-box" phx-update="ignore" class="inline-flex">
         <button
           id="sync-pill"
@@ -249,10 +251,10 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
           phx-click="open_history"
           aria-describedby="last-update"
           class={[
-            "group/state inline-flex h-7 w-7 cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-(--color-border) bg-(--color-surface-subtle) font-mono text-[10.5px] uppercase tracking-wider text-base-content/75 transition-colors md:w-auto md:px-2",
-            "hover:border-(--color-border-strong) hover:bg-base-100 hover:text-base-content",
-            "data-[state=offline]:border-warning data-[state=offline]:bg-warning/25 data-[state=offline]:text-base-content",
-            "data-[state=server-down]:border-error data-[state=server-down]:bg-error/15 data-[state=server-down]:text-error"
+            "group/state inline-flex h-7 min-w-5 cursor-pointer items-center justify-center gap-1.5 rounded-[3px] px-1 text-[12px] whitespace-nowrap text-base-content/65 transition-colors md:px-1.5",
+            "decoration-dotted underline-offset-4 hover:text-base-content hover:underline",
+            "data-[state=offline]:bg-warning/25 data-[state=offline]:text-base-content",
+            "data-[state=server-down]:bg-error/15 data-[state=server-down]:text-error"
           ]}
         >
           <span
@@ -277,13 +279,13 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
       <div
         id="sync-tooltip"
         class={[
-          "pointer-events-none absolute top-full right-0 z-40 pt-1.5",
+          "pointer-events-none absolute top-full left-0 z-40 pt-1.5 max-md:fixed max-md:inset-x-2 max-md:top-11",
           "translate-y-[-3px] opacity-0 transition duration-150 ease-out",
           "group-hover/sync:pointer-events-auto group-hover/sync:translate-y-0 group-hover/sync:opacity-100",
           "group-focus-within/sync:pointer-events-auto group-focus-within/sync:translate-y-0 group-focus-within/sync:opacity-100"
         ]}
       >
-        <div class="w-max min-w-52 rounded-[3px] border border-(--color-border-strong) bg-base-100 px-3 py-2 text-left shadow-pop">
+        <div class="min-w-52 rounded-[3px] border border-(--color-border-strong) bg-base-100 px-3 py-2 text-left shadow-pop md:w-max">
           <p id="last-update">
             <span class="block font-mono text-[10px] uppercase tracking-wider text-base-content/65">
               {gettext("Last update")}
@@ -394,6 +396,7 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
 
   attr :document, :any, required: true
   attr :can_share?, :boolean, required: true
+  attr :can_edit?, :boolean, default: false
 
   # The menu of the document's actions: exporting it, history, and for its owner,
   # moving it and putting it in the trash (Share sits directly in the header).
@@ -421,6 +424,17 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         phx-key="Escape"
         class="absolute right-0 top-full z-40 mt-1.5 hidden w-56 rounded-[4px] border border-(--color-border-strong) bg-base-100 p-1 shadow-pop"
       >
+        <button
+          :if={@can_edit?}
+          id="new-sub-document"
+          type="button"
+          role="menuitem"
+          phx-click={hide_actions() |> JS.push("new_sub_document", value: %{id: @document.id})}
+          class="flex w-full cursor-pointer items-center gap-2.5 rounded-[3px] px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-base-200 focus-visible:bg-base-200 focus-visible:outline-none"
+        >
+          <.icon name="hero-document-plus" class="size-4 shrink-0 text-base-content/70" />
+          {gettext("New sub-document")}
+        </button>
         <%= if @can_share? do %>
           <.action_item id="move-button" icon="hero-arrows-right-left" event="open_move">
             {gettext("Move to…")}

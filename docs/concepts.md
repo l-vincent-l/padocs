@@ -110,8 +110,9 @@ made without a connection are kept there and sent on reconnecting; Yjs merges
 them with the others' without conflicts. A document read through a public
 link is not kept.
 
-At the bottom of the screen, the state of the sync shows only when something
-is wrong:
+The state of the sync follows the path in the bar ("Synced", the history
+on a click); at the bottom of the screen, a message shows only when
+something is wrong:
 
 | Shown | Meaning |
 |---|---|
@@ -130,7 +131,8 @@ The page of a document has no sidebar: the document has the whole width (see
   last, the last first, and searches them all. Its filters list their own
   documents, those shared with them (the last updated first, 50 at a time:
   "Show more" lists the next ones) or their trash, and its tags the
-  documents carrying them; "New document" creates one. A tag of a document,
+  documents carrying them; "New document" creates one, and the menu beside
+  it imports (see below). A tag of a document,
   clicked, opens it on that tag.
 - **The breadcrumb**, at the top of the document, gives the path to it,
   from its highest parent. Each › after a document lists that document's
@@ -138,8 +140,7 @@ The page of a document has no sidebar: the document has the whole width (see
   the open document, "…" lists its own sub-documents, or "+" creates the
   first one. A long path scrolls sideways.
 - **The tree** of the open document, from its highest parent, opens on
-  demand (its button in the bar, "Show in the tree" in the breadcrumb's
-  menus, `Ctrl+\`): beside the document on a large screen, where the
+  demand ("Show in the tree" in the breadcrumb's menus, `Ctrl+\`): beside the document on a large screen, where the
   browser keeps it open or closed; over it on a small one. It is the place
   to drag documents to move or reorder them.
 - **The quick search** (the magnifier in the bar, `Ctrl+K`), over the
@@ -150,8 +151,8 @@ The page of a document has no sidebar: the document has the whole width (see
 
 ## Importing
 
-The "+" menu of a document's bar imports files: Markdown, HTML, text and
-Word files, each one a document, and zip archives, each one a tree of
+The menu beside "New document", on the list of the documents, imports
+files: Markdown, HTML, text and Word files, each one a document, and zip archives, each one a tree of
 documents. It also imports a folder, as a zip of it would be: browsers pick
 either files or a folder, hence two entries. The files are converted in the browser by BlockNote, the editor's
 own parser: an imported document reads as if typed in the editor, and the

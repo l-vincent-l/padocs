@@ -3,13 +3,9 @@ defmodule PadocsWeb.DocumentLive do
 
   alias Padocs.Accounts
   alias Padocs.Document
-  alias Padocs.Files
-  alias Padocs.Document.{Archive, Policy, YPersistence}
+  alias Padocs.Document.{Policy, YPersistence}
   alias PadocsWeb.DocumentLive.{HeaderComponents, NavigationComponents, PanelComponents}
   alias PadocsWeb.Presence
-
-  # The entries of an archive read at most, beyond its documents and images
-  @max_archive_entries 20_000
 
   # Bounded retries if reloading a renamed document hits a transient DB pool rejection
   @max_rename_reload_retries 3
@@ -47,27 +43,14 @@ defmodule PadocsWeb.DocumentLive do
               children={NavigationComponents.children(@documents)}
               can_edit?={@can_edit?}
             />
+            <%!-- The state of the document, beside its path: not a control --%>
+            <HeaderComponents.sync_indicator
+              :if={@document}
+              last_update={@last_update}
+            />
           </div>
 
           <div class="flex shrink-0 items-center gap-2">
-            <NavigationComponents.new_document_menu document={@document} can_edit?={@can_edit?} />
-            <%!-- On a phone, the tree opens from the breadcrumb's menus --%>
-            <button
-              :if={@document}
-              id="tree-toggle"
-              type="button"
-              data-tree-toggle
-              aria-controls="tree-panel"
-              aria-expanded="false"
-              aria-label={gettext("Tree")}
-              title={gettext("Tree (Ctrl+\\)")}
-              class={[
-                "hidden size-7 shrink-0 cursor-pointer items-center justify-center rounded-[3px] text-base-content/70 transition-colors hover:bg-base-300 hover:text-base-content sm:inline-flex",
-                "aria-expanded:bg-base-100 aria-expanded:text-base-content aria-expanded:shadow-2xs"
-              ]}
-            >
-              <.icon name="tree" class="size-4" />
-            </button>
             <button
               id="search-button"
               type="button"
@@ -79,13 +62,14 @@ defmodule PadocsWeb.DocumentLive do
             >
               <.icon name="hero-magnifying-glass" class="size-4" />
             </button>
+            <%!-- Then what is about this document only --%>
+            <span
+              class="mx-0.5 hidden h-4 w-px shrink-0 bg-(--color-border-strong) sm:block"
+              aria-hidden="true"
+            ></span>
 
-            <HeaderComponents.sync_indicator
-              :if={@document}
-              last_update={@last_update}
-            />
-
-            <%!-- People who have this document open --%>
+            <%!-- The other people who have this document open: the user is
+                 the account, at the end of the bar --%>
             <ul
               id="viewers"
               class="hidden -space-x-1 sm:flex"
@@ -94,15 +78,13 @@ defmodule PadocsWeb.DocumentLive do
             >
               <li
                 :for={{id, viewer} <- @streams.viewers}
+                :if={viewer.id != @current_user.id}
                 id={id}
                 title={viewer.email}
                 class={[
                   "flex size-6 items-center justify-center rounded-[3px] border font-mono text-[10.5px] font-medium uppercase",
                   "transition-transform duration-150 hover:z-10 hover:-translate-y-0.5",
-                  if(viewer.id == @current_user.id,
-                    do: "z-[2] border-base-content bg-base-content text-base-100",
-                    else: "border-(--color-border-strong) bg-base-100 text-base-content"
-                  )
+                  "border-(--color-border-strong) bg-base-100 text-base-content"
                 ]}
               >
                 {String.first(to_string(viewer.email))}
@@ -127,18 +109,22 @@ defmodule PadocsWeb.DocumentLive do
               :if={@document}
               document={@document}
               can_share?={@can_share?}
+              can_edit?={@can_edit?}
             />
 
-            <%!-- The preferences (the account, the language, the theme); on
-                 a phone, from the list of the documents --%>
+            <%!-- The account: its preferences, which come back here --%>
             <.link
-              id="preferences-link"
-              navigate={~p"/preferences"}
-              title={gettext("Preferences")}
-              class="hidden size-7 shrink-0 items-center justify-center rounded-[3px] text-base-content/70 no-underline transition-colors hover:bg-base-300 hover:text-base-content sm:flex"
+              id="account-link"
+              navigate={
+                ~p"/preferences?#{[return_to: if(@document, do: ~p"/documents/#{@document.id}", else: ~p"/documents")]}"
+              }
+              title={gettext("Preferences (%{email})", email: @current_user.email)}
+              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-base-content font-mono text-[11px] font-medium uppercase text-base-100 no-underline ring-offset-2 ring-offset-(--color-chrome) transition-shadow hover:ring-2 hover:ring-(--color-border-strong)"
             >
-              <.icon name="hero-cog-6-tooth" class="size-4" />
-              <span class="sr-only">{gettext("Preferences")} ({@current_user.email})</span>
+              <span aria-hidden="true">{String.first(to_string(@current_user.email))}</span>
+              <span class="sr-only">
+                {gettext("Preferences (%{email})", email: @current_user.email)}
+              </span>
             </.link>
           </div>
         </header>
@@ -308,8 +294,8 @@ defmodule PadocsWeb.DocumentLive do
           </div>
         </div>
         <script :type={Phoenix.LiveView.ColocatedHook} name=".TreePanel">
-          // Opens and closes the panel of the tree (its button in the bar, the
-          // breadcrumb's menus, Ctrl+\\): beside the sheet on a large screen,
+          // Opens and closes the panel of the tree (the breadcrumb's menus,
+          // Ctrl+\\): beside the sheet on a large screen,
           // where the choice is kept in this browser; over it on a small one,
           // closed again by Escape, the backdrop or a document picked there.
           // The attribute goes through this.js(), so that patches keep it.
@@ -326,13 +312,17 @@ defmodule PadocsWeb.DocumentLive do
               this.el.addEventListener("click", e => {
                 if (e.target.closest("[data-tree-toggle]")) this.set(!this.open)
                 else if (e.target.closest("[data-tree-open]")) {
-                  e.target.closest("[popover]")?.hidePopover()
+                  // focus goes back to the breadcrumb's button of the menu
+                  const menu = e.target.closest("[popover]")
+                  this.opener = menu && document.querySelector(`[popovertarget="${menu.id}"]`)
+                  menu?.hidePopover()
                   this.set(true)
                 } else if (e.target.closest("[data-tree-close]") && small()) this.set(false)
               })
               this.onKey = e => {
                 if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
                   e.preventDefault()
+                  if (!this.open) this.opener = document.activeElement
                   this.set(!this.open)
                 } else if (e.key === "Escape" && this.open && small()) this.set(false)
               }
@@ -348,14 +338,16 @@ defmodule PadocsWeb.DocumentLive do
               this.apply()
               if (!small()) this.save()
               if (open && small()) document.getElementById("tree-panel-close")?.focus()
-              else if (!open && inside) document.getElementById("tree-toggle")?.focus()
+              else if (!open && inside) {
+                // back to what opened it, else the start of the bar
+                const opener = this.opener?.isConnected && this.opener.checkVisibility?.() && this.opener
+                ;(opener || document.getElementById("documents-link"))?.focus()
+              }
             },
             apply() {
               const js = this.js()
               if (this.open) js.setAttribute(this.el, "data-tree-open", "")
               else js.removeAttribute(this.el, "data-tree-open")
-              const toggle = document.getElementById("tree-toggle")
-              if (toggle) js.setAttribute(toggle, "aria-expanded", String(this.open))
             },
             load() {
               try {
@@ -450,10 +442,7 @@ defmodule PadocsWeb.DocumentLive do
        # the empty documents left, deleted a few seconds later (see YPersistence)
        body_empty?: false,
        deleting: MapSet.new(),
-       deleting_tokens: %{},
-       # the archive being imported: the id and the parent's of each of its
-       # documents not created yet, by key (see "import_archive_plan")
-       archive_plan: %{}
+       deleting_tokens: %{}
      )
      |> stream(:viewers, [])
      |> stream(:members, [])
@@ -803,152 +792,6 @@ defmodule PadocsWeb.DocumentLive do
     if socket.assigns.document.id == id and is_boolean(empty),
       do: {:noreply, assign(socket, body_empty?: empty)},
       else: {:noreply, socket}
-  end
-
-  def handle_event("new_document", _params, socket) do
-    {:ok, document} = Document.create_document(socket.assigns.current_user)
-
-    {:noreply,
-     socket
-     |> list_new_document(%{document | role: :owner})
-     |> push_patch(to: ~p"/documents/#{document.id}")}
-  end
-
-  # A file converted by the DocumentImport hook: its Yjs state, in base64.
-  def handle_event("import_document", %{"name" => name, "state" => state} = params, socket)
-      when is_binary(name) and is_binary(state) do
-    title = name |> Path.rootname() |> String.trim()
-
-    with {:ok, snapshot} <- Base.decode64(state),
-         {:ok, document} <-
-           Document.import_document(
-             socket.assigns.current_user,
-             title,
-             snapshot,
-             List.wrap(params["file_ids"])
-           ) do
-      {:reply, %{id: document.id},
-       socket
-       |> list_new_document(%{document | role: :owner})
-       |> put_flash(
-         :info,
-         Enum.join(
-           [imported_message(title, params["missing_images"]) | copied_images_message(params)],
-           ", "
-         )
-       )}
-    else
-      _ ->
-        # its images, uploaded beforehand, are of no use
-        Files.discard(socket.assigns.current_user, List.wrap(params["file_ids"]))
-
-        {:reply, %{},
-         put_flash(socket, :error, gettext("“%{name}” could not be imported", name: name))}
-    end
-  end
-
-  # An archive read by the DocumentImport hook: the plan of its import (see
-  # Padocs.Document.Archive), from the paths of its entries. Each document
-  # gets its id now, for the links between them, written before they are
-  # created; the plan is kept, the hook then naming a document by its key.
-  def handle_event("import_archive_plan", %{"name" => name, "paths" => paths}, socket)
-      when is_binary(name) and is_list(paths) do
-    plan =
-      paths |> Enum.filter(&is_binary/1) |> Enum.take(@max_archive_entries) |> Archive.plan(name)
-
-    documents = for document <- plan.documents, do: Map.put(document, :id, Ecto.UUID.generate())
-    ids = Map.new(documents, &{&1.key, &1.id})
-
-    planned =
-      Map.new(documents, fn document ->
-        {document.key, %{id: document.id, parent_id: ids[document.parent]}}
-      end)
-
-    {:reply,
-     %{
-       documents: documents,
-       attachments: plan.attachments,
-       skipped:
-         for(
-           %{path: path, reason: reason} <- plan.skipped,
-           do: %{path: path, reason: to_string(reason)}
-         )
-     }, assign(socket, :archive_plan, planned)}
-  end
-
-  # A document of the plan, by its key, converted by the hook, or a folder
-  # without content: created once, with the id and under the parent the plan
-  # gave. Its front matter may give its title and tags.
-  def handle_event("import_archive_document", %{"key" => key, "title" => title} = params, socket)
-      when is_binary(title) do
-    meta = Archive.front_matter(params["front_matter"])
-    {planned, plan} = Map.pop(socket.assigns.archive_plan, key)
-    socket = assign(socket, :archive_plan, plan)
-
-    with %{id: id, parent_id: parent_id} <- planned,
-         {:ok, snapshot} <- archive_state(params["state"]),
-         {:ok, document} <-
-           Document.import_document(
-             socket.assigns.current_user,
-             meta.title || String.trim(title),
-             snapshot,
-             List.wrap(params["file_ids"]),
-             id: id,
-             parent_id: parent_id,
-             tags: meta.tags
-           ) do
-      {:reply, %{id: document.id}, list_new_document(socket, %{document | role: :owner})}
-    else
-      _ ->
-        Files.discard(socket.assigns.current_user, List.wrap(params["file_ids"]))
-        {:reply, %{}, socket}
-    end
-  end
-
-  # The archive imported: what was, and the root opened.
-  def handle_event("import_archive_done", %{"name" => name} = params, socket) do
-    socket = assign(socket, :archive_plan, %{})
-    imported = integer(params["imported"])
-    left_out = integer(params["left_out"])
-
-    message =
-      [
-        ngettext(
-          "“%{name}”: %{count} document imported",
-          "“%{name}”: %{count} documents imported",
-          imported,
-          name: name
-        ),
-        left_out > 0 &&
-          ngettext("%{count} file left out", "%{count} files left out", left_out)
-        | copied_images_message(params)
-      ]
-      |> Enum.filter(& &1)
-      |> Enum.join(", ")
-
-    socket = put_flash(socket, if(imported > 0, do: :info, else: :error), message)
-
-    case params["root_id"] &&
-           Document.get_document(socket.assigns.current_user, params["root_id"]) do
-      {:ok, root} -> {:noreply, push_patch(socket, to: ~p"/documents/#{root.id}")}
-      _ -> {:noreply, socket}
-    end
-  end
-
-  def handle_event("import_failed", %{"name" => name, "reason" => reason} = params, socket) do
-    message =
-      case reason do
-        "too_large" ->
-          gettext("“%{name}” is too large (%{max} MB at most)",
-            name: name,
-            max: megabytes(params["max_bytes"])
-          )
-
-        _ ->
-          gettext("“%{name}” could not be read", name: name)
-      end
-
-    {:reply, %{}, put_flash(socket, :error, message)}
   end
 
   def handle_event(
@@ -1383,15 +1226,6 @@ defmodule PadocsWeb.DocumentLive do
     )
   end
 
-  # A new document, shown in the tree.
-  # The state of a document of an archive, or an empty one for a folder.
-  defp archive_state(nil), do: {:ok, Yex.encode_state_as_update!(Yex.Doc.new())}
-  defp archive_state(state) when is_binary(state), do: Base.decode64(state)
-  defp archive_state(_state), do: :error
-
-  defp integer(value) when is_integer(value) and value >= 0, do: value
-  defp integer(_value), do: 0
-
   defp list_new_document(socket, document),
     do: update(socket, :documents, &Map.put(&1, document.id, document))
 
@@ -1485,40 +1319,6 @@ defmodule PadocsWeb.DocumentLive do
   # The members of the open document, by email.
   defp members(socket),
     do: Document.list_members(socket.assigns.current_user, socket.assigns.document.id)
-
-  # The images of a Word file the server refused (see convert.ts).
-  defp imported_message(title, missing) when is_integer(missing) and missing > 0,
-    do:
-      ngettext(
-        "“%{title}” imported, without its image",
-        "“%{title}” imported, without its %{count} images",
-        missing,
-        title: title
-      )
-
-  defp imported_message(title, _missing), do: gettext("“%{title}” imported", title: title)
-
-  # What became of the images an import linked on other sites: copied by the
-  # server, or left as links.
-  defp copied_images_message(params) do
-    copied = integer(params["copied_images"])
-    uncopied = integer(params["uncopied_images"])
-
-    [
-      copied > 0 &&
-        ngettext("%{count} external image copied", "%{count} external images copied", copied),
-      uncopied > 0 &&
-        ngettext(
-          "%{count} external image not reachable, left as a link",
-          "%{count} external images not reachable, left as links",
-          uncopied
-        )
-    ]
-    |> Enum.filter(& &1)
-  end
-
-  defp megabytes(bytes) when is_integer(bytes) and bytes > 0, do: div(bytes, 1_000_000)
-  defp megabytes(_bytes), do: 2
 
   defp reload_renamed_document(
          %{assigns: %{document: %{id: document_id} = document}} = socket,
