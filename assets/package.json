@@ -6,11 +6,11 @@
     "test": "node --test \"test/**/*.test.mjs\""
   },
   "dependencies": {
-    "@blocknote/core": "^0.58.0",
-    "@blocknote/mantine": "^0.58.0",
-    "@blocknote/react": "^0.58.0",
-    "@blocknote/xl-docx-exporter": "^0.58.0",
-    "@blocknote/xl-odt-exporter": "^0.58.0",
+    "@blocknote/core": "^0.59.0",
+    "@blocknote/mantine": "^0.59.0",
+    "@blocknote/react": "^0.59.0",
+    "@blocknote/xl-docx-exporter": "^0.59.0",
+    "@blocknote/xl-odt-exporter": "^0.59.0",
     "@types/phoenix": "^1.6.7",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
