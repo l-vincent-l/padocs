@@ -11,18 +11,39 @@
  * @typedef {import("y-phoenix-channel").PhoenixChannelProvider} PhoenixChannelProvider
  */
 
+const DEFAULT_CONNECT_TIMEOUT_MS = 5_000;
+
 /**
  * Watches `provider` and updates any sync toast and header indicator; returns cleanup.
  * @param {{ toast: HTMLElement | null, indicator: HTMLElement | null }} elements
  * @param {PhoenixChannelProvider} provider
+ * @param {{ connectTimeoutMs?: number }} [options]
  * @returns {() => void}
  */
-export function watchSyncStatus({ toast, indicator }, provider) {
-  const onlineAtMount = typeof navigator === "undefined" || navigator.onLine !== false;
-  let connected = onlineAtMount && provider.channel?.state === "joined";
-  let synced = false;
+export function watchSyncStatus(
+  { toast, indicator },
+  provider,
+  { connectTimeoutMs = DEFAULT_CONNECT_TIMEOUT_MS } = {},
+) {
+  const isOnline = () => typeof navigator === "undefined" || navigator.onLine !== false;
+  const channel = provider.channel;
+  const socket = provider.socket ?? channel?.socket;
+
+  const onlineAtMount = isOnline();
+  let connected = onlineAtMount && channel?.state === "joined";
+  let synced = provider.synced === true;
   let serverDown = false;
   let hasConnectedOnce = connected || !onlineAtMount;
+  let stopped = false;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let connectTimer = null;
+
+  const clearConnectTimer = () => {
+    if (connectTimer != null) {
+      clearTimeout(connectTimer);
+      connectTimer = null;
+    }
+  };
 
   /** @returns {LiveState} */
   const current = () => {
@@ -33,6 +54,7 @@ export function watchSyncStatus({ toast, indicator }, provider) {
   };
 
   const render = () => {
+    if (stopped) return;
     const state = current();
 
     if (indicator) {
@@ -59,17 +81,24 @@ export function watchSyncStatus({ toast, indicator }, provider) {
   /** @param {boolean} isSynced */
   const onSync = (isSynced) => {
     synced = isSynced;
-    if (isSynced) hasConnectedOnce = true;
+    if (isSynced) {
+      connected = true;
+      hasConnectedOnce = true;
+      serverDown = false;
+      clearConnectTimer();
+    }
     render();
   };
   // The browser knows it is offline before the socket's heartbeat does.
   const onOffline = () => {
     hasConnectedOnce = true;
     connected = false;
+    serverDown = false;
+    clearConnectTimer();
     render();
   };
   const onOnline = () => {
-    connected = provider.channel?.state === "joined";
+    connected = channel?.state === "joined";
     render();
   };
 
@@ -78,20 +107,71 @@ export function watchSyncStatus({ toast, indicator }, provider) {
   window.addEventListener("offline", onOffline);
   window.addEventListener("online", onOnline);
 
-  const channel = provider.channel;
   const serverDownRef = channel?.on("yjs_server_down", () => {
     serverDown = true;
     render();
   });
 
+  // `y-phoenix-channel` only hooks `joinPush.receive("ok", …)`: without these,
+  // a refused or timed-out channel join leaves the pill on "syncing" forever.
+  channel?.joinPush?.receive("error", (reason) => {
+    if (stopped) return;
+    console.error("Failed to join document channel:", reason);
+    connected = false;
+    serverDown = true;
+    clearConnectTimer();
+    render();
+  });
+  channel?.joinPush?.receive("timeout", () => {
+    if (stopped) return;
+    console.warn("Timed out joining document channel");
+    connected = false;
+    serverDown = true;
+    clearConnectTimer();
+    render();
+  });
+
+  // Surface WebSocket transport failures (e.g. blocked or unreachable /socket)
+  // instead of remaining silently in the initial "syncing" state.
+  const socketErrorRef = socket?.onError?.((error) => {
+    if (stopped) return;
+    console.error("Document WebSocket error:", error);
+    connected = false;
+    if (isOnline()) {
+      serverDown = true;
+    } else {
+      hasConnectedOnce = true;
+    }
+    clearConnectTimer();
+    render();
+  });
+
+  if (!synced && onlineAtMount && connectTimeoutMs > 0) {
+    connectTimer = setTimeout(() => {
+      connectTimer = null;
+      if (stopped || synced) return;
+      console.warn("Document sync timed out; WebSocket or channel did not sync");
+      if (isOnline()) {
+        serverDown = true;
+      } else {
+        hasConnectedOnce = true;
+        connected = false;
+      }
+      render();
+    }, connectTimeoutMs);
+  }
+
   render();
 
   return () => {
+    stopped = true;
+    clearConnectTimer();
     provider.off("status", onStatus);
     provider.off("sync", onSync);
     window.removeEventListener("offline", onOffline);
     window.removeEventListener("online", onOnline);
     channel?.off("yjs_server_down", serverDownRef);
+    if (socketErrorRef != null) socket?.off?.([socketErrorRef]);
     if (indicator) indicator.dataset.state = "syncing";
     if (toast) toast.dataset.state = "hidden";
   };
