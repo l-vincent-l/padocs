@@ -27,8 +27,10 @@ defmodule PadocsWeb.DocumentComponents do
   A document shared by a link (see `Padocs.Document.list_shared_documents/2`)
   shows it discreetly: a link to read saved (`link_token`) opens it by that
   link, read only; a link to write received (`via_link`), on its usual page.
-  With `leave_target`, a button takes it out of the list (the event
-  `leave_link` of that target, see `Padocs.Document.leave_link_access/2`).
+  A document the user can only read as a viewer (`role == :viewer`) shows a
+  read-only mark as well. With `leave_target`, a button takes it out of the
+  list (the event `leave_link` of that target, see
+  `Padocs.Document.leave_link_access/2`).
   """
   attr :document, :map, required: true
   attr :snippet, :list, default: nil
@@ -51,7 +53,8 @@ defmodule PadocsWeb.DocumentComponents do
     assigns =
       assign(assigns,
         link_token: Map.get(assigns.document, :link_token),
-        via_link?: Map.get(assigns.document, :via_link) == true
+        via_link?: Map.get(assigns.document, :via_link) == true,
+        read_only?: Map.get(assigns.document, :role) == :viewer
       )
 
     ~H"""
@@ -99,6 +102,16 @@ defmodule PadocsWeb.DocumentComponents do
             class="shrink-0 self-center text-base-content/55"
           >
             <.icon name="hero-link-micro" class="size-3.5" />
+          </span>
+          <span
+            :if={!@link_token and @read_only?}
+            id={"card-read-only-#{@document.id}"}
+            role="img"
+            aria-label={gettext("Read only")}
+            title={gettext("Read only")}
+            class="shrink-0 self-center text-base-content/55"
+          >
+            <.icon name="hero-eye-micro" class="size-3.5" />
           </span>
         </h2>
         <span class="flex shrink-0 items-center gap-2">

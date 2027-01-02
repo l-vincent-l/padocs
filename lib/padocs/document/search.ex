@@ -26,9 +26,10 @@ defmodule Padocs.Document.Search do
   typed, also finds the words it starts ("associa" finds "association").
   """
   import Ecto.Query
+  import Padocs.Document.AccessSQL
 
   alias Padocs.Document
-  alias Padocs.Document.{SearchDocument, Snippet, TagDocument}
+  alias Padocs.Document.{Queries, SearchDocument, Snippet, TagDocument}
   alias Padocs.SqliteRepo, as: Repo
 
   @limit 20
@@ -50,14 +51,14 @@ defmodule Padocs.Document.Search do
   """
   def search(user, query, tag_id \\ nil, root_id \\ nil) do
     with {:ok, terms, match} <- parse(query) do
-      for {document, text} <- hits(match, user, tag_id, root_id),
-          do: %{document | snippet: Snippet.segments(text, terms)}
+      for {document, text, rank} <- hits(match, user, tag_id, root_id),
+          do: %{document | role: Queries.role(rank), snippet: Snippet.segments(text, terms)}
     else
       :none -> []
     end
   end
 
-  # `{document, text}` of the best matches among the documents `user` can
+  # `{document, text, rank}` of the best matches among the documents `user` can
   # read. Ranked by FTS5, the matches come best first: SQLite stops at the
   # 20th readable, the others neither sorted nor checked.
   defp hits(match, user, tag_id, root_id) do
@@ -70,7 +71,9 @@ defmodule Padocs.Document.Search do
       where: fragment("? MATCH ?", i.search_index, ^match),
       order_by: i.rank,
       limit: @limit,
-      select: {struct(d, ^Document.listed_fields()), s.text}
+      select:
+        {struct(d, ^Document.listed_fields()), s.text,
+         rank_up(d.id, d.parent_id, d.owner_id, ^user.id)}
     )
     |> Document.readable(user)
     |> tagged(tag_id)

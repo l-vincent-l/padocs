@@ -28,6 +28,7 @@ defmodule PadocsWeb.DocumentLiveTest do
       assert has_element?(view, "#search-button")
       assert has_element?(view, "#{editor} [data-skeleton]")
       assert has_element?(view, "#{editor} [data-editor][hidden]")
+      refute has_element?(view, "#read-only-badge-doc")
 
       view |> element("#title-form") |> render_change(%{"title" => "Mon document"})
 
@@ -293,9 +294,19 @@ defmodule PadocsWeb.DocumentLiveTest do
 
       assert has_element?(view, "#document-title[readonly]")
       assert has_element?(view, "#document-editor-#{document.id}[data-editable='false']")
+      assert has_element?(view, "#read-only-badge-doc", "Lecture seule")
 
       view |> element("#title-form") |> render_change(%{"title" => "Mon document"})
       assert Document.get_document!(document.id).title == "Notes"
+    end
+
+    test "an editor does not see the read-only badge", %{conn: conn, user: user} do
+      owner = register_user()
+      document = Fixtures.create_document!(owner, %{title: "Notes"})
+      Fixtures.share!(owner, document, user, :editor)
+      {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
+
+      refute has_element?(view, "#read-only-badge-doc")
     end
   end
 

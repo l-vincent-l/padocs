@@ -27,6 +27,7 @@ defmodule PadocsWeb.SearchModalSharedTest do
     assert has_element?(view, "#search-results a[href='/p/#{token}']", "Lu par lien")
     refute has_element?(view, "#search-results a[href='/documents/#{document.id}']")
     assert has_element?(view, "#card-read-link-#{document.id}[aria-label]")
+    refute has_element?(view, "#card-read-only-#{document.id}")
     refute has_element?(view, "#card-tags-#{document.id}")
     assert has_element?(view, "#leave-link-#{document.id}")
   end
@@ -44,7 +45,31 @@ defmodule PadocsWeb.SearchModalSharedTest do
     assert has_element?(view, "#search-results a[href='/documents/#{document.id}']")
     refute has_element?(view, "#card-read-link-#{document.id}")
     refute has_element?(view, "#card-write-link-#{document.id}")
+    refute has_element?(view, "#card-read-only-#{document.id}")
     refute has_element?(view, "#leave-link-#{document.id}")
+  end
+
+  test "a viewer member's document shows a read-only mark on its card and in search results", %{
+    conn: conn,
+    owner: owner,
+    user: user
+  } do
+    document = Fixtures.create_document!(owner, %{title: "Rapport lecture"})
+    Fixtures.share!(owner, document, user, :viewer)
+    Padocs.Document.Search.index_documents([document.id])
+
+    {:ok, view, _html} = live(conn, ~p"/documents?scope=shared")
+
+    assert has_element?(view, "#search-results a[href='/documents/#{document.id}']")
+    assert has_element?(view, "#card-read-only-#{document.id}[aria-label='Lecture seule']")
+    refute has_element?(view, "#card-read-link-#{document.id}")
+    refute has_element?(view, "#leave-link-#{document.id}")
+
+    view
+    |> form("#search-modal-form", search: %{query: "Rapport lecture"})
+    |> render_change()
+
+    assert has_element?(view, "#card-read-only-#{document.id}[aria-label='Lecture seule']")
   end
 
   test "a sub-document reached through its parent's link is marked, not left from here", %{

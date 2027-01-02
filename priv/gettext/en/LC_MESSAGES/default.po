@@ -1577,3 +1577,14 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "unconfirmed"
 msgstr ""
+
+#: lib/padocs_web/components/document_components.ex
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Read only"
+msgstr ""
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "You can read this document, not edit it"
+msgstr ""

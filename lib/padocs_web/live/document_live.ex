@@ -60,6 +60,16 @@ defmodule PadocsWeb.DocumentLive do
               <.icon name="hero-globe-alt" class="size-3.5" />
               <span class="sr-only md:not-sr-only">{gettext("Public")}</span>
             </span>
+            <%!-- For viewers: the document can be read, not edited --%>
+            <span
+              :if={@document && !@can_edit?}
+              id="read-only-badge-doc"
+              title={gettext("You can read this document, not edit it")}
+              class="inline-flex h-5 shrink-0 items-center gap-1 rounded-[2px] border border-(--color-border) bg-(--color-surface-subtle) px-1.5 font-mono text-[11px] text-base-content/70"
+            >
+              <.icon name="hero-eye" class="size-3.5" />
+              <span class="sr-only md:not-sr-only">{gettext("Read only")}</span>
+            </span>
           </div>
 
           <div class="flex shrink-0 items-center gap-2">
