@@ -66,6 +66,12 @@ if config_env() != :test do
     client_id: System.get_env("GITLAB_CLIENT_ID"),
     client_secret: System.get_env("GITLAB_CLIENT_SECRET"),
     redirect_uri: auth_url
+
+  # Comma-separated email addresses whose confirmed accounts have the
+  # administrator role (see Padocs.Accounts.admin?/1 and ADR 0017). Read at
+  # start in development and production; changes take effect at the next
+  # restart.
+  config :padocs, :admin_emails, System.get_env("ADMIN_EMAILS")
 end
 
 # The files of the documents, their images (see Padocs.Files): in an S3
@@ -132,8 +138,9 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
-  # Credentials of the LiveDashboard (/admin/dashboard), asked through HTTP basic
-  # auth. Without them, the dashboard is not served.
+  # Optional HTTP basic auth credentials for the LiveDashboard
+  # (/admin/dashboard), in addition to signed-in administrators (ADR 0017).
+  # Without them, only administrators can open the dashboard.
   config :padocs, :dashboard_auth,
     username: System.get_env("DASHBOARD_USER"),
     password: System.get_env("DASHBOARD_PASSWORD")

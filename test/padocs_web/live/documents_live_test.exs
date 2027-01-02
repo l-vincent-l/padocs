@@ -160,4 +160,15 @@ defmodule PadocsWeb.DocumentsLiveTest do
     assert has_element?(view, "#search-results-empty")
     assert has_element?(view, "#documents-new")
   end
+
+  test "header stays minimal without an administration link even for an administrator", %{
+    conn: conn,
+    user: user
+  } do
+    Fixtures.put_admin_emails(user.email)
+    {:ok, view, _html} = live(conn, ~p"/documents")
+
+    refute has_element?(view, "#header-admin-link")
+    assert has_element?(view, "#header-preferences-link")
+  end
 end

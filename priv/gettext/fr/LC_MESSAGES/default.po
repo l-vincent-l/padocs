@@ -1369,3 +1369,74 @@ msgstr "Rechercher dans cette arborescence"
 #, elixir-autogen, elixir-format
 msgid "Documents of the tree"
 msgstr "Documents de l’arborescence"
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Accounts whose address is listed in ADMIN_EMAILS and confirmed. Removing an address revokes the role at the next restart."
+msgstr "Comptes dont l’adresse figure dans ADMIN_EMAILS et est confirmée. Retirer une adresse retire le rôle au prochain redémarrage."
+
+#: lib/padocs_web/live/admin_live.ex
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "Administration"
+msgstr "Administration"
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Administrators"
+msgstr "Administrateurs"
+
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "Administrators of this instance and monitoring tools."
+msgstr "Administrateurs de cette instance et outils de suivi."
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Back to preferences"
+msgstr "Retour aux préférences"
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Confirmed account"
+msgstr "Compte confirmé"
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "LiveDashboard: memory, processes, and metrics of the running application."
+msgstr "LiveDashboard : mémoire, processus et métriques de l’application en marche."
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "No account yet"
+msgstr "Pas encore de compte"
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open LiveDashboard"
+msgstr "Ouvrir le LiveDashboard"
+
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open administration"
+msgstr "Ouvrir l’administration"
+
+#: lib/padocs_web/live_user_auth.ex
+#, elixir-autogen, elixir-format
+msgid "This page is for administrators."
+msgstr "Cette page est réservée aux administrateurs."
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Tools"
+msgstr "Outils"
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Unconfirmed"
+msgstr "Non confirmé"
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "You"
+msgstr "Vous"

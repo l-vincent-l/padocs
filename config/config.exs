@@ -50,6 +50,10 @@ config :padocs, Padocs.Mailer, adapter: Swoosh.Adapters.Local
 # The languages of the interface, French by default (see PadocsWeb.Locale)
 config :padocs, Padocs.Gettext, default_locale: "fr", locales: ~w(fr en)
 
+# Comma-separated email addresses of the administrators (see
+# Padocs.Accounts.admin?/1 and ADR 0017). Set from ADMIN_EMAILS in runtime.exs.
+config :padocs, :admin_emails, nil
+
 # Configure esbuild (the version is required)
 config :esbuild,
   version: "0.25.4",

@@ -124,6 +124,6 @@ The reference instance runs twice, on Fly.io and on Bunny, to compare them:
 | Deploy | `fly deploy` | Actions > Bunny image > Run workflow, then deploy the image on Bunny |
 
 Each `/admin/dashboard` shows the query times measured by the server (page
-Metrics, `padocs.sqlite_repo.query`), once `DASHBOARD_USER` and
-`DASHBOARD_PASSWORD` are set. `scripts/compare-hosts` measures both from
-outside.
+Metrics, `padocs.sqlite_repo.query`), once you are signed in as an
+administrator (`ADMIN_EMAILS`) or `DASHBOARD_USER` and `DASHBOARD_PASSWORD`
+are set. `scripts/compare-hosts` measures both from outside.

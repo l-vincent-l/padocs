@@ -7,6 +7,8 @@ defmodule Padocs.Application do
 
   @impl true
   def start(_type, _args) do
+    Padocs.Accounts.warn_invalid_admin_emails()
+
     # Initialize Syn scopes for distributed DocServer registry
     :syn.add_node_to_scopes([:doc_servers])
 

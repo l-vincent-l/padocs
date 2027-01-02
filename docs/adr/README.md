@@ -40,7 +40,7 @@ says why it is built that way, and may link to them.
 | [0014](0014-share-by-link.md) | Share a document by link, to read or to write | Proposed | 2026-11-23 |
 | [0015](0015-tags-in-the-content.md) | Tags in the content, apart from the document's tags | Proposed | 2026-11-18 |
 | [0016](0016-archive-format.md) | Archive of a user's documents: front matter and a manifest | Proposed | 2026-11-23 |
-| [0017](0017-administrator-role.md) | The administrator role from ADMIN_EMAILS, on a confirmed address | Proposed | 2026-11-23 |
+| [0017](0017-administrator-role.md) | The administrator role comes from ADMIN_EMAILS, on a confirmed address | Accepted | 2027-01-02 |
 | [0018](0018-copy-external-images.md) | Copy an import's external images, guarded against SSRF | Accepted | 2026-12-09 |
 | [0019](0019-several-nodes.md) | Several nodes: conditional saves, then the log in an object store | Proposed | 2026-11-23 |
 | [0020](0020-search-with-fts5.md) | Search with SQLite's FTS5, in the database | Superseded by 0024 | 2026-12-08 |

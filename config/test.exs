@@ -54,3 +54,6 @@ config :padocs, Padocs.Files.Sweeper, interval_ms: nil
 # No database when the application starts, in the tests: the search index
 # starts empty, the tests' documents are indexed as they change.
 config :padocs, Padocs.Document.SearchIndex, build: false
+
+# Never read ADMIN_EMAILS from the developer's shell during tests.
+config :padocs, :admin_emails, nil

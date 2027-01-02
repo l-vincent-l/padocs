@@ -36,7 +36,7 @@ defmodule PadocsWeb.PreferencesLive do
           <h1 class="mt-2 text-2xl font-semibold tracking-tight">{gettext("Preferences")}</h1>
         </div>
 
-        <.section id="preferences-language" title={gettext("Language")}>
+        <.settings_section id="preferences-language" title={gettext("Language")}>
           <p class="text-xs text-base-content/65">
             {gettext("The language of the interface and of the emails you receive.")}
           </p>
@@ -59,9 +59,9 @@ defmodule PadocsWeb.PreferencesLive do
               {name}
             </.choice>
           </.form>
-        </.section>
+        </.settings_section>
 
-        <.section id="preferences-theme" title={gettext("Theme")}>
+        <.settings_section id="preferences-theme" title={gettext("Theme")}>
           <p class="text-xs text-base-content/65">
             {gettext("Kept in this browser.")}
           </p>
@@ -93,9 +93,9 @@ defmodule PadocsWeb.PreferencesLive do
               <.icon name="hero-moon" class="size-4" /> {gettext("Dark")}
             </.choice>
           </div>
-        </.section>
+        </.settings_section>
 
-        <.section id="preferences-palette" title={gettext("Palette")}>
+        <.settings_section id="preferences-palette" title={gettext("Palette")}>
           <p class="text-xs text-base-content/65">
             {gettext("The colors of the interface, kept in this browser.")}
           </p>
@@ -126,9 +126,9 @@ defmodule PadocsWeb.PreferencesLive do
               <span>{gettext("Atelier Prune")}</span>
             </.choice>
           </div>
-        </.section>
+        </.settings_section>
 
-        <.section id="preferences-layout" title={gettext("Document layout")}>
+        <.settings_section id="preferences-layout" title={gettext("Document layout")}>
           <p class="text-xs text-base-content/65">
             {gettext("How documents are framed on wide screens, kept in this browser.")}
           </p>
@@ -150,9 +150,33 @@ defmodule PadocsWeb.PreferencesLive do
               <.icon name="hero-arrows-pointing-out" class="size-4" /> {gettext("Full width")}
             </.choice>
           </div>
-        </.section>
+        </.settings_section>
 
-        <.section id="preferences-account" title={gettext("Account")}>
+        <.settings_section
+          :if={@admin?}
+          id="preferences-admin"
+          title={gettext("Administration")}
+        >
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="min-w-0 text-xs text-base-content/65">
+              {gettext("Administrators of this instance and monitoring tools.")}
+            </p>
+            <.link
+              id="preferences-admin-link"
+              navigate={~p"/admin"}
+              class="btn btn-sm group gap-1.5 transition-colors hover:border-primary hover:bg-primary hover:text-primary-content"
+            >
+              <.icon name="hero-shield-check" class="size-4" />
+              {gettext("Open administration")}
+              <.icon
+                name="hero-arrow-right-micro"
+                class="size-4 transition-transform group-hover:translate-x-0.5"
+              />
+            </.link>
+          </div>
+        </.settings_section>
+
+        <.settings_section id="preferences-account" title={gettext("Account")}>
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
               <p class="font-mono text-xs text-base-content/65">{gettext("Email address")}</p>
@@ -206,31 +230,9 @@ defmodule PadocsWeb.PreferencesLive do
               <% end %>
             </button>
           </div>
-        </.section>
+        </.settings_section>
       </div>
     </Layouts.app>
-    """
-  end
-
-  attr :id, :string, required: true
-  attr :title, :string, required: true
-  slot :inner_block, required: true
-
-  defp section(assigns) do
-    ~H"""
-    <section
-      id={@id}
-      aria-labelledby={"#{@id}-title"}
-      class="border-t border-(--color-border) pt-5"
-    >
-      <h2
-        id={"#{@id}-title"}
-        class="mb-1 font-mono text-xs font-medium uppercase tracking-wider text-base-content/70"
-      >
-        {@title}
-      </h2>
-      {render_slot(@inner_block)}
-    </section>
     """
   end
 
@@ -270,6 +272,7 @@ defmodule PadocsWeb.PreferencesLive do
      assign(socket,
        page_title: gettext("Preferences"),
        confirmation_sent: false,
+       admin?: Accounts.admin?(socket.assigns.current_user),
        return_to: return_to(params)
      )}
   end

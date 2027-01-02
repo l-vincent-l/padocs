@@ -35,6 +35,19 @@ becomes a viewer can no longer type.
 anyone with it the right to read the document, without an account, but not
 its sub-documents. Only an owner can create, renew or remove it.
 
+## Administrators
+
+An account is an administrator while its email address is listed in the
+`ADMIN_EMAILS` environment variable **and confirmed** (see
+[ADR 0017](adr/0017-administrator-role.md)). The role is checked on each
+request and removed at the next restart when the address is taken out of
+`ADMIN_EMAILS`.
+
+Administrators see an "Administration" section in their preferences leading
+to `/admin`, and can open the LiveDashboard (`/admin/dashboard`) without
+separate basic auth credentials. They do not get extra rights on other
+users' documents.
+
 ## Moving and ordering
 
 - **Under another document**: whoever can share a document (its owner, maybe

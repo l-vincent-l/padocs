@@ -56,6 +56,8 @@ everything else in one [Phoenix](https://www.phoenixframework.org) application:
 - **Images**: pasted or dropped in the editor, stored locally, on S3 or on
   Bunny Storage, without their metadata (a photo's GPS position, its camera).
 - **Sign-in**: password, a link sent by email, GitHub or GitLab.
+- **Administration**: administrators designated via `ADMIN_EMAILS` (on a
+  confirmed address), with `/admin` and direct access to the LiveDashboard.
 - **In French and English**, with a light and a dark theme.
 
 | Search across documents | Share with people or by a link |

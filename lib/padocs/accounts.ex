@@ -13,8 +13,14 @@ defmodule Padocs.Accounts do
   longer signs in to the account, and a password reset (which confirms it) is
   the way back. Whoever registered with an address that is not theirs does not
   keep the account.
+
+  Administrators are accounts whose address is listed in `ADMIN_EMAILS` and
+  confirmed (see `admin?/1` and ADR 0017). The role is never stored: it is
+  checked on each request against the configuration read at start.
   """
   import Ecto.Query
+
+  require Logger
 
   alias Ecto.Changeset
   alias Padocs.Accounts.{User, UserIdentity, UserNotifier, UserToken}
@@ -334,5 +340,97 @@ defmodule Padocs.Accounts do
   """
   def put_user_locale(%User{} = user, locale) when is_binary(locale) do
     user |> Ecto.Changeset.change(locale: locale) |> Repo.update()
+  end
+
+  ## Administrators
+
+  @doc """
+  Whether `user` is an administrator: their address is listed in `ADMIN_EMAILS`
+  and confirmed (see ADR 0017). Computed on each request from the loaded
+  account, never stored.
+
+  Any future email-change flow must clear `confirmed_at` until the new address
+  is confirmed, otherwise changing to a listed address would grant the role.
+  """
+  def admin?(%User{email: email, confirmed_at: %DateTime{}}) when is_binary(email) do
+    User.normalize_email(email) in admin_emails()
+  end
+
+  def admin?(_user), do: false
+
+  @doc """
+  The valid email addresses configured in `ADMIN_EMAILS`, normalized and
+  deduplicated in the order given.
+  """
+  def admin_emails do
+    {valid, _invalid} = parse_admin_emails(Application.get_env(:padocs, :admin_emails))
+    valid
+  end
+
+  @doc """
+  Parses comma-separated addresses (or a list of them) into `{valid, invalid}`,
+  normalized, without blanks or duplicates, preserving order.
+
+      iex> Padocs.Accounts.parse_admin_emails(" Ada@Example.com, ,nope,ada@example.com")
+      {["ada@example.com"], ["nope"]}
+  """
+  def parse_admin_emails(value) when is_binary(value),
+    do: value |> String.split(",") |> parse_admin_emails()
+
+  def parse_admin_emails(value) when is_list(value) do
+    value
+    |> Enum.filter(&is_binary/1)
+    |> Enum.map(&User.normalize_email/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.uniq()
+    |> Enum.split_with(&User.valid_email_format?/1)
+  end
+
+  def parse_admin_emails(_value), do: {[], []}
+
+  @doc """
+  Each valid address in `ADMIN_EMAILS` (in the order configured) with the
+  status of its account: `:confirmed`, `:unconfirmed`, or `:none`.
+  """
+  def list_admin_accounts do
+    case admin_emails() do
+      [] ->
+        []
+
+      emails ->
+        users_by_email =
+          from(u in User, where: u.email in ^emails, select: {u.email, u.confirmed_at})
+          |> Repo.all()
+          |> Map.new()
+
+        Enum.map(emails, fn email ->
+          status =
+            case Map.fetch(users_by_email, email) do
+              :error -> :none
+              {:ok, nil} -> :unconfirmed
+              {:ok, %DateTime{}} -> :confirmed
+            end
+
+          %{email: email, status: status}
+        end)
+    end
+  end
+
+  @doc """
+  Logs a warning when `ADMIN_EMAILS` contains entries that do not match the
+  account email format (e.g. semicolon separator or stray quotes), without
+  logging raw email addresses or preventing startup. Returns the ignored
+  entries.
+  """
+  def warn_invalid_admin_emails do
+    {_valid, invalid} = parse_admin_emails(Application.get_env(:padocs, :admin_emails))
+
+    if invalid != [] do
+      Logger.warning(
+        "ADMIN_EMAILS contains #{length(invalid)} invalid address(es) that will be ignored (use comma-separated email addresses)"
+      )
+    end
+
+    invalid
   end
 end
