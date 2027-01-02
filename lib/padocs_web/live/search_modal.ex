@@ -78,6 +78,10 @@ defmodule PadocsWeb.SearchModal do
        within?: true,
        # The depth of each document of the tree listed, for its indent
        depths: %{},
+       # The ids of the documents of "Shared with me", on the list's page,
+       # that the user can take out of it: a link to read saved, a link to
+       # write received on them (see Document.leave_link_access/2)
+       leavable: MapSet.new(),
        initialized?: false
      )
      |> stream(:results, [])}
@@ -383,6 +387,7 @@ defmodule PadocsWeb.SearchModal do
                 document={document}
                 snippet={document.snippet}
                 navigate?={@layout == :page}
+                leave_target={MapSet.member?(@leavable, document.id) && @myself}
                 on_tag={
                   @layout == :page &&
                     (&(JS.push("filter_tag", value: %{id: &1.id}, target: @myself)
@@ -561,6 +566,24 @@ defmodule PadocsWeb.SearchModal do
       {:error, _} ->
         {:noreply, search_again(socket)}
     end
+  end
+
+  # Out of "Shared with me": remove only the link represented by the card
+  # (either the saved link to read or the direct link to write), never
+  # another access gained since the list was rendered.
+  def handle_event("leave_link", %{"kind" => "read", "token" => token}, socket)
+      when is_binary(token) and token != "" do
+    :ok = Document.unsave_read_link(socket.assigns.user, token)
+    {:noreply, search_again(socket)}
+  end
+
+  def handle_event("leave_link", %{"kind" => "write", "id" => id}, socket) do
+    _ = Document.leave_write_link(socket.assigns.user, id)
+    {:noreply, search_again(socket)}
+  end
+
+  def handle_event("leave_link", _params, socket) do
+    {:noreply, search_again(socket)}
   end
 
   def handle_event("purge", %{"id" => id}, socket) do
@@ -780,14 +803,15 @@ defmodule PadocsWeb.SearchModal do
 
   defp show_results(socket, {:ok, documents}, searched?, opts) do
     documents =
-      if Keyword.get(opts, :tagged?, false), do: documents, else: Document.with_tags(documents)
+      if Keyword.get(opts, :tagged?, false), do: documents, else: with_tags(documents)
 
     socket
     |> assign(
       loading?: false,
       failed?: false,
       searched?: searched?,
-      depths: Keyword.get(opts, :depths, %{})
+      depths: Keyword.get(opts, :depths, %{}),
+      leavable: leavable(socket, documents, searched?)
     )
     |> stream(:results, documents, reset: true)
   end
@@ -797,4 +821,29 @@ defmodule PadocsWeb.SearchModal do
     |> assign(loading?: false, failed?: true)
     |> stream(:results, [], reset: true)
   end
+
+  # The tags of the documents, but not of those read by a link saved: their
+  # tags are for those with a role (see Document.visible_tags/1).
+  defp with_tags(documents) do
+    tagged =
+      documents
+      |> Enum.reject(&Map.get(&1, :link_token))
+      |> Document.with_tags()
+      |> Map.new(&{&1.id, &1})
+
+    for document <- documents,
+        do: Map.get(tagged, document.id, %{document | tags: []})
+  end
+
+  # On the list's page, in "Shared with me": the links saved, and the
+  # documents whose link to write the user received on them.
+  defp leavable(%{assigns: %{layout: :page, scope: :shared}} = socket, documents, false) do
+    {saved, others} = Enum.split_with(documents, &Map.get(&1, :link_token))
+
+    socket.assigns.user
+    |> Document.direct_link_document_ids(Enum.map(others, & &1.id))
+    |> MapSet.union(MapSet.new(saved, & &1.id))
+  end
+
+  defp leavable(_socket, _documents, _searched?), do: MapSet.new()
 end

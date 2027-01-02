@@ -22,15 +22,18 @@ defmodule Padocs.Document.Document do
   there; its owner, maybe by inheritance, restores it, or deletes it for good
   (see `Padocs.Document.trash_document/2`).
 
-  `public_token` is the secret of its public link, which anyone can read it
-  with, read-only; `nil` without one (see
-  `Padocs.Document.enable_public_link/2`). It is never read along with the
-  document: only its owner sees it.
+  Its links, to read or to write, are its `share_links` (see
+  `Padocs.Document.ShareLink`), never read along with the document: only
+  those who may share it see them. The column `public_token`, where the link
+  to read was kept before, is no longer read (see ADR 0014).
 
   `role` is the reader's right on it, read along with it (see
   `Padocs.Document.get_document/2`); `snippet`, the fragment of its body
   matching a search (see `Padocs.Document.Search`); `has_children`, whether
-  it has sub-documents (see `Padocs.Document.list_children/2`).
+  it has sub-documents (see `Padocs.Document.list_children/2`). Among
+  "Shared with me" (see `Padocs.Document.list_shared_documents/2`),
+  `link_token` is the token of a link to read the user saved, which opens
+  the document, and `via_link` whether the user reaches it through a link.
   """
   use Ecto.Schema
   import Ecto.Changeset
@@ -47,15 +50,17 @@ defmodule Padocs.Document.Document do
     field :role, Ecto.Enum, values: [:owner, :editor, :viewer], virtual: true
     field :snippet, :any, virtual: true
     field :has_children, :boolean, virtual: true
+    field :link_token, :string, virtual: true
+    field :via_link, :boolean, virtual: true
     field :deleted_at, :utc_datetime_usec
     field :position, :integer
-    field :public_token, :string
     field :files_checked_at, :utc_datetime_usec
     belongs_to :owner, Padocs.Accounts.User
     belongs_to :deleted_by, Padocs.Accounts.User
     belongs_to :parent, __MODULE__
     has_many :children, __MODULE__, foreign_key: :parent_id
     has_many :memberships, Padocs.Document.Membership
+    has_many :share_links, Padocs.Document.ShareLink
     many_to_many :tags, Padocs.Document.Tag, join_through: Padocs.Document.TagDocument
     timestamps(type: :utc_datetime_usec)
   end

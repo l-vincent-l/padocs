@@ -213,10 +213,10 @@ export function mountEditor(
   );
   const toastEl = el.querySelector<HTMLElement>("[data-sync-status]");
   const indicatorEl = document.querySelector<HTMLElement>("[data-sync-indicator]");
-  const stopSyncStatus =
-    toastEl || indicatorEl
-      ? watchSyncStatus({ toast: toastEl, indicator: indicatorEl }, provider)
-      : () => {};
+  const stopSyncStatus = watchSyncStatus(
+    { toast: toastEl, indicator: indicatorEl },
+    provider,
+  );
   // Not for a public link: the copy would outlive the link. Scoped by userId
   // so another account on the same browser does not read a cached copy (legacy
   // unscoped keys have no owner metadata and are intentionally not migrated).

@@ -7,10 +7,15 @@ defmodule Padocs.Document.Access do
   broadcasts on `Padocs.Document.members_topic/1`. A document in the trash
   has none.
 
+  The roles include the editors through a link to write (see
+  `Padocs.Document.ShareLink`), on the document or an ancestor.
+
   The actor joining is a user, or `{:public, token}` for anyone opening the
-  document's public link (see `PadocsWeb.PublicDocumentLive`): they read it
-  while `token` is its public link's; a link changed or removed sends them
-  away.
+  document's link to read (see `PadocsWeb.PublicDocumentLive`): they read it
+  while `token` is its link's; a link renewed or removed sends them away.
+
+  A change of the links, or of who received them, is broadcast as
+  `{:access_reloaded, document_id}`: all is read again.
   """
   @behaviour YPhoenix.Access
 
@@ -28,7 +33,7 @@ defmodule Padocs.Document.Access do
          %{
            document_id: document_id,
            roles: roles,
-           public_token: Document.public_token(document_id)
+           public_token: Document.read_link_token(document_id)
          }}
 
       :error ->
@@ -65,17 +70,12 @@ defmodule Padocs.Document.Access do
     {:ok, %{rights | roles: roles}}
   end
 
-  def handle_info(
-        {:public_link_changed, document_id, token},
-        %{document_id: document_id} = rights
-      ),
-      do: {:ok, %{rights | public_token: token}}
-
-  # Put in the trash, where it has no role nor public link, or restored.
+  # Put in the trash, where it has no role nor link, or restored; a link
+  # given, renewed, removed, accepted or left.
   def handle_info({:access_reloaded, document_id}, %{document_id: document_id} = rights) do
     case Document.access_rights(document_id) do
       {:ok, roles} ->
-        {:ok, %{rights | roles: roles, public_token: Document.public_token(document_id)}}
+        {:ok, %{rights | roles: roles, public_token: Document.read_link_token(document_id)}}
 
       :error ->
         {:ok, %{rights | roles: %{}, public_token: nil}}

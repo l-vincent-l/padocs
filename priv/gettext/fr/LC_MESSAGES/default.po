@@ -199,11 +199,6 @@ msgstr "Supprimé le %{at} UTC"
 msgid "Disable"
 msgstr "Désactiver"
 
-#: lib/padocs_web/live/document_live/panel_components.ex
-#, elixir-autogen, elixir-format
-msgid "Disable the public link? The people who have it will no longer read the document."
-msgstr "Désactiver le lien public ? Les personnes qui l'ont ne pourront plus lire le document."
-
 #: lib/padocs_web/controllers/export_controller.ex
 #: lib/padocs_web/live/document_live.ex
 #, elixir-autogen, elixir-format
@@ -321,7 +316,7 @@ msgstr "Inviter"
 msgid "Inviting…"
 msgstr "Invitation…"
 
-#: lib/padocs_web/live/public_document_live.ex
+#: lib/padocs_web/components/share_link_components.ex
 #, elixir-autogen, elixir-format
 msgid "Its owner may have disabled or replaced it, or the document was deleted."
 msgstr "Son propriétaire a pu le désactiver ou le remplacer, ou le document a été supprimé."
@@ -337,6 +332,7 @@ msgstr "Langue"
 msgid "Light theme"
 msgstr "Thème clair"
 
+#: lib/padocs_web/controllers/share_link_controller.ex
 #: lib/padocs_web/live/public_document_live.ex
 #, elixir-autogen, elixir-format
 msgid "Link unavailable"
@@ -449,21 +445,6 @@ msgstr "Mot de passe"
 #, elixir-autogen, elixir-format
 msgid "Password confirmation"
 msgstr "Confirmation du mot de passe"
-
-#: lib/padocs_web/live/document_live/panel_components.ex
-#, elixir-autogen, elixir-format
-msgid "Public link"
-msgstr "Lien public"
-
-#: lib/padocs_web/live/document_live.ex
-#, elixir-autogen, elixir-format
-msgid "Public link created"
-msgstr "Lien public créé"
-
-#: lib/padocs_web/live/document_live.ex
-#, elixir-autogen, elixir-format
-msgid "Public link disabled"
-msgstr "Lien public désactivé"
 
 #: lib/padocs_web/live/document_live/header_components.ex
 #, elixir-autogen, elixir-format
@@ -618,9 +599,9 @@ msgid "Show the %{count} tags"
 msgstr "Afficher les %{count} tags"
 
 #: lib/padocs_web/components/layouts.ex
+#: lib/padocs_web/components/share_link_components.ex
 #: lib/padocs_web/controllers/auth_controller.ex
 #: lib/padocs_web/controllers/auth_html.ex
-#: lib/padocs_web/live/public_document_live.ex
 #, elixir-autogen, elixir-format
 msgid "Sign in"
 msgstr "Se connecter"
@@ -732,7 +713,7 @@ msgstr "Ce document a été mis à la corbeille"
 msgid "This link confirms another account: sign out first."
 msgstr "Ce lien confirme un autre compte : déconnectez-vous d'abord."
 
-#: lib/padocs_web/live/public_document_live.ex
+#: lib/padocs_web/components/share_link_components.ex
 #, elixir-autogen, elixir-format
 msgid "This link leads to no document"
 msgstr "Ce lien ne mène à aucun document"
@@ -769,6 +750,8 @@ msgstr "Format inconnu"
 
 #: lib/padocs/document/export.ex
 #: lib/padocs_web/components/document_components.ex
+#: lib/padocs_web/controllers/share_link_controller.ex
+#: lib/padocs_web/controllers/share_link_html.ex
 #: lib/padocs_web/live/document_live.ex
 #: lib/padocs_web/live/document_live/header_components.ex
 #: lib/padocs_web/live/document_live/navigation_components.ex
@@ -987,6 +970,7 @@ msgstr "↑ ↓ pour choisir · Entrée pour ouvrir · Échap pour fermer"
 msgid "Account"
 msgstr "Compte"
 
+#: lib/padocs_web/components/share_link_components.ex
 #: lib/padocs_web/controllers/error_html.ex
 #: lib/padocs_web/live/preferences_live.ex
 #, elixir-autogen, elixir-format
@@ -1369,3 +1353,243 @@ msgstr "Rechercher dans cette arborescence"
 #, elixir-autogen, elixir-format
 msgid "Documents of the tree"
 msgstr "Documents de l’arborescence"
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Anyone with the read link reads this document"
+msgstr "Toute personne qui a le lien de lecture lit ce document"
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "Disable the read link? The people who have it will no longer read the document."
+msgstr "Désactiver le lien de lecture ? Les personnes qui l'ont ne pourront plus lire le document."
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "Disable the write link? Nobody will be able to join through it anymore."
+msgstr "Désactiver le lien d'écriture ? Plus personne ne pourra le rejoindre."
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "Disable the write link? The editor who joined through it will lose access."
+msgid_plural "Disable the write link? The %{count} editors who joined through it will lose access."
+msgstr[0] "Désactiver le lien d'écriture ? La personne qui l'a rejoint perdra son accès."
+msgstr[1] "Désactiver le lien d'écriture ? Les %{count} personnes qui l'ont rejoint perdront leur accès."
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "Editors through the link (%{count})"
+msgstr "Éditeurs par le lien (%{count})"
+
+#: lib/padocs_web/controllers/share_link_html.ex
+#, elixir-autogen, elixir-format
+msgid "Join as editor"
+msgstr "Rejoindre comme éditeur"
+
+#: lib/padocs_web/live/document_live/header_components.ex
+#, elixir-autogen, elixir-format
+msgid "Leave the access by link"
+msgstr "Quitter l'accès par lien"
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "Links"
+msgstr "Liens"
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "Nobody has joined through this link yet."
+msgstr "Personne n'a encore rejoint le document par ce lien."
+
+#: lib/padocs_web/controllers/share_link_html.ex
+#, elixir-autogen, elixir-format
+msgid "Not now"
+msgstr "Pas maintenant"
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Public"
+msgstr "Public"
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "Read link"
+msgstr "Lien de lecture"
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Read link created"
+msgstr "Lien de lecture créé"
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Read link disabled"
+msgstr "Lien de lecture désactivé"
+
+#: lib/padocs_web/components/document_components.ex
+#, elixir-autogen, elixir-format
+msgid "Read-only link"
+msgstr "Lien en lecture seule"
+
+#: lib/padocs_web/components/document_components.ex
+#: lib/padocs_web/live/public_document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Remove from “Shared with me”"
+msgstr "Retirer de « Partagés avec moi »"
+
+#: lib/padocs_web/components/document_components.ex
+#, elixir-autogen, elixir-format
+msgid "Remove “%{title}” from “Shared with me”"
+msgstr "Retirer « %{title} » de « Partagés avec moi »"
+
+#: lib/padocs_web/components/document_components.ex
+#, elixir-autogen, elixir-format
+msgid "Remove “%{title}” from “Shared with me”? Opening the link again brings it back."
+msgstr "Retirer « %{title} » de « Partagés avec moi » ? Rouvrir le lien le ramène."
+
+#: lib/padocs_web/live/public_document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Removed from “Shared with me”"
+msgstr "Retiré de « Partagés avec moi »"
+
+#: lib/padocs_web/live/public_document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Save to “Shared with me”"
+msgstr "Garder dans « Partagés avec moi »"
+
+#: lib/padocs_web/live/public_document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Saved to “Shared with me”"
+msgstr "Gardé dans « Partagés avec moi »"
+
+#: lib/padocs_web/live/public_document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Saving…"
+msgstr "Enregistrement…"
+
+#: lib/padocs_web/controllers/auth_html.ex
+#, elixir-autogen, elixir-format
+msgid "Sign in or create an account to edit this document."
+msgstr "Connectez-vous ou créez un compte pour modifier ce document."
+
+#: lib/padocs_web/controllers/share_link_html.ex
+#, elixir-autogen, elixir-format
+msgid "Signed in as %{email}"
+msgstr "Connecté en tant que %{email}"
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "The current link will stop working, and the editor who joined through it will lose access. Create a new link?"
+msgid_plural "The current link will stop working, and the %{count} editors who joined through it will lose access. Create a new link?"
+msgstr[0] "Le lien actuel ne fonctionnera plus, et la personne qui l'a rejoint perdra son accès. Créer un nouveau lien ?"
+msgstr[1] "Le lien actuel ne fonctionnera plus, et les %{count} personnes qui l'ont rejoint perdront leur accès. Créer un nouveau lien ?"
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no access by link to leave"
+msgstr "Il n'y a pas d'accès par lien à quitter"
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "This account has not confirmed its address yet"
+msgstr "Ce compte n'a pas encore confirmé son adresse"
+
+#: lib/padocs_web/components/document_components.ex
+#, elixir-autogen, elixir-format
+msgid "Through a link"
+msgstr "Par un lien"
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "To exclude someone, renew the link and send the new one to the others."
+msgstr "Pour exclure quelqu'un, renouvelez le lien et envoyez le nouveau aux autres."
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "Whoever opens this link, signed in to an account, edits the document and its sub-documents."
+msgstr "Toute personne qui ouvre ce lien, connectée à un compte, modifie le document et ses sous-documents."
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "Write link"
+msgstr "Lien d'écriture"
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write link created"
+msgstr "Lien d'écriture créé"
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write link disabled"
+msgstr "Lien d'écriture désactivé"
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "Write link inherited from “%{title}” · %{count} editor"
+msgid_plural "Write link inherited from “%{title}” · %{count} editors"
+msgstr[0] "Lien d'écriture hérité de « %{title} » · %{count} éditeur"
+msgstr[1] "Lien d'écriture hérité de « %{title} » · %{count} éditeurs"
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "Write link inherited via a parent document · %{count} editor"
+msgid_plural "Write link inherited via a parent document · %{count} editors"
+msgstr[0] "Lien d'écriture hérité d'un document parent · %{count} éditeur"
+msgstr[1] "Lien d'écriture hérité d'un document parent · %{count} éditeurs"
+
+#: lib/padocs_web/controllers/share_link_controller.ex
+#, elixir-autogen, elixir-format
+msgid "You can already edit this document"
+msgstr "Vous pouvez déjà modifier ce document"
+
+#: lib/padocs_web/controllers/share_link_controller.ex
+#, elixir-autogen, elixir-format
+msgid "You can now edit this document. You will find it in “Shared with me”."
+msgstr "Vous pouvez maintenant modifier ce document. Vous le retrouverez dans « Partagés avec moi »."
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "You left “%{title}”"
+msgstr "Vous avez quitté « %{title} »"
+
+#: lib/padocs_web/controllers/share_link_controller.ex
+#, elixir-autogen, elixir-format
+msgid "You own this document"
+msgstr "Vous êtes propriétaire de ce document"
+
+#: lib/padocs_web/controllers/share_link_html.ex
+#, elixir-autogen, elixir-format
+msgid "You were invited to edit “%{title}” and its sub-documents."
+msgstr "Vous êtes invité à modifier « %{title} » et ses sous-documents."
+
+#: lib/padocs_web/live/document_live/header_components.ex
+#, elixir-autogen, elixir-format
+msgid "You will no longer have access to “%{title}” and its sub-documents through the link. Opening the link again brings it back."
+msgstr "Vous n'aurez plus accès à « %{title} » et à ses sous-documents par le lien. Rouvrir le lien vous le rend."
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "and %{count} more"
+msgstr "et %{count} de plus"
+
+#: lib/padocs_web/live/document_live/panel_components.ex
+#, elixir-autogen, elixir-format
+msgid "unconfirmed"
+msgstr "non confirmé"
+
+#: lib/padocs_web/components/document_components.ex
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "Read only"
+msgstr "Lecture seule"
+
+#: lib/padocs_web/live/document_live.ex
+#, elixir-autogen, elixir-format
+msgid "You can read this document, not edit it"
+msgstr "Vous pouvez lire ce document, pas le modifier"
+
+#: lib/padocs_web/components/document_components.ex
+#, elixir-autogen, elixir-format
+msgid "Remove “%{title}” from “Shared with me”? You can save it again by opening the link."
+msgstr "Retirer « %{title} » de « Partagés avec moi » ? Vous pourrez l’enregistrer de nouveau en ouvrant le lien."

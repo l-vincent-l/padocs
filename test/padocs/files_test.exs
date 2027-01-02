@@ -112,11 +112,30 @@ defmodule Padocs.FilesTest do
     test "anyone, while the document has a public link", %{owner: owner, document: document} do
       {:ok, file} = Files.upload(owner, document.id, @png)
 
-      {:ok, _token} = Document.enable_public_link(owner, document.id)
+      _token = Fixtures.read_link!(owner, document)
       assert {:ok, _} = Files.get_readable(nil, file.id)
 
-      :ok = Document.disable_public_link(owner, document.id)
+      :ok = Document.disable_link(owner, document.id, :viewer)
       assert {:error, :not_found} = Files.get_readable(nil, file.id)
+    end
+
+    test "not by a link to write, but by its editors once joined", %{
+      owner: owner,
+      document: document
+    } do
+      {:ok, file} = Files.upload(owner, document.id, @png)
+      token = Fixtures.write_link!(owner, document)
+      editor = register_user()
+
+      assert {:error, :not_found} = Files.get_readable(nil, file.id)
+      assert {:error, :not_found} = Files.get_readable(editor, file.id)
+
+      Fixtures.join_write_link!(editor, token)
+      assert {:ok, _} = Files.get_readable(editor, file.id)
+
+      # renewed: the editors through the old link lose the file
+      _new = Fixtures.write_link!(owner, document)
+      assert {:error, :not_found} = Files.get_readable(editor, file.id)
     end
 
     test "nobody but its owner, a file of a document in the trash", %{
@@ -125,7 +144,7 @@ defmodule Padocs.FilesTest do
     } do
       viewer = register_user()
       Fixtures.share!(owner, document, viewer, :viewer)
-      {:ok, _token} = Document.enable_public_link(owner, document.id)
+      _token = Fixtures.read_link!(owner, document)
       {:ok, file} = Files.upload(owner, document.id, @png)
 
       :ok = Document.trash_document(owner, document.id)

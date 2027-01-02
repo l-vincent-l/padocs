@@ -47,7 +47,15 @@ defmodule PadocsWeb.Endpoint do
     cookie_key: "request_logger"
 
   plug Plug.RequestId
-  plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
+
+  plug Plug.Telemetry,
+    event_prefix: [:phoenix, :endpoint],
+    log: {__MODULE__, :log_level, []}
+
+  # Token-bearing share paths must not be logged in plain text (`filter_parameters`
+  # only redacts params, not `conn.request_path`).
+  def log_level(%{path_info: [prefix | _]}) when prefix in ["p", "w"], do: false
+  def log_level(_conn), do: :info
 
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],

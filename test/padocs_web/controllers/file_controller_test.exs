@@ -1,7 +1,7 @@
 defmodule PadocsWeb.FileControllerTest do
   use PadocsWeb.ConnCase
 
-  alias Padocs.{Document, Files, Fixtures}
+  alias Padocs.{Files, Fixtures}
 
   @png Fixtures.image("plain.png")
 
@@ -79,7 +79,7 @@ defmodule PadocsWeb.FileControllerTest do
     document: document
   } do
     {:ok, file} = Files.upload(owner, document.id, @png)
-    {:ok, _token} = Document.enable_public_link(owner, document.id)
+    _token = Fixtures.read_link!(owner, document)
 
     conn = build_conn() |> get(~p"/files/#{file.id}")
     assert response(conn, 200) == @png

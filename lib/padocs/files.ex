@@ -163,7 +163,7 @@ defmodule Padocs.Files do
 
   defp readable?(%StoredFile{document_id: document_id}, user) do
     (user != nil and match?({:ok, _}, Document.get_document(user, document_id))) or
-      Document.public_token(document_id) != nil
+      Document.read_link_token(document_id) != nil
   end
 
   @doc "How to send `file` to a browser (see `c:Padocs.Files.Storage.serve/2`)."

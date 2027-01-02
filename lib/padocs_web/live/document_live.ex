@@ -49,6 +49,27 @@ defmodule PadocsWeb.DocumentLive do
               :if={@document}
               last_update={@last_update}
             />
+            <%!-- For those who can change it: anyone with its link to read
+                 reads it (see the share panel) --%>
+            <span
+              :if={@document && @can_edit? && @publicly_readable?}
+              id="public-badge-doc"
+              title={gettext("Anyone with the read link reads this document")}
+              class="inline-flex h-5 shrink-0 items-center gap-1 rounded-[2px] border border-(--color-border) bg-(--color-surface-subtle) px-1.5 font-mono text-[11px] text-base-content/70"
+            >
+              <.icon name="hero-globe-alt" class="size-3.5" />
+              <span class="sr-only md:not-sr-only">{gettext("Public")}</span>
+            </span>
+            <%!-- For viewers: the document can be read, not edited --%>
+            <span
+              :if={@document && !@can_edit?}
+              id="read-only-badge-doc"
+              title={gettext("You can read this document, not edit it")}
+              class="inline-flex h-5 shrink-0 items-center gap-1 rounded-[2px] border border-(--color-border) bg-(--color-surface-subtle) px-1.5 font-mono text-[11px] text-base-content/70"
+            >
+              <.icon name="hero-eye" class="size-3.5" />
+              <span class="sr-only md:not-sr-only">{gettext("Read only")}</span>
+            </span>
           </div>
 
           <div class="flex shrink-0 items-center gap-2">
@@ -111,6 +132,7 @@ defmodule PadocsWeb.DocumentLive do
               document={@document}
               can_share?={@can_share?}
               can_edit?={@can_edit?}
+              link_access_source={@link_access_source}
             />
 
             <%!-- The account: its preferences, which come back here --%>
@@ -291,7 +313,10 @@ defmodule PadocsWeb.DocumentLive do
                   members={@streams.members}
                   inherited={@inherited_accesses}
                   current_user_id={@current_user.id}
-                  public_token={@public_token}
+                  links={@share_links}
+                  inherited_write_link={@inherited_write_link}
+                  link_editors={@streams.link_editors}
+                  link_editors_count={@link_editors_count}
                 />
                 <PanelComponents.history_panel :if={@history_open?} versions={@streams.versions} />
                 <hr class="mt-4 mb-2 border-t border-(--color-border)" />
@@ -422,6 +447,43 @@ defmodule PadocsWeb.DocumentLive do
     |> load_children(parents)
   end
 
+  # Revalidates the breadcrumb and every previously loaded tree branch after a
+  # link revocation or departure while the open document keeps its role: drops
+  # unreadable ancestors/siblings and refreshes surviving parents' roles so a
+  # subsequent expand can never read children using a stale role.
+  defp refresh_tree_access(socket, document) do
+    %{current_user: user, loaded: loaded, expanded: expanded} = socket.assigns
+    ancestors = Document.list_ancestors(user, document)
+    path = [document | ancestors]
+    path_ids = MapSet.new(path, & &1.id)
+
+    kept_parents =
+      Enum.reduce(loaded, path, fn id, acc ->
+        if MapSet.member?(path_ids, id) do
+          acc
+        else
+          case Document.get_document(user, id) do
+            {:ok, fresh_parent} -> [fresh_parent | acc]
+            {:error, _} -> acc
+          end
+        end
+      end)
+
+    socket =
+      socket
+      |> assign(
+        document: document,
+        ancestors: ancestors,
+        documents: %{},
+        loaded: MapSet.new()
+      )
+      |> put_documents(kept_parents)
+      |> load_children(kept_parents)
+
+    valid_ids = MapSet.new(Map.keys(socket.assigns.documents))
+    assign(socket, expanded: MapSet.intersection(expanded, valid_ids))
+  end
+
   def mount(_params, _session, socket) do
     if connected?(socket) do
       Phoenix.PubSub.subscribe(Padocs.PubSub, Document.user_topic(socket.assigns.current_user.id))
@@ -437,7 +499,20 @@ defmodule PadocsWeb.DocumentLive do
        moving?: false,
        move_destinations: [],
        inherited_accesses: [],
-       public_token: nil,
+       # the links of the open document, shown in the share panel (see
+       # put_share_links/1), and whether it has a link to read, for its bar
+       share_links: %{viewer: nil, editor: nil},
+       inherited_write_link: nil,
+       share_ancestor_ids: MapSet.new(),
+       link_editors_count: 0,
+       publicly_readable?: false,
+       # the document a link to write gives the user access through, which
+       # they may leave (see Document.link_access_source/2)
+       link_access_source: nil,
+       # left on this page, which then goes back to the list
+       left_link?: false,
+       # opened via `?share=1`, cleared from the URL when the panel closes
+       share_param?: false,
        search_open?: false,
        search_within: nil,
        share_form: nil,
@@ -463,6 +538,7 @@ defmodule PadocsWeb.DocumentLive do
      )
      |> stream(:viewers, [])
      |> stream(:members, [])
+     |> stream(:link_editors, [])
      |> stream(:versions, [])}
   end
 
@@ -476,8 +552,16 @@ defmodule PadocsWeb.DocumentLive do
   # leaves the previous document and opens the next one. Patching to the
   # document already open still closes the search modal (e.g. clicking the
   # current document in the search results).
-  def handle_params(%{"id" => id}, _uri, socket) do
-    {:noreply, apply_document_param(socket, id)}
+  # `?share=1` opens the share panel, for those who may share the document
+  # (e.g. the link to write an ancestor gives, from the panel of a
+  # sub-document).
+  def handle_params(%{"id" => id} = params, _uri, socket) do
+    socket = apply_document_param(socket, id)
+
+    if params["share"] == "1" and match?(%{id: ^id}, socket.assigns.document) and
+         socket.assigns.can_share? and not socket.assigns.sharing?,
+       do: {:noreply, socket |> assign(share_param?: true) |> open_share()},
+       else: {:noreply, assign(socket, share_param?: params["share"] == "1")}
   end
 
   defp apply_document_param(%{assigns: %{document: %{id: id}}} = socket, id) do
@@ -535,6 +619,9 @@ defmodule PadocsWeb.DocumentLive do
       document: document,
       can_edit?: Policy.can?(document.role, :write),
       can_share?: Policy.can?(document.role, :share),
+      publicly_readable?:
+        Policy.can?(document.role, :write) and Document.read_link_token(document.id) != nil,
+      link_access_source: Document.link_access_source(socket.assigns.current_user, document.id),
       sharing?: false,
       moving?: false,
       move_destinations: [],
@@ -610,7 +697,9 @@ defmodule PadocsWeb.DocumentLive do
 
   defp leave_document(socket) do
     document_id = socket.assigns.document.id
-    socket = socket |> mark_deleting() |> assign(body_empty?: false)
+
+    socket =
+      socket |> unsubscribe_share_ancestors() |> mark_deleting() |> assign(body_empty?: false)
 
     if connected?(socket) do
       Phoenix.PubSub.unsubscribe(Padocs.PubSub, YPersistence.topic(document_id))
@@ -752,16 +841,86 @@ defmodule PadocsWeb.DocumentLive do
   def handle_info({:document_moved, document_id, parent_id}, socket),
     do: {:noreply, put_moved(socket, document_id, parent_id)}
 
-  # The roles of the open document read again by its DocServer, as it was put
-  # in the trash (the page leaves it on :document_deleted) or restored.
+  # The roles of the open document read again (its DocServer does so too): it
+  # was put in the trash (the page leaves it on :document_deleted) or
+  # restored, or a link to write changed, was accepted or left, on it or an
+  # ancestor. The user's role is read again: without access, back to the
+  # list; with another role, the page is opened again with it.
+  def handle_info(
+        {:access_reloaded, document_id},
+        %{assigns: %{document: %{id: document_id} = document}} = socket
+      ) do
+    # Navigation and flash were already initiated on this page by
+    # `leave_link_access`; avoid a duplicate redirect or overwritten flash.
+    if socket.assigns.left_link? do
+      {:noreply, socket}
+    else
+      case Document.get_document(socket.assigns.current_user, document_id) do
+        {:error, _} ->
+          # in the trash: :document_deleted follows, which says so
+          if trashed?(document_id) do
+            {:noreply, socket}
+          else
+            {:noreply,
+             socket
+             |> put_flash(:error, gettext("Your access to this document was removed"))
+             |> push_navigate(to: ~p"/documents")}
+          end
+
+        {:ok, %{role: role}} when role != document.role ->
+          {:noreply,
+           socket
+           |> put_flash(:info, gettext("Your rights on this document changed"))
+           |> push_navigate(to: ~p"/documents/#{document.id}")}
+
+        {:ok, fresh_document} ->
+          socket =
+            socket
+            |> assign(
+              link_access_source:
+                Document.link_access_source(socket.assigns.current_user, document_id)
+            )
+            |> refresh_tree_access(fresh_document)
+
+          socket =
+            if socket.assigns.sharing?, do: put_share_links(socket), else: socket
+
+          {:noreply, socket}
+      end
+    end
+  end
+
   def handle_info({:access_reloaded, _document_id}, socket), do: {:noreply, socket}
 
-  # The public link changed on another page of its owner.
-  def handle_info({:public_link_changed, document_id, token}, socket) do
-    if socket.assigns.document.id == document_id,
-      do: {:noreply, assign(socket, public_token: token)},
-      else: {:noreply, socket}
+  # A link of the open document changed, or who joined through it, on this
+  # page or another.
+  def handle_info(
+        {:share_links_changed, document_id},
+        %{assigns: %{document: %{id: document_id}}} = socket
+      ) do
+    socket =
+      if socket.assigns.sharing? do
+        put_share_links(socket)
+      else
+        if socket.assigns.can_edit?,
+          do: assign(socket, publicly_readable?: Document.read_link_token(document_id) != nil),
+          else: socket
+      end
+
+    {:noreply, socket}
   end
+
+  # A link of an ancestor changed while the share panel is open: refresh the
+  # inherited write link notice and its editors count.
+  def handle_info({:share_links_changed, ancestor_id}, %{assigns: %{sharing?: true}} = socket) do
+    if MapSet.member?(socket.assigns.share_ancestor_ids, ancestor_id) do
+      {:noreply, put_share_links(socket)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_info({:share_links_changed, _document_id}, socket), do: {:noreply, socket}
 
   # The user's role on the open document changed: the page is opened again
   # with it, the editor along (its channel already applies it, see
@@ -903,10 +1062,10 @@ defmodule PadocsWeb.DocumentLive do
   end
 
   def handle_event("toggle_share", _params, %{assigns: %{sharing?: true}} = socket),
-    do: {:noreply, assign(socket, sharing?: false)}
+    do: {:noreply, close_share_panel(socket)}
 
   def handle_event("close_share", _params, socket),
-    do: {:noreply, assign(socket, sharing?: false)}
+    do: {:noreply, close_share_panel(socket)}
 
   # The quick search, to switch to another document (see SearchModal).
   def handle_event("open_search", _params, socket),
@@ -1132,27 +1291,8 @@ defmodule PadocsWeb.DocumentLive do
     end
   end
 
-  def handle_event("toggle_share", _params, %{assigns: %{can_share?: true}} = socket) do
-    %{current_user: user, document: document} = socket.assigns
-
-    {:noreply,
-     socket
-     |> assign(
-       sharing?: true,
-       share_form: share_form(),
-       public_token:
-         case Document.public_link_token(user, document.id) do
-           {:ok, token} -> token
-           {:error, _} -> nil
-         end,
-       inherited_accesses:
-         Document.list_inherited_accesses(
-           socket.assigns.current_user,
-           socket.assigns.document.id
-         )
-     )
-     |> stream(:members, members(socket), reset: true)}
-  end
+  def handle_event("toggle_share", _params, %{assigns: %{can_share?: true}} = socket),
+    do: {:noreply, open_share(socket)}
 
   def handle_event("toggle_share", _params, socket), do: {:noreply, socket}
 
@@ -1194,30 +1334,75 @@ defmodule PadocsWeb.DocumentLive do
     end
   end
 
-  # A new token each time: the previous link, if any, stops working.
-  def handle_event("enable_public_link", _params, socket) do
+  # A new token each time: the previous link, if any, stops working, and
+  # those who joined through a link to write leave.
+  def handle_event("enable_link", %{"role" => role}, socket) do
     %{current_user: user, document: document} = socket.assigns
 
-    case Document.enable_public_link(user, document.id) do
-      {:ok, token} ->
-        {:noreply,
-         socket |> assign(public_token: token) |> put_flash(:info, gettext("Public link created"))}
-
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, gettext("You cannot share this document"))}
+    with {:ok, role} <- link_role(role),
+         {:ok, _link} <- Document.enable_link(user, document.id, role) do
+      {:noreply,
+       socket
+       |> put_share_links()
+       |> put_flash(:info, link_message(role, :created))}
+    else
+      _ -> {:noreply, put_flash(socket, :error, gettext("You cannot share this document"))}
     end
   end
 
-  def handle_event("disable_public_link", _params, socket) do
+  def handle_event("disable_link", %{"role" => role}, socket) do
     %{current_user: user, document: document} = socket.assigns
 
-    case Document.disable_public_link(user, document.id) do
-      :ok ->
-        {:noreply,
-         socket |> assign(public_token: nil) |> put_flash(:info, gettext("Public link disabled"))}
+    with {:ok, role} <- link_role(role),
+         :ok <- Document.disable_link(user, document.id, role) do
+      {:noreply,
+       socket
+       |> put_share_links()
+       |> put_flash(:info, link_message(role, :disabled))}
+    else
+      _ -> {:noreply, put_flash(socket, :error, gettext("You cannot share this document"))}
+    end
+  end
 
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, gettext("You cannot share this document"))}
+  # The access a link to write gives, on this document or the ancestor it
+  # was given on (see Document.link_access_source/2). A role given otherwise
+  # stays: the page is opened again with it.
+  def handle_event("leave_link_access", _params, socket) do
+    %{current_user: user, document: document} = socket.assigns
+
+    with %{document_id: source_id, title: title} <- socket.assigns.link_access_source,
+         :ok <- Document.leave_write_link(user, source_id) do
+      title = title || gettext("Untitled")
+
+      case Document.get_document(user, document.id) do
+        {:error, _} ->
+          {:noreply,
+           socket
+           |> assign(left_link?: true)
+           |> put_flash(:info, gettext("You left “%{title}”", title: title))
+           |> push_navigate(to: ~p"/documents")}
+
+        {:ok, %{role: role}} when role != document.role ->
+          {:noreply,
+           socket
+           |> assign(left_link?: true)
+           |> put_flash(:info, gettext("Your rights on this document changed"))
+           |> push_navigate(to: ~p"/documents/#{document.id}")}
+
+        {:ok, fresh_document} ->
+          socket =
+            socket
+            |> assign(link_access_source: Document.link_access_source(user, document.id))
+            |> refresh_tree_access(fresh_document)
+            |> put_flash(:info, gettext("You left “%{title}”", title: title))
+
+          socket =
+            if socket.assigns.sharing?, do: put_share_links(socket), else: socket
+
+          {:noreply, socket}
+      end
+    else
+      _ -> {:noreply, put_flash(socket, :error, gettext("There is no access by link to leave"))}
     end
   end
 
@@ -1297,14 +1482,27 @@ defmodule PadocsWeb.DocumentLive do
         document = if document.id == id, do: %{document | parent_id: parent_id}, else: document
         ancestors = Document.list_ancestors(socket.assigns.current_user, document)
 
-        socket
-        |> assign(
-          document: document,
-          ancestors: ancestors,
-          expanded: MapSet.union(socket.assigns.expanded, MapSet.new(ancestors, & &1.id))
-        )
-        |> put_documents(ancestors)
-        |> load_children(ancestors)
+        socket =
+          socket
+          |> assign(
+            document: document,
+            ancestors: ancestors,
+            expanded: MapSet.union(socket.assigns.expanded, MapSet.new(ancestors, & &1.id))
+          )
+          |> put_documents(ancestors)
+          |> load_children(ancestors)
+
+        if socket.assigns.sharing? do
+          socket
+          |> sync_share_ancestors()
+          |> assign(
+            inherited_accesses:
+              Document.list_inherited_accesses(socket.assigns.current_user, document.id)
+          )
+          |> put_share_links()
+        else
+          socket
+        end
 
       true ->
         socket
@@ -1350,6 +1548,109 @@ defmodule PadocsWeb.DocumentLive do
 
   # The form inviting an address to the open document.
   defp share_form, do: to_form(Document.change_share(%{role: :viewer}), as: "share")
+
+  # The share panel opened: the members, the accesses inherited, the links.
+  defp open_share(socket) do
+    %{current_user: user, document: document} = socket.assigns
+
+    socket
+    |> assign(
+      sharing?: true,
+      share_form: share_form(),
+      inherited_accesses: Document.list_inherited_accesses(user, document.id)
+    )
+    |> sync_share_ancestors()
+    |> stream(:members, members(socket), reset: true)
+    |> put_share_links()
+  end
+
+  defp close_share_panel(socket) do
+    socket = socket |> unsubscribe_share_ancestors() |> assign(sharing?: false)
+
+    if socket.assigns.share_param? and socket.assigns.document do
+      socket
+      |> assign(share_param?: false)
+      |> push_patch(to: ~p"/documents/#{socket.assigns.document.id}", replace: true)
+    else
+      socket
+    end
+  end
+
+  # Keeps subscriptions to strict ancestors' `members_topic` while the share
+  # panel is open so inherited write-link changes update live.
+  defp sync_share_ancestors(socket) do
+    next =
+      if connected?(socket) and socket.assigns.document do
+        MapSet.new(Document.ancestor_ids(socket.assigns.document.id))
+      else
+        MapSet.new()
+      end
+
+    current = socket.assigns.share_ancestor_ids
+
+    if connected?(socket) do
+      for id <- MapSet.difference(current, next) do
+        Phoenix.PubSub.unsubscribe(Padocs.PubSub, Document.members_topic(id))
+      end
+
+      for id <- MapSet.difference(next, current) do
+        Phoenix.PubSub.subscribe(Padocs.PubSub, Document.members_topic(id))
+      end
+    end
+
+    assign(socket, share_ancestor_ids: next)
+  end
+
+  defp unsubscribe_share_ancestors(socket) do
+    if connected?(socket) do
+      for id <- socket.assigns.share_ancestor_ids do
+        Phoenix.PubSub.unsubscribe(Padocs.PubSub, Document.members_topic(id))
+      end
+    end
+
+    assign(socket, share_ancestor_ids: MapSet.new())
+  end
+
+  # The links of the open document, the link to write it inherits, and the
+  # last editors through its own (see PanelComponents.share_panel/1).
+  defp put_share_links(socket) do
+    %{current_user: user, document: document} = socket.assigns
+
+    links =
+      case Document.share_links(user, document.id) do
+        {:ok, links} -> links
+        {:error, _} -> %{viewer: nil, editor: nil}
+      end
+
+    {editors, count} =
+      if links.editor, do: Document.list_link_editors(user, document.id), else: {[], 0}
+
+    socket
+    |> assign(
+      share_links: links,
+      inherited_write_link: Document.inherited_write_link(user, document.id),
+      link_editors_count: count,
+      publicly_readable?: socket.assigns.can_edit? and links.viewer != nil
+    )
+    |> stream(:link_editors, editors, reset: true)
+  end
+
+  defp link_role("viewer"), do: {:ok, :viewer}
+  defp link_role("editor"), do: {:ok, :editor}
+  defp link_role(_role), do: :error
+
+  defp link_message(:viewer, :created), do: gettext("Read link created")
+  defp link_message(:editor, :created), do: gettext("Write link created")
+  defp link_message(:viewer, :disabled), do: gettext("Read link disabled")
+  defp link_message(:editor, :disabled), do: gettext("Write link disabled")
+
+  # In the trash, or deleted for good.
+  defp trashed?(document_id) do
+    case Document.get_metadata(document_id) do
+      %{deleted_at: nil} -> false
+      _ -> true
+    end
+  end
 
   # The members of the open document, by email.
   defp members(socket),

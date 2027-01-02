@@ -47,6 +47,24 @@ defmodule Padocs.Fixtures do
     member
   end
 
+  @doc "Gives `document`, of `owner`, a link to read: its token."
+  def read_link!(owner, document) do
+    {:ok, link} = Padocs.Document.enable_link(owner, document.id, :viewer)
+    link.token
+  end
+
+  @doc "Gives `document`, of `owner`, a link to write: its token."
+  def write_link!(owner, document) do
+    {:ok, link} = Padocs.Document.enable_link(owner, document.id, :editor)
+    link.token
+  end
+
+  @doc "`user` accepts the link to write of `token`."
+  def join_write_link!(user, token) do
+    {:ok, _document, :received} = Padocs.Document.receive_write_link(user, token)
+    :ok
+  end
+
   @doc "`conn` signed in as `user`."
   def log_in(conn, user) do
     Phoenix.ConnTest.init_test_session(conn, %{

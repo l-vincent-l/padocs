@@ -57,13 +57,21 @@ defmodule PadocsWeb.AuthController do
     |> render(:sign_in,
       form: to_form(Map.take(params, ["email", "remember_me"]), as: "user"),
       error: error,
-      providers: PadocsWeb.OAuthController.configured_providers()
+      providers: PadocsWeb.OAuthController.configured_providers(),
+      link_notice?: link_notice?(conn)
     )
   end
 
   def register(conn, _params) do
-    render(conn, :register, form: to_form(Accounts.change_registration(), as: "user"))
+    render(conn, :register,
+      form: to_form(Accounts.change_registration(), as: "user"),
+      link_notice?: link_notice?(conn)
+    )
   end
+
+  # Coming from a link to write (see ShareLinkController), the page says why
+  # an account is needed, without naming the document.
+  defp link_notice?(conn), do: match?("/w/" <> _, get_session(conn, :return_to))
 
   def create_user(conn, %{"user" => params}) do
     case Accounts.register_user(params, &url(~p"/confirm_new_user/#{&1}")) do
@@ -75,7 +83,10 @@ defmodule PadocsWeb.AuthController do
       {:error, changeset} ->
         conn
         |> put_status(:unprocessable_entity)
-        |> render(:register, form: to_form(changeset, as: "user"))
+        |> render(:register,
+          form: to_form(changeset, as: "user"),
+          link_notice?: link_notice?(conn)
+        )
     end
   end
 

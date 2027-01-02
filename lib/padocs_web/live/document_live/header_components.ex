@@ -398,6 +398,11 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
   attr :can_share?, :boolean, required: true
   attr :can_edit?, :boolean, default: false
 
+  attr :link_access_source, :map,
+    default: nil,
+    doc:
+      "the document a link to write gives the user access through, see Document.link_access_source/2"
+
   # The menu of the document's actions: exporting it, history, and for its owner,
   # moving it and putting it in the trash (Share sits directly in the header).
   def document_actions(assigns) do
@@ -458,6 +463,27 @@ defmodule PadocsWeb.DocumentLive.HeaderComponents do
         <.export_link document={@document} format="typ" icon="hero-code-bracket">
           Typst (.typ)
         </.export_link>
+        <div :if={@link_access_source} class="my-1 h-px bg-(--color-border)"></div>
+        <button
+          :if={@link_access_source}
+          id="leave-link-access"
+          type="button"
+          role="menuitem"
+          phx-click={hide_actions() |> JS.push("leave_link_access")}
+          data-confirm={
+            gettext(
+              "You will no longer have access to “%{title}” and its sub-documents through the link. Opening the link again brings it back.",
+              title: @link_access_source.title || gettext("Untitled")
+            )
+          }
+          class="flex w-full cursor-pointer items-center gap-2.5 rounded-[3px] px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-base-200 focus-visible:bg-base-200 focus-visible:outline-none"
+        >
+          <.icon
+            name="hero-arrow-right-start-on-rectangle"
+            class="size-4 shrink-0 text-base-content/70"
+          />
+          {gettext("Leave the access by link")}
+        </button>
         <div :if={@can_share?} class="my-1 h-px bg-(--color-border)"></div>
         <button
           :if={@can_share?}

@@ -8,7 +8,12 @@ defmodule PadocsWeb.AuthHTML do
   # fields.
   def sign_in(assigns) do
     ~H"""
-    <.auth_page flash={@flash} title={gettext("Sign in")} sign_in_link={false}>
+    <.auth_page
+      flash={@flash}
+      title={gettext("Sign in")}
+      sign_in_link={false}
+      link_notice?={@link_notice?}
+    >
       <.form for={@form} id="password-sign-in" action={~p"/sign-in"} class="flex flex-col">
         <p
           :if={@error}
@@ -98,7 +103,7 @@ defmodule PadocsWeb.AuthHTML do
 
   def register(assigns) do
     ~H"""
-    <.auth_page flash={@flash} title={gettext("Register")}>
+    <.auth_page flash={@flash} title={gettext("Register")} link_notice?={@link_notice?}>
       <.form for={@form} id="register" action={~p"/register"} class="flex flex-col gap-1">
         <.input
           field={@form[:email]}
@@ -212,6 +217,11 @@ defmodule PadocsWeb.AuthHTML do
   attr :flash, :map, required: true
   attr :title, :string, required: true
   attr :sign_in_link, :boolean, default: true, doc: "see `PadocsWeb.Layouts.app/1`"
+
+  attr :link_notice?, :boolean,
+    default: false,
+    doc: "whether the user comes from a link to write a document, which needs an account"
+
   slot :inner_block, required: true
   slot :footer, doc: "the way to the other pages (an account, signing in), under the sheet's rule"
 
@@ -223,6 +233,14 @@ defmodule PadocsWeb.AuthHTML do
       <section class="auth-sheet mx-auto w-full max-w-sm overflow-hidden rounded-[4px] border border-(--color-border-strong) bg-base-100 shadow-sheet">
         <div class="flex flex-col gap-4 px-6 pt-6 pb-5 sm:px-7 sm:pt-7">
           <h1 class="text-2xl font-semibold tracking-tight text-balance">{@title}</h1>
+          <p
+            :if={@link_notice?}
+            id="link-notice"
+            class="flex items-start gap-2 rounded-[3px] border border-primary/40 bg-primary/8 px-3 py-2 text-sm text-base-content"
+          >
+            <.icon name="hero-pencil-square" class="mt-0.5 size-4 shrink-0 text-primary" />
+            {gettext("Sign in or create an account to edit this document.")}
+          </p>
           {render_slot(@inner_block)}
         </div>
         <footer

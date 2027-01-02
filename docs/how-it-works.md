@@ -9,14 +9,29 @@ document's history (`Padocs.Document.History`), compacted from time to time.
 Edits made offline are kept in the browser (IndexedDB) and sent on
 reconnecting; Yjs merges them without conflicts.
 
-## Public link
+## Links to read and to write
 
-From the share panel, the owner of a document gives it a public link,
-`/p/<token>`: anyone with it reads the document live, without an account, but
-not its sub-documents. A new link replaces the previous one; the link can be
-removed. Its readers join `y_doc_public:<id>`, where the document's server
-sends its updates but not the editors' awareness (their cursors and
-addresses). See `PadocsWeb.PublicDocumentLive`.
+A document has at most one link of each kind, in `share_links` (see
+`Padocs.Document.ShareLink` and [ADR 0014](adr/0014-share-by-link.md)).
+A new link replaces the previous one, which stops working; a link can be
+removed.
+
+- **To read**, `/p/<token>`: anyone with it reads the document live, without
+  an account, but not its sub-documents. Its readers join
+  `y_doc_public:<id>`, where the document's server sends its updates but not
+  the editors' awareness (their cursors and addresses). A signed-in reader
+  can save it to "Shared with me". See `PadocsWeb.PublicDocumentLive`.
+- **To write**, `/w/<token>`: a confirmation page, then `POST /w/<token>`,
+  records a reception in `received_links`, which gives the editor role on
+  the document and its sub-documents. Signed out, the path is kept in the
+  session and the sign-in and registration pages bring back to it. See
+  `PadocsWeb.ShareLinkController`.
+
+Renewing or removing a link deletes its receptions in the same transaction,
+then tells the DocServers of the documents concerned to read their rights
+again (`{:access_reloaded, id}` on `Padocs.Document.members_topic/1`): the
+channels that lost the right to write become read-only or stop. Tokens are
+filtered from the logs.
 
 ## Export
 

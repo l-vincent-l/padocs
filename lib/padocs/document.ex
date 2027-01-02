@@ -13,11 +13,13 @@ defmodule Padocs.Document do
   YPersistence saves the documents being edited, whose DocServer checks the
   rights of the clients (see `Padocs.Document.Access`).
 
-  The owner can also give a document a public link (see
-  `enable_public_link/2`): anyone with it reads the document, without an
-  account, but not its sub-documents.
+  The owner can also give a document two links (see `enable_link/3` and ADR
+  0014): with the link to read, anyone reads the document, without an
+  account, but not its sub-documents; a signed-in user who accepts the link
+  to write becomes an editor of the document and of its sub-documents, a
+  source of role besides the owner and the members.
 
-  A change of a member's role or of the public link is broadcast on
+  A change of a member's role or of the links is broadcast on
   `members_topic/1`, a rename or a change of tags on
   `Padocs.Document.YPersistence.topic/1`, and document lifecycle events
   (moves, reorders, deletions) on `user_topic/1` for the affected users.
@@ -64,6 +66,7 @@ defmodule Padocs.Document do
   defdelegate readable(query, user), to: Queries
   defdelegate get_document(user, id), to: Queries
   defdelegate has_children?(id), to: Queries
+  defdelegate ancestor_ids(id), to: Queries
   defdelegate access_rights(id), to: Queries
   defdelegate members_topic(document_id), to: Queries
   defdelegate public_topic(document_id), to: Queries
@@ -100,11 +103,23 @@ defmodule Padocs.Document do
   defdelegate list_inherited_accesses(user, document_id), to: Sharing
   defdelegate change_member_role(owner, membership_id, role), to: Sharing
   defdelegate remove_member(owner, membership_id), to: Sharing
-  defdelegate public_link_token(user, id), to: Sharing
-  defdelegate enable_public_link(user, id), to: Sharing
-  defdelegate disable_public_link(user, id), to: Sharing
+  defdelegate share_links(user, document_id), to: Sharing
+  defdelegate inherited_write_link(user, document_id), to: Sharing
+  defdelegate enable_link(user, document_id, role), to: Sharing
+  defdelegate disable_link(user, document_id, role), to: Sharing
+  defdelegate list_link_editors(user, document_id, limit \\ 10), to: Sharing
+  defdelegate get_link(token, role), to: Sharing
   defdelegate get_public_document(token), to: Sharing
-  defdelegate public_token(id), to: Sharing
+  defdelegate read_link_token(document_id), to: Sharing
+  defdelegate write_link_status(user, token), to: Sharing
+  defdelegate receive_write_link(user, token), to: Sharing
+  defdelegate save_read_link(user, token), to: Sharing
+  defdelegate unsave_read_link(user, token), to: Sharing
+  defdelegate saved_read_link?(user, token), to: Sharing
+  defdelegate link_access_source(user, document_id), to: Sharing
+  defdelegate leave_link_access(user, document_id), to: Sharing
+  defdelegate leave_write_link(user, document_id), to: Sharing
+  defdelegate direct_link_document_ids(user, ids), to: Sharing
 
   # Tags
   defdelegate list_tags(document_id), to: Tags
@@ -163,15 +178,28 @@ defmodule Padocs.Document do
   end
 
   @doc """
-  The documents of others that `user` can read, shared with them or with one
-  of their parents, last updated first, at most `limit` (`nil`: all).
+  The documents of others shared with `user`, last updated first, at most
+  `limit` (`nil`: all): those they can read through a role, as a member or
+  by a link to write they accepted, on them or one of their parents
+  (`via_link` true for those reached through a link); and those whose link
+  to read they saved (see `save_read_link/2`) without a role, with its
+  `link_token` (see `Padocs.Document.Sharing.list_saved_read_links/2`).
   """
   def list_shared_documents(user, limit \\ nil) do
-    Queries.readable_by(user)
-    |> where([document: d], d.owner_id != ^user.id)
-    |> order_by(desc: :updated_at)
-    |> limited(limit)
-    |> Queries.with_roles()
+    shared =
+      Queries.readable_by(user)
+      |> where([document: d], d.owner_id != ^user.id)
+      |> order_by(desc: :updated_at)
+      |> limited(limit)
+      |> Queries.with_roles()
+
+    linked = Sharing.linked_document_ids(user, Enum.map(shared, & &1.id))
+    shared = Enum.map(shared, &%{&1 | via_link: MapSet.member?(linked, &1.id)})
+
+    (shared ++ Sharing.list_saved_read_links(user, limit))
+    |> Enum.uniq_by(& &1.id)
+    |> Enum.sort_by(& &1.updated_at, {:desc, DateTime})
+    |> then(&if(limit, do: Enum.take(&1, limit), else: &1))
   end
 
   defp limited(query, nil), do: query
