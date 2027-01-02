@@ -25,7 +25,7 @@ defmodule PadocsWeb.Router do
   end
 
   pipeline :dashboard do
-    plug :dashboard_auth
+    plug PadocsWeb.DashboardAuth
   end
 
   scope "/", PadocsWeb do
@@ -43,6 +43,19 @@ defmodule PadocsWeb.Router do
       live "/documents", DocumentsLive, :index
       live "/documents/:id", DocumentLive, :show
       live "/preferences", PreferencesLive, :index
+    end
+
+    # The administration (see ADR 0017): signed in, as an administrator.
+    # Locale runs before :admin_required so the refusal flash is translated.
+    live_session :admin_routes,
+      on_mount: [
+        {PadocsWeb.LiveUserAuth, :current_user},
+        {PadocsWeb.LiveUserAuth, :live_user_required},
+        PadocsWeb.Locale,
+        {PadocsWeb.LiveUserAuth, :admin_required},
+        PadocsWeb.StaticChanged
+      ] do
+      live "/admin", AdminLive, :index
     end
 
     # A document read by its public link, signed in or not
@@ -101,13 +114,19 @@ defmodule PadocsWeb.Router do
   end
 
   # The LiveDashboard, also in production to look into the running app (memory,
-  # processes), behind HTTP basic auth (see dashboard_auth/2).
+  # processes), open to signed-in administrators or behind HTTP basic auth
+  # (see PadocsWeb.DashboardAuth).
   import Phoenix.LiveDashboard.Router
 
   scope "/admin" do
     pipe_through [:browser, :dashboard]
 
-    live_dashboard "/dashboard", metrics: PadocsWeb.Telemetry
+    live_dashboard "/dashboard",
+      metrics: PadocsWeb.Telemetry,
+      on_mount: [
+        {PadocsWeb.LiveUserAuth, :current_user},
+        {PadocsWeb.DashboardAuth, :dashboard_access}
+      ]
   end
 
   # Enable Swoosh mailbox preview in development
@@ -123,21 +142,5 @@ defmodule PadocsWeb.Router do
     conn
     |> put_resp_header("x-content-type-options", "nosniff")
     |> put_resp_header("referrer-policy", "strict-origin-when-cross-origin")
-  end
-
-  # Asks for the credentials of the :dashboard_auth config. Without them (e.g.
-  # unset in production), the dashboard is not found; with `false`, it is open.
-  defp dashboard_auth(conn, _opts) do
-    case Application.get_env(:padocs, :dashboard_auth) do
-      false ->
-        conn
-
-      [username: username, password: password]
-      when is_binary(username) and username != "" and is_binary(password) and password != "" ->
-        Plug.BasicAuth.basic_auth(conn, username: username, password: password)
-
-      _missing ->
-        conn |> send_resp(:not_found, "Not Found") |> halt()
-    end
   end
 end

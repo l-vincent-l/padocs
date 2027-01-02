@@ -81,7 +81,12 @@ with the same address.
 
 | Variable | Required | Default | Meaning |
 |---|---|---|---|
-| `DASHBOARD_USER`, `DASHBOARD_PASSWORD` | no | | turn on the LiveDashboard at `/admin/dashboard`, behind HTTP basic auth; without them, it is not served |
+| `ADMIN_EMAILS` | no | empty | comma-separated email addresses whose **confirmed** accounts have the administrator role (access to `/admin` and `/admin/dashboard`); read at start in development and production. Removing an address revokes the role at the next restart |
+| `DASHBOARD_USER`, `DASHBOARD_PASSWORD` | no | | optional HTTP basic auth credentials for `/admin/dashboard` (e.g. scripts or operators without an administrator account). Signed-in administrators open the dashboard without these credentials; without either, `/admin/dashboard` is not served |
+
+Because GitHub and GitLab confirm accounts whose email address the provider
+reports as verified, a self-hosted `GITLAB_URL` must be trusted not to issue
+verified addresses listed in `ADMIN_EMAILS`.
 
 ## Fly.io and Litestream
 

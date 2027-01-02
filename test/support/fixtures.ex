@@ -54,6 +54,27 @@ defmodule Padocs.Fixtures do
     })
   end
 
+  @doc """
+  Sets `:admin_emails` for the current test and restores the previous value on
+  exit. Callers must run with `async: false`.
+  """
+  def put_admin_emails(value) do
+    previous = Application.get_env(:padocs, :admin_emails)
+    Application.put_env(:padocs, :admin_emails, value)
+    ExUnit.Callbacks.on_exit(fn -> Application.put_env(:padocs, :admin_emails, previous) end)
+    :ok
+  end
+
+  @doc """
+  A confirmed user whose address is added to `:admin_emails` for the current
+  test (restored on exit). Callers must run with `async: false`.
+  """
+  def admin_user(email \\ "admin-#{System.unique_integer([:positive])}@example.com") do
+    user = confirmed_user(email)
+    put_admin_emails(user.email)
+    user
+  end
+
   @doc "The Yjs state of a BlockNote document holding one paragraph of `text`."
   def yjs_state(text) do
     doc = Yex.Doc.new()

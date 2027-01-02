@@ -119,4 +119,24 @@ defmodule PadocsWeb.PreferencesLiveTest do
     assert_received {:email, %Swoosh.Email{to: ^to}}
     assert has_element?(view, "#resend-confirmation[disabled]")
   end
+
+  test "shows the administration section only to confirmed administrators", %{
+    conn: conn,
+    user: user
+  } do
+    Fixtures.put_admin_emails("other@example.org")
+    {:ok, view, _html} = live(conn, ~p"/preferences")
+    refute has_element?(view, "#preferences-admin")
+    refute has_element?(view, "#preferences-admin-link")
+
+    unconfirmed = Fixtures.register_user("pending-admin@example.org")
+    Fixtures.put_admin_emails("#{user.email}, #{unconfirmed.email}")
+
+    {:ok, view, _html} = live(Fixtures.log_in(build_conn(), unconfirmed), ~p"/preferences")
+    refute has_element?(view, "#preferences-admin")
+
+    {:ok, view, _html} = live(conn, ~p"/preferences")
+    assert has_element?(view, "#preferences-admin")
+    assert has_element?(view, "#preferences-admin-link[href='/admin']")
+  end
 end

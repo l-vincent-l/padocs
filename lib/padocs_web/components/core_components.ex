@@ -442,6 +442,32 @@ defmodule PadocsWeb.CoreComponents do
   end
 
   @doc """
+  Renders a bordered section inside settings pages (`PreferencesLive`,
+  `AdminLive`) with a monospace uppercase heading.
+  """
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  slot :inner_block, required: true
+
+  def settings_section(assigns) do
+    ~H"""
+    <section
+      id={@id}
+      aria-labelledby={"#{@id}-title"}
+      class="border-t border-(--color-border) pt-5"
+    >
+      <h2
+        id={"#{@id}-title"}
+        class="mb-1 font-mono text-xs font-medium uppercase tracking-wider text-base-content/70"
+      >
+        {@title}
+      </h2>
+      {render_slot(@inner_block)}
+    </section>
+    """
+  end
+
+  @doc """
   Renders a [Heroicon](https://heroicons.com).
 
   Heroicons come in three styles – outline, solid, and mini.

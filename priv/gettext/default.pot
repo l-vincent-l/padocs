@@ -1369,3 +1369,74 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Documents of the tree"
 msgstr ""
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Accounts whose address is listed in ADMIN_EMAILS and confirmed. Removing an address revokes the role at the next restart."
+msgstr ""
+
+#: lib/padocs_web/live/admin_live.ex
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "Administration"
+msgstr ""
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Administrators"
+msgstr ""
+
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "Administrators of this instance and monitoring tools."
+msgstr ""
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Back to preferences"
+msgstr ""
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Confirmed account"
+msgstr ""
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "LiveDashboard: memory, processes, and metrics of the running application."
+msgstr ""
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "No account yet"
+msgstr ""
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open LiveDashboard"
+msgstr ""
+
+#: lib/padocs_web/live/preferences_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open administration"
+msgstr ""
+
+#: lib/padocs_web/live_user_auth.ex
+#, elixir-autogen, elixir-format
+msgid "This page is for administrators."
+msgstr ""
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Tools"
+msgstr ""
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "Unconfirmed"
+msgstr ""
+
+#: lib/padocs_web/live/admin_live.ex
+#, elixir-autogen, elixir-format
+msgid "You"
+msgstr ""
