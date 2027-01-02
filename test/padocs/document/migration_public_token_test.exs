@@ -79,4 +79,18 @@ defmodule Padocs.Document.MigrationPublicTokenTest do
     assert Repo.aggregate(from(s in ShareLink, where: s.role == :viewer), :count) == 0
     assert {:ok, _, _} = Padocs.Document.get_link(write, :editor)
   end
+
+  test "down clears stale public_token for migrated links that were later disabled", %{
+    migration: migration,
+    owner: owner,
+    document: document
+  } do
+    put_public_token(document, "revoked-legacy-token")
+    assert :ok = migration.copy_up(Repo)
+    assert :ok = Document.disable_link(owner, document.id, :viewer)
+
+    assert :ok = migration.copy_down(Repo)
+
+    assert public_token(document) == nil
+  end
 end

@@ -133,6 +133,30 @@ defmodule PadocsWeb.DocumentLiveShareLinksTest do
     assert has_element?(view, "#write-link-url")
   end
 
+  test "inherited write link updates live when an ancestor's link changes", %{
+    conn: conn,
+    owner: owner,
+    document: document
+  } do
+    {:ok, child} = Document.create_sub_document(owner, document.id)
+    _token = Fixtures.write_link!(owner, document)
+
+    view = open_share(conn, child)
+    assert has_element?(view, "#inherited-write-link", "Notes")
+
+    # Disabled in another tab (even with zero editors): notice disappears live
+    :ok = Document.disable_link(owner, document.id, :editor)
+    refute has_element?(view, "#inherited-write-link")
+
+    # Re-enabled in another tab: notice reappears live
+    token = Fixtures.write_link!(owner, document)
+    assert has_element?(view, "#inherited-write-link", "Notes")
+
+    # Someone joins the ancestor's link: editors count updates live
+    Fixtures.join_write_link!(Fixtures.confirmed_user(), token)
+    assert has_element?(view, "#inherited-write-link", "1")
+  end
+
   test "?share=1 opens the panel, for who may share only", %{
     conn: conn,
     owner: owner,

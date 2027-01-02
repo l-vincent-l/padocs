@@ -28,7 +28,3 @@ join.
   `lib/y_phoenix`.
 - Known gap: another document's entry in the sidebar is not removed when
   access to it is withdrawn.
-- Since [0014](0014-share-by-link.md), a link to write received is a source
-  of the editor role besides the owner and the members; renewing or
-  removing it reloads the rights of the DocServers of its subtree the same
-  way.

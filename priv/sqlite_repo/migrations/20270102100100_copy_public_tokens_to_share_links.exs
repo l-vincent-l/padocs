@@ -54,18 +54,28 @@ defmodule Padocs.SqliteRepo.Migrations.CopyPublicTokensToShareLinks do
 
   @doc "Copies the links to read of `repo` back into `documents.public_token`."
   def copy_down(repo) do
-    links =
-      repo.all(
-        from s in "share_links", where: s.role == "viewer", select: {s.document_id, s.token}
-      )
+    {:ok, :ok} =
+      repo.transact(fn ->
+        links =
+          repo.all(
+            from s in "share_links", where: s.role == "viewer", select: {s.document_id, s.token}
+          )
 
-    for {document_id, token} <- links do
-      repo.update_all(from(d in "documents", where: d.id == ^document_id),
-        set: [public_token: token]
-      )
-    end
+        repo.update_all(
+          from(d in "documents", where: not is_nil(d.public_token)),
+          set: [public_token: nil]
+        )
 
-    repo.delete_all(from s in "share_links", where: s.role == "viewer")
+        for {document_id, token} <- links do
+          repo.update_all(from(d in "documents", where: d.id == ^document_id),
+            set: [public_token: token]
+          )
+        end
+
+        repo.delete_all(from s in "share_links", where: s.role == "viewer")
+        {:ok, :ok}
+      end)
+
     :ok
   end
 end

@@ -216,6 +216,14 @@ defmodule Padocs.Document.Queries do
   end
 
   @doc """
+  The ids of the strict ancestors of the document of `id`, the nearest first;
+  empty when `id` has no parent or is in the trash.
+  """
+  def ancestor_ids(id) do
+    for {ancestor_id, depth} <- chain_ids(id), depth > 0, do: ancestor_id
+  end
+
+  @doc """
   The ids of the document of `id` and of its ancestors, the nearest first
   (`{id, depth}`, 0 for the document); none for a document in the trash.
   """
@@ -354,12 +362,20 @@ defmodule Padocs.Document.Queries do
   end
 
   @doc """
+  Broadcasts `{:access_reloaded, id}` for each document id in `ids`.
+  Use when the subtree ids were captured inside the revoking transaction.
+  """
+  def broadcast_access_reloaded_ids(ids) do
+    for id <- ids, do: broadcast_access_reloaded(id)
+    :ok
+  end
+
+  @doc """
   Broadcasts `{:access_reloaded, id}` for the document of `document_id` and
   each of its descendants out of the trash, which inherit its roles.
   """
   def broadcast_subtree_access_reloaded(document_id) do
-    for id <- live_subtree_ids(document_id), do: broadcast_access_reloaded(id)
-    :ok
+    document_id |> live_subtree_ids() |> broadcast_access_reloaded_ids()
   end
 
   @doc "Broadcasts `{:share_links_changed, document_id}` on `members_topic/1`."
@@ -371,9 +387,11 @@ defmodule Padocs.Document.Queries do
     )
   end
 
-  # The ids of the document of `document_id` and its descendants, out of the
-  # trash (where none keeps a role), in one filtered recursive CTE.
-  defp live_subtree_ids(document_id) do
+  @doc """
+  The ids of the document of `document_id` and its descendants, out of the
+  trash (where none keeps a role), in one filtered recursive CTE.
+  """
+  def live_subtree_ids(document_id) do
     first =
       from d in Document,
         where: d.id == ^document_id and is_nil(d.deleted_at),

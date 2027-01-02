@@ -66,6 +66,7 @@ defmodule Padocs.Document do
   defdelegate readable(query, user), to: Queries
   defdelegate get_document(user, id), to: Queries
   defdelegate has_children?(id), to: Queries
+  defdelegate ancestor_ids(id), to: Queries
   defdelegate access_rights(id), to: Queries
   defdelegate members_topic(document_id), to: Queries
   defdelegate public_topic(document_id), to: Queries
@@ -117,6 +118,7 @@ defmodule Padocs.Document do
   defdelegate saved_read_link?(user, token), to: Sharing
   defdelegate link_access_source(user, document_id), to: Sharing
   defdelegate leave_link_access(user, document_id), to: Sharing
+  defdelegate leave_write_link(user, document_id), to: Sharing
   defdelegate direct_link_document_ids(user, ids), to: Sharing
 
   # Tags

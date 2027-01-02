@@ -328,4 +328,67 @@ describe("watchSyncStatus", () => {
       console.warn = origWarn
     }
   })
+
+  test("keeps offline when join fails or times out while navigator is offline", () => {
+    Object.defineProperty(globalThis, "navigator", {
+      value: {onLine: false},
+      configurable: true,
+    })
+    const indicator = el("syncing")
+    const toast = el("hidden")
+    const provider = fakeProvider({channelState: "joining"})
+
+    const origError = console.error
+    const origWarn = console.warn
+    console.error = () => {}
+    console.warn = () => {}
+    try {
+      const stop = watchSyncStatus({indicator, toast}, provider, {connectTimeoutMs: 0})
+      assert.equal(indicator.dataset.state, "offline")
+      assert.equal(toast.dataset.state, "offline")
+
+      provider.channel.joinPush.trigger("timeout")
+      assert.equal(indicator.dataset.state, "offline")
+      assert.equal(toast.dataset.state, "offline")
+
+      provider.channel.joinPush.trigger("error", {reason: "offline"})
+      assert.equal(indicator.dataset.state, "offline")
+      assert.equal(toast.dataset.state, "offline")
+
+      stop()
+    } finally {
+      console.error = origError
+      console.warn = origWarn
+    }
+  })
+
+  test("re-arms sync timeout after reconnecting without completing sync", async () => {
+    const indicator = el("syncing")
+    const toast = el("hidden")
+    const provider = fakeProvider({channelState: "joining"})
+
+    const origError = console.error
+    const origWarn = console.warn
+    console.error = () => {}
+    console.warn = () => {}
+    try {
+      const stop = watchSyncStatus({indicator, toast}, provider, {connectTimeoutMs: 25})
+
+      provider.socket.emitError(new Event("error"))
+      assert.equal(indicator.dataset.state, "server-down")
+
+      provider.emit("status", {status: "connected"})
+      assert.equal(indicator.dataset.state, "syncing")
+      assert.equal(toast.dataset.state, "hidden")
+
+      await new Promise((r) => setTimeout(r, 50))
+      assert.equal(indicator.dataset.state, "server-down")
+      assert.equal(toast.dataset.state, "server-down")
+
+      stop()
+    } finally {
+      console.error = origError
+      console.warn = origWarn
+    }
+  })
 })

@@ -130,12 +130,21 @@ defmodule PadocsWeb.DocumentComponents do
             type="button"
             phx-click="leave_link"
             phx-value-id={@document.id}
+            phx-value-kind={if(@link_token, do: "read", else: "write")}
+            phx-value-token={@link_token}
             phx-target={@leave_target}
             data-confirm={
-              gettext(
-                "Remove “%{title}” from “Shared with me”? Opening the link again brings it back.",
-                title: @document.title || gettext("Untitled")
-              )
+              if @link_token do
+                gettext(
+                  "Remove “%{title}” from “Shared with me”? You can save it again by opening the link.",
+                  title: @document.title || gettext("Untitled")
+                )
+              else
+                gettext(
+                  "Remove “%{title}” from “Shared with me”? Opening the link again brings it back.",
+                  title: @document.title || gettext("Untitled")
+                )
+              end
             }
             aria-label={
               gettext("Remove “%{title}” from “Shared with me”",

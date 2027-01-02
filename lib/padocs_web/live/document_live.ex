@@ -447,6 +447,43 @@ defmodule PadocsWeb.DocumentLive do
     |> load_children(parents)
   end
 
+  # Revalidates the breadcrumb and every previously loaded tree branch after a
+  # link revocation or departure while the open document keeps its role: drops
+  # unreadable ancestors/siblings and refreshes surviving parents' roles so a
+  # subsequent expand can never read children using a stale role.
+  defp refresh_tree_access(socket, document) do
+    %{current_user: user, loaded: loaded, expanded: expanded} = socket.assigns
+    ancestors = Document.list_ancestors(user, document)
+    path = [document | ancestors]
+    path_ids = MapSet.new(path, & &1.id)
+
+    kept_parents =
+      Enum.reduce(loaded, path, fn id, acc ->
+        if MapSet.member?(path_ids, id) do
+          acc
+        else
+          case Document.get_document(user, id) do
+            {:ok, fresh_parent} -> [fresh_parent | acc]
+            {:error, _} -> acc
+          end
+        end
+      end)
+
+    socket =
+      socket
+      |> assign(
+        document: document,
+        ancestors: ancestors,
+        documents: %{},
+        loaded: MapSet.new()
+      )
+      |> put_documents(kept_parents)
+      |> load_children(kept_parents)
+
+    valid_ids = MapSet.new(Map.keys(socket.assigns.documents))
+    assign(socket, expanded: MapSet.intersection(expanded, valid_ids))
+  end
+
   def mount(_params, _session, socket) do
     if connected?(socket) do
       Phoenix.PubSub.subscribe(Padocs.PubSub, Document.user_topic(socket.assigns.current_user.id))
@@ -466,6 +503,7 @@ defmodule PadocsWeb.DocumentLive do
        # put_share_links/1), and whether it has a link to read, for its bar
        share_links: %{viewer: nil, editor: nil},
        inherited_write_link: nil,
+       share_ancestor_ids: MapSet.new(),
        link_editors_count: 0,
        publicly_readable?: false,
        # the document a link to write gives the user access through, which
@@ -659,7 +697,9 @@ defmodule PadocsWeb.DocumentLive do
 
   defp leave_document(socket) do
     document_id = socket.assigns.document.id
-    socket = socket |> mark_deleting() |> assign(body_empty?: false)
+
+    socket =
+      socket |> unsubscribe_share_ancestors() |> mark_deleting() |> assign(body_empty?: false)
 
     if connected?(socket) do
       Phoenix.PubSub.unsubscribe(Padocs.PubSub, YPersistence.topic(document_id))
@@ -833,12 +873,19 @@ defmodule PadocsWeb.DocumentLive do
            |> put_flash(:info, gettext("Your rights on this document changed"))
            |> push_navigate(to: ~p"/documents/#{document.id}")}
 
-        {:ok, _same_role} ->
-          {:noreply,
-           assign(socket,
-             link_access_source:
-               Document.link_access_source(socket.assigns.current_user, document_id)
-           )}
+        {:ok, fresh_document} ->
+          socket =
+            socket
+            |> assign(
+              link_access_source:
+                Document.link_access_source(socket.assigns.current_user, document_id)
+            )
+            |> refresh_tree_access(fresh_document)
+
+          socket =
+            if socket.assigns.sharing?, do: put_share_links(socket), else: socket
+
+          {:noreply, socket}
       end
     end
   end
@@ -861,6 +908,16 @@ defmodule PadocsWeb.DocumentLive do
       end
 
     {:noreply, socket}
+  end
+
+  # A link of an ancestor changed while the share panel is open: refresh the
+  # inherited write link notice and its editors count.
+  def handle_info({:share_links_changed, ancestor_id}, %{assigns: %{sharing?: true}} = socket) do
+    if MapSet.member?(socket.assigns.share_ancestor_ids, ancestor_id) do
+      {:noreply, put_share_links(socket)}
+    else
+      {:noreply, socket}
+    end
   end
 
   def handle_info({:share_links_changed, _document_id}, socket), do: {:noreply, socket}
@@ -1313,8 +1370,8 @@ defmodule PadocsWeb.DocumentLive do
   def handle_event("leave_link_access", _params, socket) do
     %{current_user: user, document: document} = socket.assigns
 
-    with %{title: title} <- socket.assigns.link_access_source,
-         :ok <- Document.leave_link_access(user, document.id) do
+    with %{document_id: source_id, title: title} <- socket.assigns.link_access_source,
+         :ok <- Document.leave_write_link(user, source_id) do
       title = title || gettext("Untitled")
 
       case Document.get_document(user, document.id) do
@@ -1332,11 +1389,17 @@ defmodule PadocsWeb.DocumentLive do
            |> put_flash(:info, gettext("Your rights on this document changed"))
            |> push_navigate(to: ~p"/documents/#{document.id}")}
 
-        {:ok, _same_role} ->
-          {:noreply,
-           socket
-           |> assign(link_access_source: Document.link_access_source(user, document.id))
-           |> put_flash(:info, gettext("You left “%{title}”", title: title))}
+        {:ok, fresh_document} ->
+          socket =
+            socket
+            |> assign(link_access_source: Document.link_access_source(user, document.id))
+            |> refresh_tree_access(fresh_document)
+            |> put_flash(:info, gettext("You left “%{title}”", title: title))
+
+          socket =
+            if socket.assigns.sharing?, do: put_share_links(socket), else: socket
+
+          {:noreply, socket}
       end
     else
       _ -> {:noreply, put_flash(socket, :error, gettext("There is no access by link to leave"))}
@@ -1419,14 +1482,27 @@ defmodule PadocsWeb.DocumentLive do
         document = if document.id == id, do: %{document | parent_id: parent_id}, else: document
         ancestors = Document.list_ancestors(socket.assigns.current_user, document)
 
-        socket
-        |> assign(
-          document: document,
-          ancestors: ancestors,
-          expanded: MapSet.union(socket.assigns.expanded, MapSet.new(ancestors, & &1.id))
-        )
-        |> put_documents(ancestors)
-        |> load_children(ancestors)
+        socket =
+          socket
+          |> assign(
+            document: document,
+            ancestors: ancestors,
+            expanded: MapSet.union(socket.assigns.expanded, MapSet.new(ancestors, & &1.id))
+          )
+          |> put_documents(ancestors)
+          |> load_children(ancestors)
+
+        if socket.assigns.sharing? do
+          socket
+          |> sync_share_ancestors()
+          |> assign(
+            inherited_accesses:
+              Document.list_inherited_accesses(socket.assigns.current_user, document.id)
+          )
+          |> put_share_links()
+        else
+          socket
+        end
 
       true ->
         socket
@@ -1483,12 +1559,13 @@ defmodule PadocsWeb.DocumentLive do
       share_form: share_form(),
       inherited_accesses: Document.list_inherited_accesses(user, document.id)
     )
+    |> sync_share_ancestors()
     |> stream(:members, members(socket), reset: true)
     |> put_share_links()
   end
 
   defp close_share_panel(socket) do
-    socket = assign(socket, sharing?: false)
+    socket = socket |> unsubscribe_share_ancestors() |> assign(sharing?: false)
 
     if socket.assigns.share_param? and socket.assigns.document do
       socket
@@ -1497,6 +1574,41 @@ defmodule PadocsWeb.DocumentLive do
     else
       socket
     end
+  end
+
+  # Keeps subscriptions to strict ancestors' `members_topic` while the share
+  # panel is open so inherited write-link changes update live.
+  defp sync_share_ancestors(socket) do
+    next =
+      if connected?(socket) and socket.assigns.document do
+        MapSet.new(Document.ancestor_ids(socket.assigns.document.id))
+      else
+        MapSet.new()
+      end
+
+    current = socket.assigns.share_ancestor_ids
+
+    if connected?(socket) do
+      for id <- MapSet.difference(current, next) do
+        Phoenix.PubSub.unsubscribe(Padocs.PubSub, Document.members_topic(id))
+      end
+
+      for id <- MapSet.difference(next, current) do
+        Phoenix.PubSub.subscribe(Padocs.PubSub, Document.members_topic(id))
+      end
+    end
+
+    assign(socket, share_ancestor_ids: next)
+  end
+
+  defp unsubscribe_share_ancestors(socket) do
+    if connected?(socket) do
+      for id <- socket.assigns.share_ancestor_ids do
+        Phoenix.PubSub.unsubscribe(Padocs.PubSub, Document.members_topic(id))
+      end
+    end
+
+    assign(socket, share_ancestor_ids: MapSet.new())
   end
 
   # The links of the open document, the link to write it inherits, and the

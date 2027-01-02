@@ -568,10 +568,21 @@ defmodule PadocsWeb.SearchModal do
     end
   end
 
-  # Out of "Shared with me": the link to read saved, or the link to write
-  # received on the document (and the access it gave).
-  def handle_event("leave_link", %{"id" => id}, socket) do
-    _ = Document.leave_link_access(socket.assigns.user, id)
+  # Out of "Shared with me": remove only the link represented by the card
+  # (either the saved link to read or the direct link to write), never
+  # another access gained since the list was rendered.
+  def handle_event("leave_link", %{"kind" => "read", "token" => token}, socket)
+      when is_binary(token) and token != "" do
+    :ok = Document.unsave_read_link(socket.assigns.user, token)
+    {:noreply, search_again(socket)}
+  end
+
+  def handle_event("leave_link", %{"kind" => "write", "id" => id}, socket) do
+    _ = Document.leave_write_link(socket.assigns.user, id)
+    {:noreply, search_again(socket)}
+  end
+
+  def handle_event("leave_link", _params, socket) do
     {:noreply, search_again(socket)}
   end
 

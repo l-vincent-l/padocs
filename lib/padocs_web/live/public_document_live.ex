@@ -164,8 +164,13 @@ defmodule PadocsWeb.PublicDocumentLive do
 
   # Saved among "Shared with me", without any role: the document is still
   # read here, by the link.
-  def handle_event("save_link", _params, %{assigns: %{current_user: %{} = user}} = socket) do
-    case Document.save_read_link(user, socket.assigns.token) do
+  def handle_event(
+        "save_link",
+        _params,
+        %{assigns: %{current_user: %{} = user, token: token}} = socket
+      )
+      when is_binary(token) do
+    case Document.save_read_link(user, token) do
       {:ok, _document} ->
         {:noreply,
          socket
@@ -177,8 +182,13 @@ defmodule PadocsWeb.PublicDocumentLive do
     end
   end
 
-  def handle_event("unsave_link", _params, %{assigns: %{current_user: %{} = user}} = socket) do
-    :ok = Document.unsave_read_link(user, socket.assigns.token)
+  def handle_event(
+        "unsave_link",
+        _params,
+        %{assigns: %{current_user: %{} = user, token: token}} = socket
+      )
+      when is_binary(token) do
+    :ok = Document.unsave_read_link(user, token)
 
     {:noreply,
      socket

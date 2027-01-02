@@ -1588,3 +1588,8 @@ msgstr "Lecture seule"
 #, elixir-autogen, elixir-format
 msgid "You can read this document, not edit it"
 msgstr "Vous pouvez lire ce document, pas le modifier"
+
+#: lib/padocs_web/components/document_components.ex
+#, elixir-autogen, elixir-format
+msgid "Remove “%{title}” from “Shared with me”? You can save it again by opening the link."
+msgstr "Retirer « %{title} » de « Partagés avec moi » ? Vous pourrez l’enregistrer de nouveau en ouvrant le lien."

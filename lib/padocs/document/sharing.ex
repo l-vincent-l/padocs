@@ -199,6 +199,11 @@ defmodule Padocs.Document.Sharing do
       Queries.authorized(user, document_id, :share, fn document ->
         deleted_receptions = delete_link(document.id, role)
 
+        subtree_ids =
+          if role == :editor and deleted_receptions > 0,
+            do: Queries.live_subtree_ids(document.id),
+            else: []
+
         link =
           Repo.insert!(%ShareLink{
             document_id: document.id,
@@ -207,11 +212,11 @@ defmodule Padocs.Document.Sharing do
             created_by_id: user.id
           })
 
-        {:ok, {link, deleted_receptions}}
+        {:ok, {link, subtree_ids}}
       end)
 
-    with {:ok, {link, deleted_receptions}} <- result do
-      broadcast_link_changed(link.document_id, role, deleted_receptions)
+    with {:ok, {link, subtree_ids}} <- result do
+      broadcast_link_changed(link.document_id, role, subtree_ids)
       {:ok, link}
     end
   end
@@ -226,11 +231,17 @@ defmodule Padocs.Document.Sharing do
     result =
       Queries.authorized(user, document_id, :share, fn document ->
         deleted_receptions = delete_link(document.id, role)
-        {:ok, {document.id, deleted_receptions}}
+
+        subtree_ids =
+          if role == :editor and deleted_receptions > 0,
+            do: Queries.live_subtree_ids(document.id),
+            else: []
+
+        {:ok, {document.id, subtree_ids}}
       end)
 
-    with {:ok, {id, deleted_receptions}} <- result do
-      broadcast_link_changed(id, role, deleted_receptions)
+    with {:ok, {id, subtree_ids}} <- result do
+      broadcast_link_changed(id, role, subtree_ids)
       :ok
     end
   end
@@ -360,21 +371,22 @@ defmodule Padocs.Document.Sharing do
           case status(user, document) do
             :join ->
               insert_reception(user, link)
-              {:ok, {%{document | role: :editor}, :received}}
+              subtree_ids = Queries.live_subtree_ids(document.id)
+              {:ok, {%{document | role: :editor}, :received, subtree_ids}}
 
             status ->
-              {:ok, {%{document | role: status}, status}}
+              {:ok, {%{document | role: status}, status, []}}
           end
         end
       end)
 
     case result do
-      {:ok, {document, :received}} ->
-        Queries.broadcast_subtree_access_reloaded(document.id)
+      {:ok, {document, :received, subtree_ids}} ->
+        Queries.broadcast_access_reloaded_ids(subtree_ids)
         Queries.broadcast_share_links_changed(document.id)
         {:ok, document, :received}
 
-      {:ok, {document, status}} ->
+      {:ok, {document, status, _subtree_ids}} ->
         {:ok, document, status}
 
       error ->
@@ -450,12 +462,51 @@ defmodule Padocs.Document.Sharing do
       end
 
     case result do
-      {:ok, {:write, source_id}} ->
-        Queries.broadcast_subtree_access_reloaded(source_id)
+      {:ok, {:write, source_id, subtree_ids}} ->
+        Queries.broadcast_access_reloaded_ids(subtree_ids)
         Queries.broadcast_share_links_changed(source_id)
         :ok
 
       {:ok, :read} ->
+        :ok
+
+      error ->
+        error
+    end
+  end
+
+  @doc """
+  `user` leaves the link to write they received directly on the document of
+  `document_id`. Unlike `leave_link_access/2`, this never touches a saved
+  link to read or a link received on an ancestor. `:ok` or `{:error, :not_found}`.
+  """
+  def leave_write_link(user, document_id) do
+    result =
+      case Ecto.UUID.cast(document_id) do
+        {:ok, id} ->
+          Repo.transact(fn ->
+            links =
+              from s in ShareLink,
+                where: s.document_id == ^id and s.role == ^:editor,
+                select: s.id
+
+            case Repo.delete_all(
+                   from r in ReceivedLink,
+                     where: r.user_id == ^user.id and r.link_id in subquery(links)
+                 ) do
+              {0, _} -> {:error, :not_found}
+              _deleted -> {:ok, {id, Queries.live_subtree_ids(id)}}
+            end
+          end)
+
+        :error ->
+          {:error, :not_found}
+      end
+
+    case result do
+      {:ok, {id, subtree_ids}} ->
+        Queries.broadcast_access_reloaded_ids(subtree_ids)
+        Queries.broadcast_share_links_changed(id)
         :ok
 
       error ->
@@ -646,13 +697,14 @@ defmodule Padocs.Document.Sharing do
 
   # A link to write gives its role to the sub-documents too: when any
   # receptions were revoked, their DocServers and open LiveViews read their
-  # roles again. A link to read affects only the document itself.
-  defp broadcast_link_changed(document_id, :editor, deleted_receptions) do
-    if deleted_receptions > 0, do: Queries.broadcast_subtree_access_reloaded(document_id)
+  # roles again (using the subtree ids captured inside the revoking
+  # transaction). A link to read affects only the document itself.
+  defp broadcast_link_changed(document_id, :editor, subtree_ids) do
+    Queries.broadcast_access_reloaded_ids(subtree_ids)
     Queries.broadcast_share_links_changed(document_id)
   end
 
-  defp broadcast_link_changed(document_id, :viewer, _deleted_receptions) do
+  defp broadcast_link_changed(document_id, :viewer, _subtree_ids) do
     Queries.broadcast_access_reloaded(document_id)
     Queries.broadcast_share_links_changed(document_id)
   end
@@ -740,7 +792,7 @@ defmodule Padocs.Document.Sharing do
     case nearest_reception(user, id) do
       {reception_id, source_id, _title} ->
         Repo.delete_all(from r in ReceivedLink, where: r.id == ^reception_id)
-        {:ok, {:write, source_id}}
+        {:ok, {:write, source_id, Queries.live_subtree_ids(source_id)}}
 
       nil ->
         saved =

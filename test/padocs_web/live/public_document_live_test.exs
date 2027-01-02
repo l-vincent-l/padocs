@@ -135,6 +135,23 @@ defmodule PadocsWeb.PublicDocumentLiveTest do
       refute Document.saved_read_link?(user, token)
       assert Document.list_shared_documents(user) == []
     end
+
+    test "late unsave_link or save_link after revocation is ignored without crashing", %{
+      conn: conn,
+      owner: owner,
+      document: document,
+      token: token
+    } do
+      {:ok, view, _html} = live(conn, ~p"/p/#{token}")
+      view |> element("#public-save") |> render_click()
+
+      :ok = Document.disable_link(owner, document.id, :viewer)
+      assert has_element?(view, "#link-unavailable")
+
+      render_hook(view, "unsave_link", %{})
+      render_hook(view, "save_link", %{})
+      assert has_element?(view, "#link-unavailable")
+    end
   end
 
   test "a link removed or replaced while open closes the page", %{

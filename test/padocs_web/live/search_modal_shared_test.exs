@@ -69,6 +69,8 @@ defmodule PadocsWeb.SearchModalSharedTest do
     |> form("#search-modal-form", search: %{query: "Rapport lecture"})
     |> render_change()
 
+    render_async(view)
+
     assert has_element?(view, "#card-read-only-#{document.id}[aria-label='Lecture seule']")
   end
 
@@ -100,10 +102,41 @@ defmodule PadocsWeb.SearchModalSharedTest do
     {:ok, _document} = Document.save_read_link(user, token)
     {:ok, view, _html} = live(conn, ~p"/documents?scope=shared")
 
+    assert has_element?(view, "#leave-link-#{document.id}[data-confirm*='enregistrer']")
+
     view |> element("#leave-link-#{document.id}") |> render_click()
 
     refute has_element?(view, "#leave-link-#{document.id}")
     refute Document.saved_read_link?(user, token)
+  end
+
+  test "removing a stale read-link card does not drop a write link accepted on an ancestor", %{
+    conn: conn,
+    owner: owner,
+    user: user
+  } do
+    root = Fixtures.create_document!(owner, %{title: "Racine"})
+    {:ok, child} = Document.create_sub_document(owner, root.id)
+    {:ok, child} = Document.rename_document(owner, child, "Enfant")
+
+    read_token = Fixtures.read_link!(owner, child)
+    {:ok, _} = Document.save_read_link(user, read_token)
+    {:ok, view, _html} = live(conn, ~p"/documents?scope=shared")
+    assert has_element?(view, "#card-read-link-#{child.id}")
+
+    # In another tab, user accepts a write link on the root document
+    write_token = Fixtures.write_link!(owner, root)
+    Fixtures.join_write_link!(user, write_token)
+
+    # Clicking remove on the stale read-link card removes only the saved read
+    # bookmark and leaves the write link on root intact.
+    view |> element("#leave-link-#{child.id}") |> render_click()
+
+    refute Document.saved_read_link?(user, read_token)
+    assert {:ok, %{role: :editor}} = Document.get_document(user, root.id)
+    assert {:ok, %{role: :editor}} = Document.get_document(user, child.id)
+    assert has_element?(view, "#card-write-link-#{root.id}")
+    assert has_element?(view, "#card-write-link-#{child.id}")
   end
 
   test "leaving a link to write takes the access away", %{

@@ -154,4 +154,56 @@ defmodule PadocsWeb.DocumentLiveLinkEditorTest do
     assert has_element?(view, "#card-write-link-#{document.id}")
     assert has_element?(view, "#leave-link-#{document.id}")
   end
+
+  test "revoking an ancestor write link drops unreadable siblings from the tree when user owns the open child",
+       %{conn: conn, owner: owner, user: user, document: document} do
+    # `user` owns `owned_child` under `document` (A), while `owner` owns
+    # sibling `secret_sibling` (B) and its child `secret_grandchild` (B1).
+    {:ok, owned_child} = Document.create_sub_document(user, document.id)
+    {:ok, owned_child} = Document.rename_document(user, owned_child, "Mon enfant")
+    {:ok, secret_sibling} = Document.create_sub_document(owner, document.id)
+    {:ok, secret_sibling} = Document.rename_document(owner, secret_sibling, "Frère secret")
+    {:ok, secret_grandchild} = Document.create_sub_document(owner, secret_sibling.id)
+
+    {:ok, _secret_grandchild} =
+      Document.rename_document(owner, secret_grandchild, "Petit-fils secret")
+
+    {:ok, view, _html} = live(conn, ~p"/documents/#{owned_child.id}")
+    assert has_element?(view, "#documents", "Frère secret")
+
+    # Revoke A's write link: user stays :owner of owned_child, so no redirect,
+    # but A and B must disappear and expanding B must not leak B1's title.
+    :ok = Document.disable_link(owner, document.id, :editor)
+
+    refute has_element?(view, "#documents", "Carnet")
+    refute has_element?(view, "#documents", "Frère secret")
+    refute has_element?(view, "#leave-link-access")
+
+    render_hook(view, "toggle_document", %{"id" => secret_sibling.id})
+    refute has_element?(view, "#documents", "Petit-fils secret")
+  end
+
+  test "leaving an ancestor write link drops unreadable siblings from the tree when user owns the open child",
+       %{conn: conn, owner: owner, user: user, document: document} do
+    {:ok, owned_child} = Document.create_sub_document(user, document.id)
+    {:ok, owned_child} = Document.rename_document(user, owned_child, "Mon enfant")
+    {:ok, secret_sibling} = Document.create_sub_document(owner, document.id)
+    {:ok, secret_sibling} = Document.rename_document(owner, secret_sibling, "Frère secret")
+    {:ok, secret_grandchild} = Document.create_sub_document(owner, secret_sibling.id)
+
+    {:ok, _secret_grandchild} =
+      Document.rename_document(owner, secret_grandchild, "Petit-fils secret")
+
+    {:ok, view, _html} = live(conn, ~p"/documents/#{owned_child.id}")
+    assert has_element?(view, "#documents", "Frère secret")
+
+    view |> element("#leave-link-access") |> render_click()
+
+    refute has_element?(view, "#documents", "Carnet")
+    refute has_element?(view, "#documents", "Frère secret")
+    refute has_element?(view, "#leave-link-access")
+
+    render_hook(view, "toggle_document", %{"id" => secret_sibling.id})
+    refute has_element?(view, "#documents", "Petit-fils secret")
+  end
 end

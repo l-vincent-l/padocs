@@ -45,6 +45,23 @@ export function watchSyncStatus(
     }
   };
 
+  const scheduleConnectTimeout = () => {
+    clearConnectTimer();
+    if (stopped || synced || !isOnline() || connectTimeoutMs <= 0) return;
+    connectTimer = setTimeout(() => {
+      connectTimer = null;
+      if (stopped || synced) return;
+      console.warn("Document sync timed out; WebSocket or channel did not sync");
+      if (isOnline()) {
+        serverDown = true;
+      } else {
+        hasConnectedOnce = true;
+        connected = false;
+      }
+      render();
+    }, connectTimeoutMs);
+  };
+
   /** @returns {LiveState} */
   const current = () => {
     if (serverDown) return "server-down";
@@ -73,6 +90,7 @@ export function watchSyncStatus(
     if (connected) {
       hasConnectedOnce = true;
       serverDown = false;
+      if (!synced) scheduleConnectTimeout();
     } else if (status === "disconnected") {
       hasConnectedOnce = true;
     }
@@ -118,7 +136,11 @@ export function watchSyncStatus(
     if (stopped) return;
     console.error("Failed to join document channel:", reason);
     connected = false;
-    serverDown = true;
+    if (isOnline()) {
+      serverDown = true;
+    } else {
+      hasConnectedOnce = true;
+    }
     clearConnectTimer();
     render();
   });
@@ -126,7 +148,11 @@ export function watchSyncStatus(
     if (stopped) return;
     console.warn("Timed out joining document channel");
     connected = false;
-    serverDown = true;
+    if (isOnline()) {
+      serverDown = true;
+    } else {
+      hasConnectedOnce = true;
+    }
     clearConnectTimer();
     render();
   });
@@ -146,20 +172,7 @@ export function watchSyncStatus(
     render();
   });
 
-  if (!synced && onlineAtMount && connectTimeoutMs > 0) {
-    connectTimer = setTimeout(() => {
-      connectTimer = null;
-      if (stopped || synced) return;
-      console.warn("Document sync timed out; WebSocket or channel did not sync");
-      if (isOnline()) {
-        serverDown = true;
-      } else {
-        hasConnectedOnce = true;
-        connected = false;
-      }
-      render();
-    }, connectTimeoutMs);
-  }
+  scheduleConnectTimeout();
 
   render();
 
