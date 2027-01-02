@@ -4,9 +4,10 @@ defmodule Padocs.Document.Queries do
   and access PubSub broadcasts for `Padocs.Document`.
   """
   import Ecto.Query
+  import Padocs.Document.AccessSQL
 
   alias Padocs.Accounts.User
-  alias Padocs.Document.{Document, Membership, Policy}
+  alias Padocs.Document.{Document, Membership, Policy, ReceivedLink, ShareLink}
   alias Padocs.SqliteRepo, as: Repo
 
   # Read without their snapshot, which only the editor loads.
@@ -49,9 +50,10 @@ defmodule Padocs.Document.Queries do
   end
 
   @doc """
-  The documents `user` can access: those they own or are a member of, and
-  their descendants, which inherit the access. `%{id, rank}`, the best rank
-  for each.
+  The documents `user` can access: those they own, are a member of, or
+  received a link to write (see `Padocs.Document.ShareLink`), and their
+  descendants, which inherit the access. `%{id, rank}`, the best rank for
+  each.
   """
   def ranks(user) do
     owned = from d in Document, where: d.owner_id == ^user.id, select: %{id: d.id, rank: 3}
@@ -64,6 +66,13 @@ defmodule Padocs.Document.Queries do
           rank: fragment("CASE ? WHEN 'editor' THEN 2 ELSE 1 END", m.role)
         }
 
+    linked =
+      from r in ReceivedLink,
+        join: s in ShareLink,
+        on: s.id == r.link_id,
+        where: r.user_id == ^user.id and s.role == ^:editor,
+        select: %{id: s.document_id, rank: 2}
+
     inherited =
       from d in Document,
         join: a in "accesses",
@@ -72,7 +81,9 @@ defmodule Padocs.Document.Queries do
 
     from(a in "accesses", group_by: a.id, select: %{id: a.id, rank: max(a.rank)})
     |> recursive_ctes(true)
-    |> with_cte("accesses", as: ^(owned |> union(^shared) |> union(^inherited)))
+    |> with_cte("accesses",
+      as: ^(owned |> union(^shared) |> union(^linked) |> union(^inherited))
+    )
   end
 
   @doc "Executes `query` (bound as `:document` and `:access`) and attaches `:role`."
@@ -85,70 +96,30 @@ defmodule Padocs.Document.Queries do
 
   @doc """
   Keeps, of `query`, the documents bound as `:document` that `user` can
-  read: not in the trash, and owned by them or shared with them, or one of
-  their ancestors. Each one's ancestors are walked up, rather than all the
-  accesses of `user` listed as `readable_by/1` does: for queries stopping
-  at a few documents, e.g. the best matches of a search.
+  read: not in the trash, and owned by them, shared with them or reached
+  through a link to write they received, or one of their ancestors. Each
+  one's ancestors are walked up (see `Padocs.Document.AccessSQL`), rather
+  than all the accesses of `user` listed as `readable_by/1` does: for
+  queries stopping at a few documents, e.g. the best matches of a search.
   """
   def readable(query, user) do
     where(
       query,
       [document: d],
-      is_nil(d.deleted_at) and
-        fragment(
-          """
-          EXISTS (
-            WITH RECURSIVE up(id, parent_id, owner_id) AS (
-              SELECT ?, ?, ?
-              UNION ALL
-              SELECT p.id, p.parent_id, p.owner_id FROM documents AS p JOIN up ON p.id = up.parent_id
-            )
-            SELECT 1 FROM up
-            WHERE up.owner_id = ?
-              OR EXISTS (SELECT 1 FROM memberships AS m WHERE m.document_id = up.id AND m.user_id = ?)
-          )
-          """,
-          d.id,
-          d.parent_id,
-          d.owner_id,
-          ^user.id,
-          ^user.id
-        )
+      is_nil(d.deleted_at) and readable_up(d.id, d.parent_id, d.owner_id, ^user.id)
     )
   end
 
   @doc """
   Selects `{document, rank}` for the document bound as `:document`, walking up
-  its ancestors rather than listing all documents `user` can read.
+  its ancestors rather than listing all documents `user` can read. `rank` is
+  `nil` without access.
   """
   def role_up(query, user, fields \\ @fields) do
     select(
       query,
       [document: d],
-      {struct(d, ^fields),
-       fragment(
-         """
-         (
-           WITH RECURSIVE up(id, parent_id, owner_id) AS (
-             SELECT ?, ?, ?
-             UNION ALL
-             SELECT p.id, p.parent_id, p.owner_id FROM documents AS p JOIN up ON p.id = up.parent_id
-           )
-           SELECT max(
-             CASE
-               WHEN up.owner_id = ? THEN 3
-               ELSE (SELECT CASE m.role WHEN 'editor' THEN 2 WHEN 'viewer' THEN 1 END
-                     FROM memberships AS m WHERE m.document_id = up.id AND m.user_id = ?)
-             END
-           ) FROM up
-         )
-         """,
-         d.id,
-         d.parent_id,
-         d.owner_id,
-         ^user.id,
-         ^user.id
-       )}
+      {struct(d, ^fields), rank_up(d.id, d.parent_id, d.owner_id, ^user.id)}
     )
   end
 
@@ -200,8 +171,10 @@ defmodule Padocs.Document.Queries do
       members =
         for {_owner_id, user_id, role} <- chain, user_id, do: {user_id, @ranks[role]}
 
+      linked = for user_id <- chain_link_editors(id), do: {user_id, @ranks.editor}
+
       roles =
-        (owners ++ members)
+        (owners ++ members ++ linked)
         |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
         |> Map.new(fn {user_id, ranks} -> {user_id, role(Enum.max(ranks))} end)
 
@@ -215,17 +188,6 @@ defmodule Padocs.Document.Queries do
   # each of their members, `{owner_id, nil, nil}` for one without members.
   # Nothing for a document in the trash, which nobody reads.
   defp chain(id) do
-    first =
-      from d in Document,
-        where: d.id == ^id and is_nil(d.deleted_at),
-        select: %{id: d.id, parent_id: d.parent_id}
-
-    next =
-      from d in Document,
-        join: c in "chain",
-        on: d.id == c.parent_id,
-        select: %{id: d.id, parent_id: d.parent_id}
-
     from(c in "chain",
       join: d in Document,
       on: d.id == c.id,
@@ -233,9 +195,55 @@ defmodule Padocs.Document.Queries do
       on: m.document_id == d.id,
       select: {d.owner_id, m.user_id, m.role}
     )
+    |> with_chain(id)
+    |> Repo.all()
+  end
+
+  # The users who received a link to write the document of `id` or one of
+  # its ancestors: a query of its own over the same chain, rather than a
+  # product of the members and the receptions.
+  defp chain_link_editors(id) do
+    from(c in "chain",
+      join: s in ShareLink,
+      on: s.document_id == c.id and s.role == ^:editor,
+      join: r in ReceivedLink,
+      on: r.link_id == s.id,
+      distinct: true,
+      select: r.user_id
+    )
+    |> with_chain(id)
+    |> Repo.all()
+  end
+
+  @doc """
+  The ids of the document of `id` and of its ancestors, the nearest first
+  (`{id, depth}`, 0 for the document); none for a document in the trash.
+  """
+  def chain_ids(id) do
+    from(c in "chain", order_by: c.depth, select: {c.id, c.depth})
+    |> with_chain(id)
+    |> Repo.all()
+  end
+
+  @doc """
+  `query`, over the CTE "chain": the document of `id`, out of the trash, and
+  its ancestors, each `%{id, parent_id, depth}`, `depth` 0 for the document.
+  """
+  def with_chain(query, id) do
+    first =
+      from d in Document,
+        where: d.id == ^id and is_nil(d.deleted_at),
+        select: %{id: d.id, parent_id: d.parent_id, depth: 0}
+
+    next =
+      from d in Document,
+        join: c in "chain",
+        on: d.id == c.parent_id,
+        select: %{id: d.id, parent_id: d.parent_id, depth: c.depth + 1}
+
+    query
     |> recursive_ctes(true)
     |> with_cte("chain", as: ^union_all(first, ^next))
-    |> Repo.all()
   end
 
   @doc """
@@ -279,8 +287,8 @@ defmodule Padocs.Document.Queries do
   end
 
   @doc """
-  The ids of the users with direct ownership or membership on any document in
-  `document_ids`.
+  The ids of the users with direct ownership, membership or a link to write
+  received on any document in `document_ids`.
   """
   def direct_access_user_ids([]), do: []
 
@@ -299,7 +307,16 @@ defmodule Padocs.Document.Queries do
           select: m.user_id
       )
 
-    Enum.uniq(owners ++ members)
+    linked =
+      Repo.all(
+        from r in ReceivedLink,
+          join: s in ShareLink,
+          on: s.id == r.link_id,
+          where: s.document_id in ^document_ids and s.role == ^:editor,
+          select: r.user_id
+      )
+
+    Enum.uniq(owners ++ members ++ linked)
   end
 
   @doc """
@@ -316,12 +333,15 @@ defmodule Padocs.Document.Queries do
   changed or removed, on it or one of its ancestors. `role` is the user's
   role on it now, `nil` without access.
 
-  `{:public_link_changed, document_id, token}` is broadcast there when its
-  public link is given, changed or removed (`token` is then `nil`).
-
   `{:access_reloaded, document_id}` is broadcast there when all the roles may
   have changed: the document put in the trash, where it has none, or
-  restored. They are read again with `access_rights/1` and `public_token/1`.
+  restored; a link to write given, renewed, removed, accepted or left, on it
+  or an ancestor; its link to read given, renewed or removed. They are read
+  again with `access_rights/1` and `Padocs.Document.read_link_token/1`.
+
+  `{:share_links_changed, document_id}` is broadcast there when a link of
+  the document changed, or the editors of its link to write, for the pages
+  showing them (see `PadocsWeb.DocumentLive`).
   """
   def members_topic(document_id), do: "document_members:#{document_id}"
 
@@ -333,22 +353,54 @@ defmodule Padocs.Document.Queries do
     )
   end
 
+  @doc """
+  Broadcasts `{:access_reloaded, id}` for the document of `document_id` and
+  each of its descendants out of the trash, which inherit its roles.
+  """
+  def broadcast_subtree_access_reloaded(document_id) do
+    for id <- live_subtree_ids(document_id), do: broadcast_access_reloaded(id)
+    :ok
+  end
+
+  @doc "Broadcasts `{:share_links_changed, document_id}` on `members_topic/1`."
+  def broadcast_share_links_changed(document_id) do
+    Phoenix.PubSub.broadcast(
+      Padocs.PubSub,
+      members_topic(document_id),
+      {:share_links_changed, document_id}
+    )
+  end
+
+  # The ids of the document of `document_id` and its descendants, out of the
+  # trash (where none keeps a role), in one filtered recursive CTE.
+  defp live_subtree_ids(document_id) do
+    first =
+      from d in Document,
+        where: d.id == ^document_id and is_nil(d.deleted_at),
+        select: %{id: d.id}
+
+    next =
+      from d in Document,
+        join: s in "live_subtree",
+        on: d.parent_id == s.id,
+        where: is_nil(d.deleted_at),
+        select: %{id: d.id}
+
+    from(s in "live_subtree", select: s.id)
+    |> recursive_ctes(true)
+    |> with_cte("live_subtree", as: ^union_all(first, ^next))
+    |> Repo.all()
+  end
+
   # Broadcast for the document of `document_id` and its descendants, which
   # inherit the change; not those in the trash, which keep no role (ranks/1
   # ignores the trash).
   def broadcast_member_changed(document_id, user_id) do
-    case subtree_ids(document_id) do
+    case live_subtree_ids(document_id) do
       [] ->
         :ok
 
-      subtree ->
-        ids =
-          Repo.all(
-            from d in Document,
-              where: d.id in ^subtree and is_nil(d.deleted_at),
-              select: d.id
-          )
-
+      ids ->
         ranks = user_ranks(user_id, ids)
         for id <- ids, do: broadcast_role(id, user_id, role(ranks[id]))
         :ok

@@ -350,7 +350,7 @@ defmodule PadocsWeb.DocumentLiveTest do
              )
     end
 
-    test "the owner creates, replaces and removes a public link", %{
+    test "the owner creates, replaces and removes a link to read", %{
       conn: conn,
       owner: owner,
       document: document
@@ -358,22 +358,23 @@ defmodule PadocsWeb.DocumentLiveTest do
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
       view |> element("#share-button") |> render_click()
 
-      refute has_element?(view, "#public-link-url")
-      view |> element("#public-link-enable") |> render_click()
+      assert has_element?(view, "#share-links #read-link")
+      refute has_element?(view, "#read-link-url")
+      view |> element("#read-link-enable") |> render_click()
 
-      {:ok, token} = Document.public_link_token(owner, document.id)
-      assert has_element?(view, "#public-link-url[value$='/p/#{token}']")
-      assert has_element?(view, "#public-link-copy[phx-hook]")
+      token = Document.read_link_token(document.id)
+      assert has_element?(view, "#read-link-url[value$='/p/#{token}']")
+      assert has_element?(view, "#read-link-copy[phx-hook]")
 
-      view |> element("#public-link-regenerate") |> render_click()
-      {:ok, new_token} = Document.public_link_token(owner, document.id)
+      view |> element("#read-link-regenerate") |> render_click()
+      new_token = Document.read_link_token(document.id)
       assert new_token != token
-      assert has_element?(view, "#public-link-url[value$='/p/#{new_token}']")
+      assert has_element?(view, "#read-link-url[value$='/p/#{new_token}']")
 
-      view |> element("#public-link-disable") |> render_click()
-      assert {:ok, nil} = Document.public_link_token(owner, document.id)
-      refute has_element?(view, "#public-link-url")
-      assert has_element?(view, "#public-link-enable")
+      view |> element("#read-link-disable") |> render_click()
+      assert {:ok, %{viewer: nil}} = Document.share_links(owner, document.id)
+      refute has_element?(view, "#read-link-url")
+      assert has_element?(view, "#read-link-enable")
     end
 
     test "the share panel shows a link made on another page", %{
@@ -384,8 +385,8 @@ defmodule PadocsWeb.DocumentLiveTest do
       {:ok, view, _html} = live(conn, ~p"/documents/#{document.id}")
       view |> element("#share-button") |> render_click()
 
-      {:ok, token} = Document.enable_public_link(owner, document.id)
-      assert has_element?(view, "#public-link-url[value$='/p/#{token}']")
+      token = Fixtures.read_link!(owner, document)
+      assert has_element?(view, "#read-link-url[value$='/p/#{token}']")
     end
 
     test "an address without account is refused", %{conn: conn, document: document} do

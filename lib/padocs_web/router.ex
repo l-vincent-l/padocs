@@ -1,7 +1,7 @@
 defmodule PadocsWeb.Router do
   use PadocsWeb, :router
 
-  import PadocsWeb.UserAuth, only: [fetch_current_user: 2]
+  import PadocsWeb.UserAuth, only: [fetch_current_user: 2, store_return_to: 2]
 
   pipeline :browser do
     plug :accepts, ["html"]
@@ -11,6 +11,7 @@ defmodule PadocsWeb.Router do
     plug :protect_from_forgery
     plug :put_secure_browser_headers
     plug :fetch_current_user
+    plug :store_return_to
     plug PadocsWeb.Locale
   end
 
@@ -76,6 +77,11 @@ defmodule PadocsWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+
+    # A link to write a document (see ShareLinkController): the page asking
+    # to join it, then joining it, signed in
+    get "/w/:token", ShareLinkController, :show
+    post "/w/:token", ShareLinkController, :join
 
     # The language of the interface (see PadocsWeb.Locale)
     post "/locale", LocaleController, :update

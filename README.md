@@ -2,7 +2,7 @@
 
 **Collaborative documents that are light to host.** Write together in real
 time, organize documents in a tree, find them with full-text search, and share
-them with your team or with a public link. It all runs as a single Elixir
+them with your team or by a link, to read or to write. It all runs as a single Elixir
 application next to a SQLite file.
 
 ![A document in Padocs: the recent documents, its sub-documents shown beside them, tags, a checklist and a table](docs/images/document.png)
@@ -42,8 +42,10 @@ everything else in one [Phoenix](https://www.phoenixframework.org) application:
 - **Search**: full-text search with snippets, with filters (recent, mine,
   shared with me, trash) and tags on the list of the documents, and `Ctrl+K`
   over a document to switch to another.
-- **Sharing**: viewer and editor roles per document, and a public read-only
-  link for people without an account.
+- **Sharing**: viewer and editor roles per document; a link to read for
+  people without an account, and a link to write that makes whoever opens
+  it, signed in, an editor of the document and its sub-documents. Renewing
+  a link takes back what it gave.
 - **History**: every change kept, grouped by minute, then by hour, day and
   week. Any version can be viewed and restored.
 - **Trash**: deleted documents come back with their sub-documents.
@@ -99,7 +101,7 @@ See the [local setup guide](docs/local-setup.md) for the details.
 - [Configuration](docs/configuration.md): the environment variables.
 - [Concepts](docs/concepts.md): roles and sharing, moving, tags, empty and
   deleted documents, history, offline, finding documents, importing.
-- [How it works](docs/how-it-works.md): public links, exports.
+- [How it works](docs/how-it-works.md): links to read and to write, exports.
 - [Performance](docs/performance.md): the current results of the load
   tests, and their history.
 - [Architecture decisions](docs/adr/README.md): why Padocs is built the way

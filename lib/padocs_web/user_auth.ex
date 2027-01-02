@@ -26,17 +26,39 @@ defmodule PadocsWeb.UserAuth do
 
   @doc """
   Signs the user in, and redirects to the page they wanted
-  (`:return_to`) or to the documents. With `"remember_me"`, the session
-  survives the browser closing.
+  (`:return_to`, see `PadocsWeb.ReturnTo`) or to the documents. Read before
+  the session is renewed: the password, a registration, a provider (OAuth)
+  or a sign-in link opened in the same browser all come back to it. With
+  `"remember_me"`, the session survives the browser closing.
   """
   def log_in_user(conn, user, params \\ %{}) do
-    return_to = get_session(conn, :return_to)
+    return_to = PadocsWeb.ReturnTo.safe(get_session(conn, :return_to))
 
     conn
     |> create_or_extend_session(user, params)
     |> delete_session(:return_to)
     |> redirect(to: return_to || ~p"/documents")
   end
+
+  @doc """
+  Plug keeping in the session the document a signed-out user asked for
+  (`/documents…`, see `PadocsWeb.ReturnTo`), before its page sends them to
+  sign in: they come back to it once signed in. The links to write keep
+  theirs themselves, once checked (see `PadocsWeb.ShareLinkController`).
+  """
+  def store_return_to(
+        %{method: "GET", request_path: "/documents" <> _, assigns: %{current_user: nil}} = conn,
+        _opts
+      ) do
+    path = if conn.query_string == "", do: conn.request_path, else: current_path(conn)
+
+    case PadocsWeb.ReturnTo.safe(path) do
+      nil -> conn
+      path -> put_session(conn, :return_to, path)
+    end
+  end
+
+  def store_return_to(conn, _opts), do: conn
 
   @doc "Signs the user out, and closes their LiveViews and document sockets."
   def log_out_user(conn) do

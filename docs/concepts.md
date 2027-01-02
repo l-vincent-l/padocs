@@ -31,9 +31,27 @@ are changed on those parents. The changes apply at once, also to the people
 who have the document open: someone removed is sent away from it, someone who
 becomes a viewer can no longer type.
 
-**The public link** (see [How it works](how-it-works.md#public-link)) gives
-anyone with it the right to read the document, without an account, but not
-its sub-documents. Only an owner can create, renew or remove it.
+**Links** (see [How it works](how-it-works.md#links-to-read-and-to-write),
+and [ADR 0014](adr/0014-share-by-link.md)). Whoever can share a document
+gives it, from the share panel's "Links" section, up to two links, each
+created, copied, renewed or removed there:
+
+- **The link to read** gives anyone with it the right to read the document,
+  without an account, but not its sub-documents. A signed-in reader can save
+  it to their "Shared with me"; it gives them no role.
+- **The link to write** makes whoever opens it, signed in to an account, an
+  editor of the document *and of its sub-documents*, as a role would. Signed
+  out, they sign in or register first, then come back to the link. Those
+  who already own or edit the document gain nothing. The editors through
+  the link are not members: the panel lists them apart, and they find the
+  document in "Shared with me", marked as reached through a link.
+
+Renewing or removing a link takes back at once what it gave, also from the
+people who have the document open; to exclude one editor through the link,
+renew it and send the new one to the others. Someone who received a link
+can leave the access it gave, from the document's "⋯" menu or from "Shared
+with me", and keeps any role given otherwise; opening the link again brings
+it back.
 
 ## Moving and ordering
 
@@ -78,7 +96,7 @@ document with sub-documents is kept.
 
 - Its owner, maybe by inheritance, puts a document in the trash, from its "⋯"
   menu; its sub-documents go with it. Nobody reads them then, members and
-  public link included.
+  links included; restored, the links work again.
 - The trash lists the documents a user owns, maybe by inheritance, deleted
   with none of their parents: a sub-document deleted along with its parent
   shows under it, not apart.

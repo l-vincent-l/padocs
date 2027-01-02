@@ -5,7 +5,7 @@ defmodule Padocs.Document.Tree do
   """
   import Ecto.Query
 
-  alias Padocs.Document.{Document, Membership, Policy, Queries}
+  alias Padocs.Document.{Document, Membership, Policy, Queries, ReceivedLink, ShareLink}
   alias Padocs.SqliteRepo, as: Repo
 
   @doc """
@@ -15,7 +15,8 @@ defmodule Padocs.Document.Tree do
 
   Without the accesses' query, whose cost grows with all the documents the
   user can read: a sub-document inherits the accesses of its parent, so its
-  role is the best of its parent's, its owner's and its member's.
+  role is the best of its parent's, its owner's, its member's and that of a
+  link to write received on it.
   """
   def list_children(_user, []), do: []
 
@@ -23,6 +24,7 @@ defmodule Padocs.Document.Tree do
     fields = Queries.listed_fields()
     owner_rank = Queries.rank(:owner)
     ranks = Map.new(parents, &{&1.id, Queries.rank(&1.role)})
+    linked = linked_query(user)
 
     from(d in Document,
       as: :document,
@@ -35,15 +37,16 @@ defmodule Padocs.Document.Tree do
            from c in Document,
              where: c.parent_id == parent_as(:document).id and is_nil(c.deleted_at),
              select: 1
-         )}
+         ), exists(subquery(linked))}
     )
     |> Repo.all()
-    |> Enum.map(fn {document, member_role, has_children} ->
+    |> Enum.map(fn {document, member_role, has_children, linked} ->
       rank =
         Enum.max([
           ranks[document.parent_id],
           if(document.owner_id == user.id, do: owner_rank, else: 0),
-          if(member_role, do: Queries.rank(member_role), else: 0)
+          if(member_role, do: Queries.rank(member_role), else: 0),
+          if(linked in [true, 1], do: Queries.rank(:editor), else: 0)
         ])
 
       %{document | role: Queries.role(rank), has_children: has_children in [true, 1]}
@@ -59,6 +62,7 @@ defmodule Padocs.Document.Tree do
   def list_ancestors(user, %Document{parent_id: parent_id}) do
     fields = Queries.listed_fields()
     owner_rank = Queries.rank(:owner)
+    linked = linked_query(user)
 
     first =
       from d in Document,
@@ -73,21 +77,23 @@ defmodule Padocs.Document.Tree do
 
     from(c in "ancestors",
       join: d in Document,
+      as: :document,
       on: d.id == c.id,
       left_join: m in Membership,
       on: m.document_id == d.id and m.user_id == ^user.id,
       order_by: [desc: c.depth],
-      select: {struct(d, ^fields), m.role}
+      select: {struct(d, ^fields), m.role, exists(subquery(linked))}
     )
     |> recursive_ctes(true)
     |> with_cte("ancestors", as: ^union_all(first, ^next))
     |> Repo.all()
-    |> Enum.flat_map_reduce(0, fn {document, member_role}, parent_rank ->
+    |> Enum.flat_map_reduce(0, fn {document, member_role, linked}, parent_rank ->
       rank =
         Enum.max([
           parent_rank,
           if(document.owner_id == user.id, do: owner_rank, else: 0),
-          if(member_role, do: Queries.rank(member_role), else: 0)
+          if(member_role, do: Queries.rank(member_role), else: 0),
+          if(linked in [true, 1], do: Queries.rank(:editor), else: 0)
         ])
 
       if rank > 0 and is_nil(document.deleted_at),
@@ -95,6 +101,18 @@ defmodule Padocs.Document.Tree do
         else: {[], rank}
     end)
     |> elem(0)
+  end
+
+  # Whether `user` received a link to write the document bound as
+  # `:document` in the parent query.
+  defp linked_query(user) do
+    from r in ReceivedLink,
+      join: s in ShareLink,
+      on: s.id == r.link_id,
+      where:
+        s.document_id == parent_as(:document).id and s.role == ^:editor and
+          r.user_id == ^user.id,
+      select: 1
   end
 
   @doc """
@@ -405,6 +423,28 @@ defmodule Padocs.Document.Tree do
             |> Repo.all(),
           into: %{} do
         {key, Queries.rank(role)}
+      end
+
+    # The links to write received in the subtree give their editors the same
+    # as a membership would
+    editor_rank = Queries.rank(:editor)
+
+    memberships =
+      for user_chunk <- Enum.chunk_every(affected_users, 500),
+          key <-
+            from(r in ReceivedLink,
+              join: s in ShareLink,
+              on: s.id == r.link_id and s.role == ^:editor,
+              join: ls in "live_subtree",
+              on: s.document_id == ls.id,
+              where: r.user_id in ^user_chunk,
+              select: {s.document_id, r.user_id}
+            )
+            |> recursive_ctes(true)
+            |> with_cte("live_subtree", as: ^live_subtree)
+            |> Repo.all(),
+          reduce: memberships do
+        memberships -> Map.update(memberships, key, editor_rank, &max(&1, editor_rank))
       end
 
     nodes_by_id = Map.new(live_nodes, fn {id, _p, owner_id} -> {id, owner_id} end)

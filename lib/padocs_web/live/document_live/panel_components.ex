@@ -214,7 +214,10 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
   attr :members, :any, required: true
   attr :inherited, :list, required: true, doc: "see Document.list_inherited_accesses/2"
   attr :current_user_id, :string, required: true
-  attr :public_token, :string, default: nil
+  attr :links, :map, required: true, doc: "see Document.share_links/2"
+  attr :inherited_write_link, :map, default: nil, doc: "see Document.inherited_write_link/2"
+  attr :link_editors, :any, required: true, doc: "the stream of Document.list_link_editors/3"
+  attr :link_editors_count, :integer, required: true
 
   def share_panel(assigns) do
     ~H"""
@@ -382,7 +385,12 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
             </li>
           </ul>
         </div>
-        <.public_link token={@public_token} />
+        <.share_links
+          links={@links}
+          inherited_write_link={@inherited_write_link}
+          editors={@link_editors}
+          editors_count={@link_editors_count}
+        />
       </section>
       <button
         type="button"
@@ -415,52 +423,242 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
     """
   end
 
-  attr :token, :string, default: nil
+  attr :links, :map, required: true
+  attr :inherited_write_link, :map, default: nil
+  attr :editors, :any, required: true
+  attr :editors_count, :integer, required: true
 
-  defp public_link(assigns) do
+  # The two links of the document, independent of each other (see ADR
+  # 0014): to read, without an account, this document only; to write, with
+  # an account, the document and its sub-documents.
+  defp share_links(assigns) do
     ~H"""
-    <div id="public-link" class="mt-5 border-t border-(--color-border) pt-4">
+    <div id="share-links" class="mt-5 border-t border-(--color-border) pt-4">
+      <h3 class="font-mono text-xs font-medium uppercase tracking-wider">{gettext("Links")}</h3>
+      <div class="mt-2 grid gap-2.5">
+        <.link_card
+          id="read-link"
+          role="viewer"
+          icon="hero-globe-alt"
+          title={gettext("Read link")}
+          url={@links.viewer && url(~p"/p/#{@links.viewer.token}")}
+          description={
+            if @links.viewer,
+              do:
+                gettext(
+                  "Anyone with this link reads the document, without an account, but not its sub-documents."
+                ),
+              else: gettext("To let people without an account read this document, read only.")
+          }
+          regenerate_confirm={gettext("The current link will stop working. Create a new link?")}
+          disable_confirm={
+            gettext("Disable the read link? The people who have it will no longer read the document.")
+          }
+        />
+        <.link_card
+          id="write-link"
+          role="editor"
+          icon="hero-pencil-square"
+          title={gettext("Write link")}
+          url={@links.editor && url(~p"/w/#{@links.editor.token}")}
+          description={
+            gettext(
+              "Whoever opens this link, signed in to an account, edits the document and its sub-documents."
+            )
+          }
+          regenerate_confirm={write_regenerate_confirm(@editors_count)}
+          disable_confirm={write_disable_confirm(@editors_count)}
+        >
+          <div id="link-editors" class="mt-3 border-t border-dashed border-(--color-border) pt-2.5">
+            <h4 class="font-mono text-[11px] font-medium uppercase tracking-wider text-base-content/75">
+              {gettext("Editors through the link (%{count})", count: @editors_count)}
+            </h4>
+            <ul
+              id="link-editors-list"
+              phx-update="stream"
+              class="mt-1 divide-y divide-(--color-border)"
+            >
+              <li
+                id="link-editors-empty"
+                class="hidden py-1.5 text-xs text-base-content/65 only:block"
+              >
+                {gettext("Nobody has joined through this link yet.")}
+              </li>
+              <li
+                :for={{id, editor} <- @editors}
+                id={id}
+                class="flex items-center justify-between gap-3 py-1.5 text-sm"
+              >
+                <span class="flex min-w-0 items-center gap-2.5">
+                  <span class="flex size-6 shrink-0 items-center justify-center rounded-[3px] border border-(--color-border-strong) bg-base-200 font-mono text-[11px] font-medium uppercase">
+                    {String.first(editor.email)}
+                  </span>
+                  <span class="truncate">{editor.email}</span>
+                  <span
+                    :if={!editor.confirmed?}
+                    id={"#{id}-unconfirmed"}
+                    title={gettext("This account has not confirmed its address yet")}
+                    class="shrink-0 rounded-[2px] border border-warning/50 bg-warning/15 px-1.5 font-mono text-[10.5px] text-base-content"
+                  >
+                    {gettext("unconfirmed")}
+                  </span>
+                </span>
+                <time
+                  datetime={DateTime.to_iso8601(editor.inserted_at)}
+                  class="shrink-0 font-mono text-[11px] tabular-nums text-base-content/60"
+                >
+                  {Calendar.strftime(editor.inserted_at, gettext("%m/%d/%Y"))}
+                </time>
+              </li>
+            </ul>
+            <p
+              :if={@editors_count > 10}
+              id="link-editors-more"
+              class="py-1 text-xs text-base-content/65"
+            >
+              {gettext("and %{count} more", count: @editors_count - 10)}
+            </p>
+            <p class="mt-1.5 flex items-start gap-1.5 text-xs text-base-content/65">
+              <.icon name="hero-information-circle-micro" class="mt-px size-4 shrink-0" />
+              {gettext("To exclude someone, renew the link and send the new one to the others.")}
+            </p>
+          </div>
+        </.link_card>
+      </div>
+      <p
+        :if={@inherited_write_link}
+        id="inherited-write-link"
+        class="mt-2.5 flex items-center gap-1.5 text-xs text-base-content/70"
+      >
+        <.icon name="hero-pencil-square-micro" class="size-4 shrink-0" />
+        <%= if @inherited_write_link.from do %>
+          <.link
+            id="inherited-write-link-from"
+            patch={~p"/documents/#{@inherited_write_link.from.id}?share=1"}
+            class="truncate decoration-dotted underline-offset-2 hover:text-base-content hover:underline"
+          >
+            {ngettext(
+              "Write link inherited from “%{title}” · %{count} editor",
+              "Write link inherited from “%{title}” · %{count} editors",
+              @inherited_write_link.editors_count,
+              title: @inherited_write_link.from.title || gettext("Untitled")
+            )}
+          </.link>
+        <% else %>
+          <span class="truncate">
+            {ngettext(
+              "Write link inherited via a parent document · %{count} editor",
+              "Write link inherited via a parent document · %{count} editors",
+              @inherited_write_link.editors_count
+            )}
+          </span>
+        <% end %>
+      </p>
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".CopyLink">
+        export default {
+          mounted() {
+            this.el.addEventListener("click", async () => {
+              const input = document.querySelector(this.el.dataset.target)
+              if (!input) return
+              try {
+                await navigator.clipboard.writeText(input.value)
+              } catch {
+                // without the clipboard API (e.g. over plain HTTP), selected for a copy by hand
+                input.select()
+                return
+              }
+              this.el.dataset.copied = ""
+              clearTimeout(this.timer)
+              this.timer = setTimeout(() => delete this.el.dataset.copied, 1500)
+            })
+          },
+          destroyed() { clearTimeout(this.timer) }
+        }
+      </script>
+    </div>
+    """
+  end
+
+  defp write_regenerate_confirm(0),
+    do: gettext("The current link will stop working. Create a new link?")
+
+  defp write_regenerate_confirm(count) do
+    ngettext(
+      "The current link will stop working, and the editor who joined through it will lose access. Create a new link?",
+      "The current link will stop working, and the %{count} editors who joined through it will lose access. Create a new link?",
+      count
+    )
+  end
+
+  defp write_disable_confirm(0),
+    do: gettext("Disable the write link? Nobody will be able to join through it anymore.")
+
+  defp write_disable_confirm(count) do
+    ngettext(
+      "Disable the write link? The editor who joined through it will lose access.",
+      "Disable the write link? The %{count} editors who joined through it will lose access.",
+      count
+    )
+  end
+
+  attr :id, :string, required: true
+  attr :role, :string, required: true, values: ~w(viewer editor)
+  attr :icon, :string, required: true
+  attr :title, :string, required: true
+  attr :description, :string, required: true
+  attr :url, :string, default: nil, doc: "the link's address; `nil` without a link"
+  attr :regenerate_confirm, :string, required: true
+  attr :disable_confirm, :string, required: true
+  slot :inner_block, doc: "shown under the link, when there is one"
+
+  # A link of the document: created, then copied, renewed (its token
+  # replaced) or disabled.
+  defp link_card(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      class={[
+        "rounded-[3px] border px-3 py-2.5 transition-colors duration-150",
+        if(@url,
+          do: "border-(--color-border-strong) bg-base-100",
+          else: "border-(--color-border) bg-(--color-surface-subtle)"
+        )
+      ]}
+    >
       <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h3 class="flex items-center gap-1.5 font-mono text-xs font-medium uppercase tracking-wider">
-            <.icon name="hero-globe-alt" class="size-4" /> {gettext("Public link")}
-          </h3>
-          <p class="mt-0.5 text-xs text-base-content/65">
-            <%= if @token do %>
-              {gettext(
-                "Anyone with this link reads the document, without an account, but not its sub-documents."
-              )}
-            <% else %>
-              {gettext("To let people without an account read this document, read only.")}
-            <% end %>
-          </p>
+        <div class="min-w-0 flex-1">
+          <h4 class="flex items-center gap-1.5 text-sm font-medium">
+            <.icon name={@icon} class="size-4 shrink-0" /> {@title}
+          </h4>
+          <p class="mt-0.5 text-xs text-base-content/65">{@description}</p>
         </div>
         <button
-          :if={!@token}
-          id="public-link-enable"
+          :if={!@url}
+          id={"#{@id}-enable"}
           type="button"
-          phx-click="enable_public_link"
+          phx-click="enable_link"
+          phx-value-role={@role}
           phx-disable-with={gettext("Creating…")}
           class="btn btn-sm"
         >
           <.icon name="hero-link" class="size-4" /> {gettext("Create a link")}
         </button>
       </div>
-      <div :if={@token} class="mt-2.5 flex flex-wrap items-center gap-2">
+      <div :if={@url} class="mt-2.5 flex flex-wrap items-center gap-2">
         <input
-          id="public-link-url"
+          id={"#{@id}-url"}
           type="text"
           readonly
-          value={url(~p"/p/#{@token}")}
-          aria-label={gettext("Public link")}
+          value={@url}
+          aria-label={@title}
           phx-click={JS.dispatch("select")}
           class="input input-sm min-w-56 flex-1 font-mono text-xs"
         />
         <button
-          id="public-link-copy"
+          id={"#{@id}-copy"}
           type="button"
           phx-hook=".CopyLink"
-          data-target="#public-link-url"
+          data-target={"##{@id}-url"}
           class="group btn btn-sm btn-primary min-w-28"
         >
           <span class="inline-flex items-center gap-1 group-data-[copied]:hidden">
@@ -471,49 +669,30 @@ defmodule PadocsWeb.DocumentLive.PanelComponents do
           </span>
         </button>
         <button
-          id="public-link-regenerate"
+          id={"#{@id}-regenerate"}
           type="button"
-          phx-click="enable_public_link"
-          data-confirm={gettext("The current link will stop working. Create a new link?")}
+          phx-click="enable_link"
+          phx-value-role={@role}
+          data-confirm={@regenerate_confirm}
           title={gettext("Replace with a new link: the current one will stop working")}
           class="btn btn-sm btn-ghost"
         >
           <.icon name="hero-arrow-path" class="size-4" /> {gettext("New link")}
         </button>
         <button
-          id="public-link-disable"
+          id={"#{@id}-disable"}
           type="button"
-          phx-click="disable_public_link"
-          data-confirm={
-            gettext(
-              "Disable the public link? The people who have it will no longer read the document."
-            )
-          }
+          phx-click="disable_link"
+          phx-value-role={@role}
+          data-confirm={@disable_confirm}
           class="btn btn-sm btn-ghost text-error"
         >
           <.icon name="hero-link-slash" class="size-4" /> {gettext("Disable")}
         </button>
-        <script :type={Phoenix.LiveView.ColocatedHook} name=".CopyLink">
-          export default {
-            mounted() {
-              this.el.addEventListener("click", async () => {
-                const input = document.querySelector(this.el.dataset.target)
-                try {
-                  await navigator.clipboard.writeText(input.value)
-                } catch {
-                  // without the clipboard API (e.g. over plain HTTP), selected for a copy by hand
-                  input.select()
-                  return
-                }
-                this.el.dataset.copied = ""
-                clearTimeout(this.timer)
-                this.timer = setTimeout(() => delete this.el.dataset.copied, 1500)
-              })
-            },
-            destroyed() { clearTimeout(this.timer) }
-          }
-        </script>
       </div>
+      <%= if @url do %>
+        {render_slot(@inner_block)}
+      <% end %>
     </div>
     """
   end

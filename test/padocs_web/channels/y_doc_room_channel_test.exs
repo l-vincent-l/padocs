@@ -146,7 +146,7 @@ defmodule PadocsWeb.YDocRoomChannelTest do
       owner: owner,
       document: document
     } do
-      {:ok, token} = Document.enable_public_link(owner, document.id)
+      token = Fixtures.read_link!(owner, document)
 
       for payload <- [%{}, %{"public_token" => token}] do
         assert {:error, %{reason: "unauthorized"}} =
@@ -167,7 +167,7 @@ defmodule PadocsWeb.YDocRoomChannelTest do
       owner: owner,
       document: document
     } do
-      {:ok, token} = Document.enable_public_link(owner, document.id)
+      token = Fixtures.read_link!(owner, document)
       {:ok, _reply, reader} = join_public(token, document.id)
 
       # the owner joins with a socket of their own, not subscribed by the test
@@ -192,7 +192,7 @@ defmodule PadocsWeb.YDocRoomChannelTest do
     end
 
     test "a reader's awareness is not shared", %{owner: owner, document: document} do
-      {:ok, token} = Document.enable_public_link(owner, document.id)
+      token = Fixtures.read_link!(owner, document)
       {:ok, _reply, _editor} = join_as(owner, document.id)
       {:ok, _reply, reader} = join_public(token, document.id)
 
@@ -204,7 +204,7 @@ defmodule PadocsWeb.YDocRoomChannelTest do
     end
 
     test "anyone joins with the token, read-only", %{owner: owner, document: document} do
-      {:ok, token} = Document.enable_public_link(owner, document.id)
+      token = Fixtures.read_link!(owner, document)
 
       {:ok, _reply, socket} = join_public(token, document.id)
       push_edit(socket, "hello")
@@ -213,41 +213,61 @@ defmodule PadocsWeb.YDocRoomChannelTest do
     end
 
     test "a signed-in user with the token reads too", %{owner: owner, document: document} do
-      {:ok, token} = Document.enable_public_link(owner, document.id)
+      token = Fixtures.read_link!(owner, document)
       assert {:ok, _reply, _socket} = join_public(token, document.id, register_user())
     end
 
     test "a wrong or replaced token is refused", %{owner: owner, document: document} do
       assert {:error, %{reason: "unauthorized"}} = join_public("nope", document.id)
 
-      {:ok, old} = Document.enable_public_link(owner, document.id)
-      {:ok, _new} = Document.enable_public_link(owner, document.id)
+      old = Fixtures.read_link!(owner, document)
+      _new = Fixtures.read_link!(owner, document)
       assert {:error, %{reason: "unauthorized"}} = join_public(old, document.id)
     end
 
     test "the token of another document is refused", %{owner: owner, document: document} do
       other = Fixtures.create_document!(owner, %{title: "Autre"})
-      {:ok, token} = Document.enable_public_link(owner, other.id)
+      token = Fixtures.read_link!(owner, other)
 
       assert {:error, %{reason: "unauthorized"}} = join_public(token, document.id)
     end
 
     test "a link removed sends its readers away at once", %{owner: owner, document: document} do
-      {:ok, token} = Document.enable_public_link(owner, document.id)
+      token = Fixtures.read_link!(owner, document)
       {:ok, _reply, socket} = join_public(token, document.id)
       Process.unlink(socket.channel_pid)
       ref = Process.monitor(socket.channel_pid)
 
-      :ok = Document.disable_public_link(owner, document.id)
+      :ok = Document.disable_link(owner, document.id, :viewer)
 
       assert_receive {:DOWN, ^ref, :process, _pid, {:shutdown, :unauthorized}}
+    end
+
+    test "a link renewed sends its readers away at once", %{owner: owner, document: document} do
+      token = Fixtures.read_link!(owner, document)
+      {:ok, _reply, socket} = join_public(token, document.id)
+      Process.unlink(socket.channel_pid)
+      ref = Process.monitor(socket.channel_pid)
+
+      _new = Fixtures.read_link!(owner, document)
+
+      assert_receive {:DOWN, ^ref, :process, _pid, {:shutdown, :unauthorized}}
+    end
+
+    test "the token of a link to write does not read", %{owner: owner, document: document} do
+      token = Fixtures.write_link!(owner, document)
+
+      assert {:error, %{reason: "unauthorized"}} = join_public(token, document.id)
+
+      assert {:error, %{reason: "unauthorized"}} =
+               join_public(token, document.id, register_user())
     end
 
     test "a document put in the trash sends its readers away", %{
       owner: owner,
       document: document
     } do
-      {:ok, token} = Document.enable_public_link(owner, document.id)
+      token = Fixtures.read_link!(owner, document)
       {:ok, _reply, socket} = join_public(token, document.id)
       Process.unlink(socket.channel_pid)
       ref = Process.monitor(socket.channel_pid)
@@ -255,6 +275,90 @@ defmodule PadocsWeb.YDocRoomChannelTest do
       :ok = Document.trash_document(owner, document.id)
 
       assert_receive {:DOWN, ^ref, :process, _pid, {:shutdown, :unauthorized}}
+    end
+  end
+
+  describe "link to write" do
+    # The channel is left once the user's access is gone.
+    defp monitor_channel(socket) do
+      Process.unlink(socket.channel_pid)
+      Process.monitor(socket.channel_pid)
+    end
+
+    test "an editor through the link edits the document", %{owner: owner, document: document} do
+      editor = register_user()
+      Fixtures.join_write_link!(editor, Fixtures.write_link!(owner, document))
+
+      {:ok, _reply, socket} = join_as(editor, document.id)
+      push_edit(socket, "hello")
+
+      assert saved_text(socket, document) == "hello"
+    end
+
+    test "a link on a parent gives its sub-documents", %{owner: owner, document: document} do
+      {:ok, child} = Document.create_sub_document(owner, document.id)
+      Document.rename_document(owner, child, "Child")
+      editor = register_user()
+      Fixtures.join_write_link!(editor, Fixtures.write_link!(owner, document))
+
+      {:ok, _reply, socket} = join_as(editor, child.id)
+      push_edit(socket, "hello")
+
+      assert saved_text(socket, child) == "hello"
+    end
+
+    test "a link renewed sends its editors away at once", %{owner: owner, document: document} do
+      editor = register_user()
+      Fixtures.join_write_link!(editor, Fixtures.write_link!(owner, document))
+      {:ok, _reply, socket} = join_as(editor, document.id)
+      ref = monitor_channel(socket)
+
+      _new = Fixtures.write_link!(owner, document)
+
+      assert_receive {:DOWN, ^ref, :process, _pid, {:shutdown, :unauthorized}}
+    end
+
+    test "a link removed sends its editors away, of the sub-documents too", %{
+      owner: owner,
+      document: document
+    } do
+      {:ok, child} = Document.create_sub_document(owner, document.id)
+      Document.rename_document(owner, child, "Child")
+      editor = register_user()
+      Fixtures.join_write_link!(editor, Fixtures.write_link!(owner, document))
+      {:ok, _reply, socket} = join_as(editor, child.id)
+      ref = monitor_channel(socket)
+
+      :ok = Document.disable_link(owner, document.id, :editor)
+
+      assert_receive {:DOWN, ^ref, :process, _pid, {:shutdown, :unauthorized}}
+    end
+
+    test "an editor leaving the link leaves the channel", %{owner: owner, document: document} do
+      editor = register_user()
+      Fixtures.join_write_link!(editor, Fixtures.write_link!(owner, document))
+      {:ok, _reply, socket} = join_as(editor, document.id)
+      ref = monitor_channel(socket)
+
+      :ok = Document.leave_link_access(editor, document.id)
+
+      assert_receive {:DOWN, ^ref, :process, _pid, {:shutdown, :unauthorized}}
+    end
+
+    test "a viewer member keeps reading when the link goes", %{
+      owner: owner,
+      document: document
+    } do
+      member = register_user()
+      Fixtures.share!(owner, document, member, :viewer)
+      Fixtures.join_write_link!(member, Fixtures.write_link!(owner, document))
+      {:ok, _reply, socket} = join_as(member, document.id)
+      refute :sys.get_state(socket.channel_pid).assigns.read_only?
+
+      :ok = Document.disable_link(owner, document.id, :editor)
+      sync(socket)
+
+      assert :sys.get_state(socket.channel_pid).assigns.read_only?
     end
   end
 

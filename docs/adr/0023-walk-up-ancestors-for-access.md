@@ -82,3 +82,7 @@ when `ranks/1` or `list_own_documents/2` ran.
   `documents(owner_id, updated_at)`.
 - Reordering siblings writes once per chunk instead of once per sibling, which
   reduces HTTP round trips on libSQL (`ecto_hrana`).
+- Since [0014](0014-share-by-link.md), the walk up the ancestors also looks
+  at the links to write received (`received_links`, joined to
+  `share_links`), through the macros of `Padocs.Document.AccessSQL`;
+  `public_link_token/2` gave way to `share_links/2` and `read_link_token/1`.

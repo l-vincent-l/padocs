@@ -5,6 +5,8 @@ defmodule PadocsWeb.DocumentComponents do
   use Phoenix.Component
   use Gettext, backend: Padocs.Gettext
 
+  import PadocsWeb.CoreComponents, only: [icon: 1]
+
   alias Phoenix.LiveView.JS
 
   use Phoenix.VerifiedRoutes,
@@ -21,9 +23,19 @@ defmodule PadocsWeb.DocumentComponents do
   The document needs its `title`, `excerpt` and `updated_at`. In search
   results, `snippet` replaces the excerpt: the fragment of the body where the
   searched words appear, as `Padocs.Document.Snippet` segments.
+
+  A document shared by a link (see `Padocs.Document.list_shared_documents/2`)
+  shows it discreetly: a link to read saved (`link_token`) opens it by that
+  link, read only; a link to write received (`via_link`), on its usual page.
+  With `leave_target`, a button takes it out of the list (the event
+  `leave_link` of that target, see `Padocs.Document.leave_link_access/2`).
   """
   attr :document, :map, required: true
   attr :snippet, :list, default: nil
+
+  attr :leave_target, :any,
+    default: nil,
+    doc: "the component handling `leave_link`; without it, no button to leave the link"
 
   attr :on_tag, :any,
     default: nil,
@@ -36,6 +48,12 @@ defmodule PadocsWeb.DocumentComponents do
       "whether the link navigates to the document (from another LiveView, e.g. the list of the documents) rather than patching the document's page"
 
   def document_card(assigns) do
+    assigns =
+      assign(assigns,
+        link_token: Map.get(assigns.document, :link_token),
+        via_link?: Map.get(assigns.document, :via_link) == true
+      )
+
     ~H"""
     <%!-- The title's link covers the whole card (its ::after); the tags,
          when clickable, and the button unfolding them are above it --%>
@@ -43,26 +61,80 @@ defmodule PadocsWeb.DocumentComponents do
       <%!-- On small screens, the date under the title, which keeps the width --%>
       <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
         <h2 class={[
-          "line-clamp-2 text-sm font-semibold tracking-tight sm:truncate sm:text-[14.5px]",
+          "flex min-w-0 items-baseline gap-1.5 text-sm font-semibold tracking-tight sm:text-[14.5px]",
           if(@document.title, do: "text-base-content", else: "text-base-content/65")
         ]}>
+          <%!-- A link to read opens another page, by that link --%>
           <.link
-            patch={!@navigate? && ~p"/documents/#{@document.id}"}
-            navigate={@navigate? && ~p"/documents/#{@document.id}"}
-            class="no-underline outline-none after:absolute after:inset-0"
+            :if={@link_token}
+            navigate={~p"/p/#{@link_token}"}
+            class="line-clamp-2 min-w-0 no-underline outline-none after:absolute after:inset-0 sm:truncate"
           >
             {@document.title || gettext("Untitled")}
           </.link>
-        </h2>
-        <time
-          datetime={DateTime.to_iso8601(@document.updated_at)}
-          class="shrink-0 font-mono text-[11px] tabular-nums text-base-content/60"
-        >
-          {Calendar.strftime(@document.updated_at, gettext("%m/%d/%Y"))}
-          <span class="hidden sm:inline">
-            {Calendar.strftime(@document.updated_at, "%H:%M")} UTC
+          <.link
+            :if={!@link_token}
+            patch={!@navigate? && ~p"/documents/#{@document.id}"}
+            navigate={@navigate? && ~p"/documents/#{@document.id}"}
+            class="line-clamp-2 min-w-0 no-underline outline-none after:absolute after:inset-0 sm:truncate"
+          >
+            {@document.title || gettext("Untitled")}
+          </.link>
+          <span
+            :if={@link_token}
+            id={"card-read-link-#{@document.id}"}
+            role="img"
+            aria-label={gettext("Read-only link")}
+            title={gettext("Read-only link")}
+            class="shrink-0 self-center text-base-content/55"
+          >
+            <.icon name="hero-globe-alt-micro" class="size-3.5" />
           </span>
-        </time>
+          <span
+            :if={!@link_token and @via_link?}
+            id={"card-write-link-#{@document.id}"}
+            role="img"
+            aria-label={gettext("Through a link")}
+            title={gettext("Through a link")}
+            class="shrink-0 self-center text-base-content/55"
+          >
+            <.icon name="hero-link-micro" class="size-3.5" />
+          </span>
+        </h2>
+        <span class="flex shrink-0 items-center gap-2">
+          <time
+            datetime={DateTime.to_iso8601(@document.updated_at)}
+            class="shrink-0 font-mono text-[11px] tabular-nums text-base-content/60"
+          >
+            {Calendar.strftime(@document.updated_at, gettext("%m/%d/%Y"))}
+            <span class="hidden sm:inline">
+              {Calendar.strftime(@document.updated_at, "%H:%M")} UTC
+            </span>
+          </time>
+          <button
+            :if={@leave_target}
+            id={"leave-link-#{@document.id}"}
+            type="button"
+            phx-click="leave_link"
+            phx-value-id={@document.id}
+            phx-target={@leave_target}
+            data-confirm={
+              gettext(
+                "Remove “%{title}” from “Shared with me”? Opening the link again brings it back.",
+                title: @document.title || gettext("Untitled")
+              )
+            }
+            aria-label={
+              gettext("Remove “%{title}” from “Shared with me”",
+                title: @document.title || gettext("Untitled")
+              )
+            }
+            title={gettext("Remove from “Shared with me”")}
+            class="relative z-10 -my-1 inline-flex size-6 cursor-pointer items-center justify-center rounded-[3px] text-base-content/50 opacity-70 transition-[color,background-color,opacity] hover:bg-base-300 hover:text-error hover:opacity-100 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+          >
+            <.icon name="hero-x-mark-micro" class="size-4" />
+          </button>
+        </span>
       </div>
       <div
         :if={is_list(@document.tags) and @document.tags != []}
